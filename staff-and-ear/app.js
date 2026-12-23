@@ -58,7 +58,11 @@ function home() {
   const p = parseId(pickedId), h = heat(p.id);
   app.className = 'home';
   app.innerHTML = `
-    <header><h1>Staff and Ear</h1><button id="settings" class="quiet">Settings</button></header>
+    <header>
+      <a class="quiet back" href="https://hepmatt.github.io/">&lsaquo; Website</a>
+      <h1>Staff and Ear</h1>
+      <button id="settings" class="quiet gear" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+    </header>
     <div class="tracks">${keyboardOf('read')}${keyboardOf('hear')}</div>
     <section class="picked-card">
       <h3>${p.n}. ${p.section.name}</h3>
