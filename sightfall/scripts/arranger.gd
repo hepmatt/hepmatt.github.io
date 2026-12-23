@@ -1,11 +1,16 @@
 class_name Arranger
 ## Turns a score into something to play at each difficulty.
-## Easy: the tune and the roots, one note at a time, all within one octave.
-## Medium: an easy melody over two octaves, with the roots in one below.
-## Hard: every written note where it is written.
+## Virtuoso teaches the piece, on the keys where it is written.
+##   Easy: root notes in the left hand, plain three-note chords in the right.
+##   Medium: the same roots, with a simplified melody. Hard: every written note.
+## Arcade fits any song into the octave from middle C. Letters stay the same.
+##   Easy: one note at a time. Medium: a fuller tune with the bass under it.
+##   Hard: every note of the song.
 
 const MIDDLE_C := 60
-const EASY_GAP := 0.3  # seconds between two notes on Easy
+const EASY_GAP := 0.3  # seconds between two notes in Arcade, Easy
+const MEDIUM_GAP := 0.24
+const REPEAT := 0.11  # a key can't be asked for again sooner than this
 
 const KINDS := [
 	["maj", "", [0, 4, 7]], ["min", "m", [0, 3, 7]], ["dim", "dim", [0, 3, 6]],
@@ -15,8 +20,9 @@ const KINDS := [
 
 ## Returns {notes, rest, chords, bars, length, fold}, with times in seconds.
 ## rest holds the written notes the player is not responsible for. fold says
-## that a key counts in any octave. A note's o is the pitch it has in the song.
-static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high := 108) -> Dictionary:
+## that a key counts in any octave. A note's o is the pitch it has in the song,
+## and side the hand it was written for where h no longer says so.
+static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high := 108, arcade := false) -> Dictionary:
 	var tempo := _tempo_map(score.tempos)
 	var written := []
 	for n in score.notes:
@@ -24,21 +30,23 @@ static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high 
 	written.sort_custom(func(a, b): return a.b < b.b or (a.b == b.b and a.m < b.m))
 	var chords := find_chords(score, written, tempo)
 	var play := []
-	match diff:
-		"Easy":
-			play = _easy(_melody(score, written, tempo, 0.4), _roots(chords, written), hand, tempo)
-		"Medium":
-			var tune := _melody(score, written, tempo, 0.25)
-			play = _roots(chords, written) + (_into(tune, MIDDLE_C, MIDDLE_C + 23) if tune else _triads(chords))
-		_:
-			play = written.duplicate()
-	if hand < 2:
+	if arcade:
+		play = _arcade(score, written, chords, diff, tempo)
+	else:
+		match diff:
+			"Easy":
+				play = _roots(chords) + _triads(chords)
+			"Medium":
+				play = _roots(chords) + _melody(score, written, tempo)
+			_:
+				play = written.duplicate()
+	if hand < 2 and not arcade:
 		play = play.filter(func(n): return n.h == hand)
 	var used := {}
 	for n in play:
 		used["%.3f:%d" % [n.b, n.get("o", n.m)]] = true
 	var rest := written.filter(func(n): return not used.has("%.3f:%d" % [n.b, n.m]))
-	var out := {"notes": _finish(play, tempo, low, high), "rest": _finish(rest, tempo, 21, 108), "chords": [], "bars": [], "length": 0.0, "fold": diff == "Easy",
+	var out := {"notes": _finish(play, tempo, low, high), "rest": _finish(rest, tempo, 21, 108), "chords": [], "bars": [], "length": 0.0, "fold": arcade,
 		"sheet": {"bars": score.bars, "keys": score.keys, "tempo": tempo, "swing": score.get("swing", false)}}
 	for c in chords:
 		out.chords.append({"t": seconds(tempo, c.b), "name": c.name})
@@ -65,7 +73,7 @@ static func _finish(list: Array, tempo: Array, low: int, high: int) -> Array:
 		if seen.has(key):
 			seen[key].d = maxf(seen[key].d, d)
 			continue
-		var o := {"t": t, "d": d, "b": n.b, "v": n.d, "m": m, "o": n.get("o", n.m), "s": n.s, "h": n.h}
+		var o := {"t": t, "d": d, "b": n.b, "v": n.d, "m": m, "o": n.get("o", n.m), "s": n.s, "h": n.h, "side": n.get("side", n.h)}
 		seen[key] = o
 		out.append(o)
 	out.sort_custom(func(a, b): return a.t < b.t or (a.t == b.t and a.m < b.m))
@@ -213,64 +221,10 @@ static func _best_chord(notes: Array, from: int, b: float, end: float, fifths: i
 	return best
 
 
-## Root notes sit in the octave below middle C, so they fit every keyboard.
-## Where the song itself has that note at that moment, it is the one meant.
-static func _roots(chords: Array, written: Array) -> Array:
-	var out := []
-	var at := 0
-	for c in chords:
-		var m := MIDDLE_C - 12 + posmod(c.pos * 7, 12)
-		var n := {"b": c.b, "d": c.d * 0.95, "m": m, "o": m, "s": Theory.name_at(c.pos), "h": 1}
-		while at < written.size() and written[at].b < c.b - 0.01:
-			at += 1
-		for i in range(at, written.size()):
-			if written[i].b > c.b + 0.01:
-				break
-			if posmod(written[i].m - m, 12) == 0:
-				n.b = written[i].b
-				n.o = written[i].m
-				break
-		out.append(n)
-	return out
-
-
-## One note at a time in the octave from middle C. The tune comes first, and
-## with both hands the roots fill the places where the tune rests.
-static func _easy(tune: Array, roots: Array, hand: int, tempo: Array) -> Array:
-	var out := []
-	if hand == 0 and tune.is_empty():
-		out = roots.map(func(n): return n.merged({"h": 0}, true))  # only chords are known
-	elif hand == 1:
-		out = roots
-	else:
-		var last := -9.0
-		for n in tune:
-			var t := seconds(tempo, n.b)
-			if t - last >= EASY_GAP:
-				out.append(n)
-				last = t
-	if hand == 2:
-		var times := out.map(func(n): return seconds(tempo, n.b))
-		for r in roots:
-			var t := seconds(tempo, r.b)
-			var i := times.bsearch(t)
-			if (i == 0 or t - times[i - 1] >= EASY_GAP) and (i == times.size() or times[i] - t >= EASY_GAP):
-				out.append(r)
-		out.sort_custom(func(a, b): return a.b < b.b)
-	for i in out.size() - 1:
-		out[i].d = minf(out[i].d, (out[i + 1].b - out[i].b) * 0.95)
-	return _into(out, MIDDLE_C, MIDDLE_C + 11)
-
-
-## Moves notes by whole octaves into a range, which leaves their letters alone.
-static func _into(list: Array, low: int, high: int) -> Array:
-	for n in list:
-		n["o"] = n.get("o", n.m)
-		while n.m < low:
-			n.m += 12
-		while n.m > high:
-			n.m -= 12
-	return list
+## Root notes sit between F2 and E3, chords between G3 and C5, so they fit
+## every keyboard with four octaves or more.
+static func _roots(chords: Array) -> Array:
+	return chords.map(func(c): return {"b": c.b, "d": c.d * 0.95, "m": 41 + posmod(c.pos * 7 - 41, 12), "s": Theory.name_at(c.pos), "h": 1})
 
 
 static func _triads(chords: Array) -> Array:
@@ -284,9 +238,8 @@ static func _triads(chords: Array) -> Array:
 
 # --- Melody -----------------------------------------------------------------
 
-## The top line of the right hand, thinned to notes on the beat and long notes.
-## quick is the shortest beat, in seconds, that is still worth playing.
-static func _melody(score: Dictionary, notes: Array, tempo: Array, quick: float) -> Array:
+## The top line of the right hand.
+static func _top(notes: Array) -> Array:
 	var top := []
 	for n in notes:
 		if n.h != 0 or n.d < 0.13:
@@ -298,12 +251,18 @@ static func _melody(score: Dictionary, notes: Array, tempo: Array, quick: float)
 			continue  # An inner voice under a melody note that is still held.
 		else:
 			top.append(n)
+	return top
+
+
+## The top line, thinned to notes on the beat and long notes.
+static func _melody(score: Dictionary, notes: Array, tempo: Array) -> Array:
+	var top := _top(notes)
 	var kept := []
 	var i := 0
 	for k in score.bars.size():
 		var bar: Array = score.bars[k]
 		var unit: float = bar[3]
-		while seconds(tempo, bar[0] + unit) - seconds(tempo, bar[0]) < quick and unit < bar[2]:
+		while seconds(tempo, bar[0] + unit) - seconds(tempo, bar[0]) < 0.4 and unit < bar[2]:
 			unit *= 2
 		var origin: float = bar[0] + bar[1] if k == 0 and bar[1] < bar[2] - 0.01 else bar[0]
 		while i < top.size() and top[i].b < bar[0] + bar[1] - 0.001:
@@ -317,5 +276,103 @@ static func _melody(score: Dictionary, notes: Array, tempo: Array, quick: float)
 		var gap: float = kept[j + 1].b - n.b if j + 1 < kept.size() else n.d
 		# Hold through the notes that were left out, but not through real rests.
 		n.d = minf(gap * 0.95, maxf(n.d, 1.0 if gap < 2.0 else n.d))
+		out.append(n)
+	return out
+
+
+# --- Arcade -----------------------------------------------------------------
+
+static func _arcade(score: Dictionary, written: Array, chords: Array, diff: String, tempo: Array) -> Array:
+	var out := []
+	match diff:
+		"Easy":
+			out = _filled(_spaced(_melody(score, written, tempo), EASY_GAP, tempo), _bass(chords, written), EASY_GAP, tempo)
+		"Medium":
+			var tune := _spaced(_melody(score, written, tempo), MEDIUM_GAP, tempo)
+			tune = _filled(tune, _top(written), MEDIUM_GAP, tempo)
+			for i in tune.size() - 1:
+				if tune[i + 1].b - tune[i].b < 1.01:  # hold through the notes left out
+					tune[i].d = (tune[i + 1].b - tune[i].b) * 0.95
+			out = _under(tune if tune else _triads(chords), _bass(chords, written), tempo)
+		_:
+			out = written.map(func(n): return n.duplicate())
+	return _one_octave(out, tempo)
+
+
+## The root of each chord. Where the song has that note at that moment, it is
+## the one meant, so that a hit sounds as the song does.
+static func _bass(chords: Array, written: Array) -> Array:
+	var out := _roots(chords)
+	var at := 0
+	for n in out:
+		while at < written.size() and written[at].b < n.b - 0.01:
+			at += 1
+		for i in range(at, written.size()):
+			if written[i].b > n.b + 0.01:
+				break
+			if posmod(written[i].m - n.m, 12) == 0:
+				n.b = written[i].b
+				n.m = written[i].m
+				break
+	return out
+
+
+static func _spaced(tune: Array, gap: float, tempo: Array) -> Array:
+	var out := []
+	var last := -9.0
+	for n in tune:
+		var t := seconds(tempo, n.b)
+		if t - last >= gap:
+			out.append(n)
+			last = t
+	return out
+
+
+## The tune, with more notes in the places where there is time for them.
+static func _filled(tune: Array, more: Array, gap: float, tempo: Array) -> Array:
+	var out := tune.duplicate()
+	var times := out.map(func(n): return seconds(tempo, n.b))
+	for n in more:
+		var t := seconds(tempo, n.b)
+		var i := times.bsearch(t)
+		if (i == 0 or t - times[i - 1] >= gap) and (i == times.size() or times[i] - t >= gap):
+			out.insert(i, n.duplicate())
+			times.insert(i, t)
+	for i in out.size() - 1:
+		out[i].d = minf(out[i].d, (out[i + 1].b - out[i].b) * 0.95)
+	return out
+
+
+## The tune with the roots: together with a note of it, or well clear of it.
+static func _under(tune: Array, roots: Array, tempo: Array) -> Array:
+	var out := tune.duplicate()
+	var times := tune.map(func(n): return seconds(tempo, n.b))
+	for r in roots:
+		var t := seconds(tempo, r.b)
+		var i := times.bsearch(t - 0.02)
+		var together: bool = i < times.size() and times[i] - t < 0.02
+		if together or ((i == 0 or t - times[i - 1] >= 0.17) and (i == times.size() or times[i] - t >= 0.17)):
+			out.append(r)
+	return out
+
+
+## Folds everything into the octave from middle C. Where that puts two notes on
+## one key at once, the higher one is the player's and the game plays the other.
+static func _one_octave(list: Array, tempo: Array) -> Array:
+	list.sort_custom(func(a, b): return a.b < b.b - 0.001 or (absf(a.b - b.b) <= 0.001 and a.m > b.m))
+	var out := []
+	var last := {}  # key -> the note it was last asked for
+	for n in list:
+		var key := MIDDLE_C + posmod(n.m, 12)
+		if last.has(key):
+			var before: Dictionary = last[key]
+			if seconds(tempo, n.b) - seconds(tempo, before.b) < REPEAT:
+				continue
+			before.d = minf(before.d, (n.b - before.b) * 0.95)
+		n["o"] = n.m
+		n["side"] = n.h
+		n.m = key
+		n.h = 0
+		last[key] = n
 		out.append(n)
 	return out

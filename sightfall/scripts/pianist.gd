@@ -64,7 +64,7 @@ func follow(notes: Array) -> void:
 		var m: int = n.get("o", n.m)
 		if not spots.has(m):
 			spots[m] = key_x(m)
-		return {"t": n.t, "d": n.d, "x": spots[m], "h": 1 - int(n.h)})
+		return {"t": n.t, "d": n.d, "x": spots[m], "h": 1 - int(n.get("side", n.h))})
 	_notes.sort_custom(func(a, b): return a.t < b.t)
 	_at = 0
 	_last = -99.0

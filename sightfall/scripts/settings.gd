@@ -39,7 +39,7 @@ func _ready() -> void:
 	_switch(switches, "Hide the letters, to test yourself", "hide_letters")
 	_switch(switches, "Show the sheet music on top", "sheet")
 	_switch(switches, "Fire follows my playing", "background")
-	_switch(switches, "Show all my keys on Hard", "all_keys")
+	_switch(switches, "Show all my keys in Virtuoso", "all_keys")
 	_switch(col, "Play my notes through this computer. Turn off if the piano makes its own sound.", "own_sound")
 	var grid := _grid(col)
 	_slider(grid, "My volume", "own_volume", 0, 1, 0.05)

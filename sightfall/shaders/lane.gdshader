@@ -5,6 +5,9 @@ shader_type spatial;
 uniform float whites = 7.0;
 uniform float first_white = 0.0; // 0 for C, 1 for D ...
 uniform vec2 area = vec2(9.0, 30.0);
+// In Arcade the path to each white key has the color of its letter, from C.
+uniform vec3 tints[7];
+uniform float tinted = 0.0;
 uniform float ember = 0.0;
 uniform float cold = 0.0;
 
@@ -39,7 +42,10 @@ void fragment() {
 	SPECULAR = 0.6;
 	CLEARCOAT = 0.6;
 	CLEARCOAT_ROUGHNESS = 0.05;
+	vec3 path = tints[int(mod(floor(min(x, whites - 0.01)) + first_white, 7.0))];
+	float middle = 1.0 - 0.75 * smoothstep(0.0, 0.5, abs(fract(x) - 0.5));
+	path *= tinted * haze * middle * (1.0 - black * 0.9) * (0.02 + 0.22 * pow(far, 4.0));
 	vec3 warm = mix(vec3(1.0, 0.36, 0.08), vec3(0.25, 0.42, 0.7), cold);
 	float close = pow(far, 14.0);
-	EMISSION = vec3(0.62, 0.40, 0.15) * shown * (0.10 + 0.25 * far) + warm * close * (0.05 + ember * 0.35);
+	EMISSION = vec3(0.62, 0.40, 0.15) * shown * (0.10 + 0.25 * far) + path + warm * close * (0.05 + ember * 0.35);
 }

@@ -19,6 +19,7 @@ func _ready() -> void:
 	test_midi()
 	test_builtin_songs()
 	test_difficulties()
+	test_arcade()
 	test_keyboard_size()
 	test_judge()
 	test_report()
@@ -29,7 +30,7 @@ func _ready() -> void:
 	test_engraver()
 	test_library()
 	await test_midi_input()
-	await test_easy_play()
+	await test_arcade_play()
 	print("%d checks, %d failed" % [ran, failed])
 	get_tree().quit(1 if failed else 0)
 
@@ -148,17 +149,8 @@ func test_difficulties() -> void:
 	check(got.slice(0, 8) == ["C", "Dm7", "G7", "C", "Am", "D7", "G", "Cmaj7"], "finds the Prelude's chords")
 	check(got[-1] == "C", "ends on C")
 	var ode := song("Ode")
-	check(names(App.arrange(ode, "Easy", 1).notes.slice(0, 2)) == "C4 G4", "Easy left hand plays roots in the middle octave")
-	check(names(App.arrange(ode, "Easy", 0).notes.slice(0, 4)) == "E4 E4 F4 G4", "Easy right hand plays the tune")
-	for s in App.list_songs().filter(func(x): return x.dir == ""):
-		for h in 3:
-			var a := App.arrange(s, "Easy", h)
-			check(a.fold and a.notes.all(func(n): return n.m >= 60 and n.m <= 71 and posmod(n.m - n.o, 12) == 0), s.title + ": Easy keeps the letters in one octave")
-			check(range(1, a.notes.size()).all(func(i): return a.notes[i].t - a.notes[i - 1].t > 0.25), s.title + ": Easy is one note at a time")
-			var wide: Array = App.arrange(s, "Medium", h).notes
-			check(wide.all(func(n): return n.m >= 48 and n.m <= 83 and posmod(n.m - n.o, 12) == 0), s.title + ": Medium stays within three octaves")
-		var all: Array = App.arrange(s, "Hard", 2).notes
-		check(all.all(func(n): return n.m == n.o), s.title + ": Hard is as written")
+	check(names(App.arrange(ode, "Easy", 1).notes.slice(0, 2)) == "C3 G2", "Easy left hand plays roots")
+	check(names(App.arrange(ode, "Easy", 0).notes.slice(0, 3)) == "C4 E4 G4", "Easy right hand plays plain chords")
 	var mel: Array = App.arrange(ode, "Medium", 0).notes
 	check(names(mel.slice(0, 8)) == "E4 E4 F4 G4 G4 F4 E4 D4", "Medium right hand keeps the tune")
 	check(mel.size() < App.arrange(ode, "Hard", 0).notes.size(), "Medium leaves out the quick notes")
@@ -169,6 +161,35 @@ func test_difficulties() -> void:
 	check(App.arrange(ode, "Hard", 2).rest.is_empty(), "nothing is left over when playing everything")
 	ode["swap"] = true
 	check(App.arrange(ode, "Hard", 1).notes.size() == hard.notes.size(), "swapping hands")
+
+
+func test_arcade() -> void:
+	var ode := song("Ode")
+	check(names(App.arrange(ode, "Easy", 2, "Arcade").notes.slice(0, 4)) == "E4 E4 F4 G4", "Arcade starts with the tune")
+	for s in App.list_songs().filter(func(x): return x.dir == ""):
+		var sizes := []
+		for d in App.DIFFS:
+			var a := App.arrange(s, d, 2, "Arcade")
+			var what := "%s, Arcade %s" % [s.title, d]
+			check(a.fold and a.notes.all(func(n): return n.m >= 60 and n.m <= 71 and posmod(n.m - n.o, 12) == 0), what + " keeps the letters in one octave")
+			check(a.notes.all(func(n): return n.h == 0), what + " has no hands")
+			var ends := {}
+			var clear := true
+			var most := 0
+			for i in a.notes.size():
+				var n: Dictionary = a.notes[i]
+				clear = clear and n.t > ends.get(n.m, -1.0)
+				ends[n.m] = n.t + n.d
+				most = maxi(most, a.notes.filter(func(x): return absf(x.t - n.t) < 0.02).size())
+			check(clear, what + " never has two notes on one key at once")
+			check(d == "Hard" or most <= (1 if d == "Easy" else 2), what + " asks for few keys at once")
+			if d == "Easy":
+				check(range(1, a.notes.size()).all(func(i): return a.notes[i].t - a.notes[i - 1].t > 0.25), what + " leaves time between notes")
+			sizes.append(a.notes.size())
+			var all := App.arrange(s, "Hard", 2)
+			check(d != "Hard" or a.notes.size() + a.rest.size() == all.notes.size(), what + " plays the whole song between player and game")
+		print("%-34s %s" % [s.title, sizes])
+		check(sizes[0] < sizes[1] and sizes[1] <= sizes[2], s.title + ": every level has more to play")
 
 
 func test_keyboard_size() -> void:
@@ -257,8 +278,9 @@ func test_chord_sheets() -> void:
 		check(s.chords.map(func(c): return c[3]) == ["C", "G/B", "Am7", "C", "G/B", "Am7", "F♯m", "B♭", "Dsus4"], "chords, repeats and sections")
 		check(s.title == "Some Song" and s.tempos[0][1] == 110.0, "title and tempo")
 		var a := App.arrange(s, "Easy", 2)
-		check(a.notes.size() == 9, "chord sheets play their roots on Easy")
-		check(App.arrange(s, "Medium", 0).notes.size() == 27, "and plain chords on Medium")
+		check(a.notes.size() == 36, "chord sheets play on Easy")
+		check(App.arrange(s, "Easy", 2, "Arcade").notes.size() == 9, "and one root at a time in Arcade")
+		check(App.arrange(s, "Medium", 2, "Arcade").notes.size() == 27, "and plain chords on Medium there")
 		check(App.arrange(s, "Hard", 2).notes.is_empty(), "and hold nothing for Hard")
 	var pro = ChordSheet.read("[G]Words and [Em7]more words here\n[D]again")
 	check(pro is Dictionary and pro.chords.size() == 3, "chords in brackets")
@@ -298,7 +320,7 @@ func test_library() -> void:
 	s["taps"] = [[0, 0.5], [1, 1.5]]
 	App.save_song(s)
 	var again := song("my tune")
-	check(again.get("taps", []).size() == 2 and App.arrange(again, "Easy", 2).notes.size() == 4, "comes back the same from disk")
+	check(again.get("taps", []).size() == 2 and App.arrange(again, "Easy", 2).notes.size() == 16, "comes back the same from disk")
 	for x in DirAccess.get_files_at(s.dir):
 		DirAccess.remove_absolute(s.dir.path_join(x))
 	DirAccess.remove_absolute(s.dir)
@@ -308,17 +330,17 @@ func test_library() -> void:
 	App.songs_dir = keep
 
 
-## The real playing screen on Easy: any octave counts, the player's own key
+## The real playing screen in Arcade: any octave counts, the player's own key
 ## stays silent, and a miss plays one soft note off its pitch.
-func test_easy_play() -> void:
+func test_arcade_play() -> void:
 	App.song = song("Ode")
-	App.settings.merge({"diff": "Easy", "hand": 0, "wait": false, "tempo": 1.0, "recording": false, "mute": "On Easy", "own_sound": true}, true)
+	App.settings.merge({"mode": "Arcade", "diff": "Easy", "hand": 0, "wait": false, "tempo": 1.0, "recording": false, "mute": "In Arcade", "own_sound": true}, true)
 	App.demo = false
 	App.training = {}
 	var game: Control = load("res://scenes/game.tscn").instantiate()
 	add_child(game)
 	game.set_process(false)
-	check(App.muted, "own playing is muted on Easy")
+	check(App.muted, "own playing is muted in Arcade")
 	game.now = 0.0
 	Synth.silence()
 	App.play_key(76, 0.8)
@@ -333,10 +355,10 @@ func test_easy_play() -> void:
 	check(sour.size() >= 1 and sour[-1].db < sour[0].db - 2.0, "misses sound off pitch, each softer than the last")
 	App.release_key(76)
 	game.queue_free()
-	App.settings.diff = "Hard"
+	App.settings.mode = "Virtuoso"
 	var hard: Control = load("res://scenes/game.tscn").instantiate()
 	add_child(hard)
-	check(not App.muted, "own playing is heard on Hard")
+	check(not App.muted, "own playing is heard in Virtuoso")
 	hard.queue_free()
 	await get_tree().process_frame
 

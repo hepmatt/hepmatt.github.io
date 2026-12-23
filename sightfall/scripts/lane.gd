@@ -15,6 +15,8 @@ var low := 60
 var high := 71
 
 var _unit := 1.0  # width of a white key
+var _names: Array = []  # what each of the twelve keys is called in this song
+var _colorful := false  # every letter has its own color, instead of every hand
 var _spots := {}  # midi -> Vector2(middle, width)
 var _keys := {}  # midi -> {"node", "mat", "base", "down"}
 var _board := Node3D.new()
@@ -97,9 +99,11 @@ func _card() -> Mesh:
 # --- Building ---------------------------------------------------------------
 
 ## Lays out the keys from low to high. A short range gets fat keys.
-func build(from: int, to: int, fifths := 0) -> void:
+func build(from: int, to: int, names: Array = [], colorful := false) -> void:
 	low = from
 	high = to
+	_names = names if names else range(12).map(func(pc): return Theory.note_name(pc))
+	_colorful = colorful
 	var whites := 0
 	for m in range(low, high + 1):
 		whites += 0 if Theory.is_black(m) else 1
@@ -122,13 +126,19 @@ func build(from: int, to: int, fifths := 0) -> void:
 	_floor_look.set_shader_parameter("whites", float(whites))
 	_floor_look.set_shader_parameter("first_white", float([0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][low % 12]))
 	_floor_look.set_shader_parameter("area", Vector2(width, REACH))
+	var tints := PackedVector3Array()
+	for letter in "CDEFGAB":
+		var c := (App.LETTER_COLORS[letter] as Color).srgb_to_linear()
+		tints.append(Vector3(c.r, c.g, c.b))
+	_floor_look.set_shader_parameter("tints", tints)
+	_floor_look.set_shader_parameter("tinted", (0.5 if App.graphics() == "High" else 1.0) if colorful else 0.0)
 	_strike.mesh = Shapes.box(Vector3(width + 0.1, 0.12, 0.16), 0.05)
 	_strike.position = Vector3(0, 0.02, 0.1)
-	_build_keys(fifths)
+	_build_keys()
 	_build_case()
 
 
-func _build_keys(fifths: int) -> void:
+func _build_keys() -> void:
 	var steps := 1 if App.graphics() == "Low" else 3
 	var white := Shapes.box(Vector3(_unit - 0.035, 0.42, _key_length), 0.045, steps)
 	var black := Shapes.box(Vector3(_unit * 0.56, 0.46, _key_length * 0.62), 0.05, steps)
@@ -151,15 +161,32 @@ func _build_keys(fifths: int) -> void:
 		pivot.add_child(body)
 		_board.add_child(pivot)
 		_keys[m] = {"node": pivot, "mat": look, "press": 0.0}
+		if _colorful:
+			_add_inlay(pivot, _letter_color(m), dark, steps)
 		if App.settings.hide_letters or (dark and _unit < 0.8):
 			continue
-		var name_ := _label(pivot, Theory.name_at(Theory.spell(m, fifths)))
+		var name_ := _label(pivot, _names[m % 12])
 		name_.rotation.x = -PI / 2
 		name_.modulate = Color(0.75, 0.75, 0.72) if dark else (Color(0.05, 0.06, 0.055) if m % 12 == 0 else Color(0.22, 0.24, 0.23))
 		name_.outline_size = 0
 		var tall := minf(_unit * (0.34 if dark else 0.62), 0.55)
 		name_.pixel_size = tall / 64.0
-		name_.position = Vector3(0, 0.235 if dark else 0.215, _key_length * (0.62 if dark else 1.0) - tall * 0.75)
+		name_.position = Vector3(0, 0.235 if dark else 0.215, _key_length * ((0.55 if _colorful else 0.62) if dark else 1.0) - tall * 0.75)
+
+
+## A strip of colored glass across a key, in the color of its notes.
+func _add_inlay(key: Node3D, color: Color, dark: bool, steps: int) -> void:
+	var strip := MeshInstance3D.new()
+	strip.mesh = Shapes.box(Vector3(_unit * (0.44 if dark else 0.90), 0.05, _key_length * (0.055 if dark else 0.09)), 0.02, steps)
+	strip.position = Vector3(0, 0.225 if dark else 0.205, _key_length * (0.565 if dark else 0.70))
+	var look := StandardMaterial3D.new()
+	look.albedo_color = color
+	look.roughness = 0.15
+	look.emission_enabled = true
+	look.emission = color
+	look.emission_energy_multiplier = 0.55
+	strip.material_override = look
+	key.add_child(strip)
 
 
 ## The lacquered case around the keys, and brass rails along the lane.
@@ -207,6 +234,15 @@ func spot(midi: int) -> Vector2:
 	return _spots.get(midi, Vector2(0, _unit))
 
 
+func color_of(n: Dictionary) -> Color:
+	return _letter_color(n.m) if _colorful else App.PILL_COLORS[n.h]
+
+
+## A key and its notes always agree, even where a song spells them two ways.
+func _letter_color(midi: int) -> Color:
+	return App.LETTER_COLORS[_names[midi % 12][0]]
+
+
 func key_length() -> float:
 	return _key_length
 
@@ -247,8 +283,8 @@ func show_notes(notes: Array, first: int, now: float, view: float, down: Diction
 			y -= (front - 0.1) * 1.6
 			if y < -2.5:
 				continue
-		var color: Color = App.PILL_COLORS[n.h]
-		if dark:
+		var color := color_of(n)
+		if dark and not _colorful:
 			color = color.darkened(0.45)
 		color = color.srgb_to_linear()
 		var missed := 1.0 if n.state == Judge.MISSED else 0.0
@@ -256,7 +292,7 @@ func show_notes(notes: Array, first: int, now: float, view: float, down: Diction
 		var middle := Vector3(at.x, y, (front + back) / 2)
 		_pills.multimesh.set_instance_transform(used, Transform3D(Basis.from_scale(Vector3.ONE * r), middle))
 		_pills.multimesh.set_instance_color(used, color)
-		_pills.multimesh.set_instance_custom_data(used, Color(maxf(straight, 0.0), bright, missed, 0))
+		_pills.multimesh.set_instance_custom_data(used, Color(maxf(straight, 0.0), bright, missed, 1.0 if dark and _colorful else 0.0))
 		var wide := r * 4.4
 		var long := front - back + r * 2.4
 		_puddles.multimesh.set_instance_transform(used, Transform3D(Basis.from_scale(Vector3(wide, 1, long)), Vector3(at.x, 0.012, middle.z)))
@@ -265,8 +301,9 @@ func show_notes(notes: Array, first: int, now: float, view: float, down: Diction
 		used += 1
 		if App.settings.hide_letters or front - r < back - 0.01 or front < -REACH * 0.93:
 			continue
-		var tall := r * (1.25 if n.s.length() < 2 else 1.0)
-		_write(letter, n.s, Vector3(at.x, y + r * 0.72 + tall * 0.18, front - r * 0.95), tall, 1.0 - missed * 0.6)
+		var name_: String = _names[n.m % 12] if _colorful else n.s
+		var tall := r * (1.25 if name_.length() < 2 else 1.0)
+		_write(letter, name_, Vector3(at.x, y + r * 0.72 + tall * 0.18, front - r * 0.95), tall, 1.0 - missed * 0.6)
 		letter += 1
 		if n.has("f") and front - back > r * 3.6:
 			_write(letter, n.f, Vector3(at.x, y + r * 0.72 + tall * 0.12, back + r * 0.9), tall * 0.7, 0.8)
@@ -368,7 +405,7 @@ func burst(midi: int, color: Color, quality: int) -> void:
 	for i in count:
 		var lean := randf_range(-1, 1)
 		_sparks.multimesh.set_instance_transform(_spark_at, Transform3D(Basis(), Vector3(at.x + lean * at.y * 0.35, 0.25, 0.05)))
-		var tone := light.lerp(Color(1.0, 0.45, 0.12), randf_range(0.35, 0.9))
+		var tone := light.lerp(Color(1.0, 0.45, 0.12), randf_range(0.0, 0.5) if _colorful else randf_range(0.35, 0.9))
 		_sparks.multimesh.set_instance_color(_spark_at, Color(tone.r, tone.g, tone.b, randf()))
 		_sparks.multimesh.set_instance_custom_data(_spark_at, Color(lean * 2.6, randf_range(2.5, 8.0) * (1.0 - quality * 0.2), randf_range(-1.8, 2.2), _clock))
 		_spark_at = (_spark_at + 1) % SPARKS

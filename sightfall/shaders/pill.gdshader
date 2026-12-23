@@ -1,7 +1,8 @@
 shader_type spatial;
 // A glass pill with light inside. One mesh serves every length: the caps are
 // pulled apart by INSTANCE_CUSTOM.x, so they are never stretched.
-// INSTANCE_CUSTOM: x half the straight part in radii, y brightness, z missed.
+// INSTANCE_CUSTOM: x half the straight part in radii, y brightness, z missed,
+// w a black key: dark glass with the color only around its outline.
 
 varying flat vec3 tint;
 varying flat vec3 state;
@@ -15,6 +16,7 @@ void vertex() {
 	NORMAL.y /= 0.72;
 	NORMAL = normalize(NORMAL);
 	at = VERTEX;
+	at.z = sign(VERTEX.z) * max(abs(VERTEX.z) - INSTANCE_CUSTOM.x, 0.0);
 }
 
 void fragment() {
@@ -22,7 +24,8 @@ void fragment() {
 	float rim = pow(1.0 - face, 2.5);
 	float missed = state.y;
 	float hit = state.x;
-	vec3 glass = mix(tint, vec3(0.10, 0.11, 0.115), missed);
+	float ring = mix(1.0, smoothstep(0.62, 0.78, length(at.xz)), state.z);
+	vec3 glass = mix(mix(vec3(0.006), tint * (1.0 + 0.6 * state.z), ring), vec3(0.10, 0.11, 0.115), missed);
 	vec3 deep = mix(glass * glass, glass, 0.3); // thick glass is darker and purer in colour
 	// The lamp stands to the left: a sharp streak there, and the light it
 	// sends through the glass gathers along the right.

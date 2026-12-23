@@ -50,12 +50,12 @@ func _ready() -> void:
 		var keys: Array = App.KEYBOARDS[App.settings.keyboard]
 		chart = Scales.chart(t.root, t.type, t.pattern, App.settings.hand, keys[0], keys[1])
 	else:
-		chart = App.arrange(App.song, App.settings.diff, App.settings.hand)
+		chart = App.arrange(App.song, App.settings.diff, App.settings.hand, App.settings.mode)
 	rate = t.speed if t else App.settings.tempo
 	var waiting: bool = App.settings.wait and not App.demo
 	_fold = chart.get("fold", false)
-	App.muted = App.settings.mute == "Always" or (App.settings.mute == "On Easy" and _fold)
-	# On Easy every key is heard as the letter it is, in any octave, so the
+	App.muted = App.settings.mute == "Always" or (App.settings.mute == "In Arcade" and _fold)
+	# In Arcade every key is taken as the letter it is, in any octave, so the
 	# rest of the song can't excuse a wrong one.
 	judge = Judge.new(chart.notes, [] if _fold else chart.rest, waiting, rate)
 	judge.note_hit.connect(_on_hit)
@@ -67,9 +67,8 @@ func _ready() -> void:
 	if App.settings.sheet and chart.notes:
 		_strip = ScoreStrip.new()
 		add_child(_strip)
-		var hand: int = App.settings.hand
-		if _fold:
-			hand = 2 if judge.notes.any(func(n): return n.h == 1) and hand == 2 else hand % 2
+		var hand: int = 0 if _fold else App.settings.hand
+		_strip.colorful = _fold
 		_strip.setup(judge.notes, chart.sheet, hand, 172.0 if hand == 2 else 112.0)
 		_strip.position.y = HEADER
 		_strip.set_anchors_and_offsets_preset(PRESET_TOP_WIDE, PRESET_MODE_KEEP_HEIGHT)
@@ -78,7 +77,7 @@ func _ready() -> void:
 	_pick_range()
 	_pick_view()
 	_name_chords()
-	Stage.show_song(_low, _high, int(chart.sheet.keys[0][1]) if chart.sheet.keys else 0, _mood, chart.notes + chart.rest)
+	Stage.show_song(_low, _high, _spell_keys(), _fold, _mood, chart.notes + chart.rest)
 	if not App.demo:
 		_meter = Meter.new(judge)
 		_meter.position = Vector2(20, (_strip.offset_bottom if _strip else HEADER) + 18)
@@ -105,7 +104,7 @@ func _ask_volume() -> void:
 		_show_prompt("Turn your piano's volume all the way down", "The song comes from this computer. When you hit a note, you hear it as it sounds in the song.")
 	elif not App.muted and App.piano_down:
 		App.piano_down = false
-		_show_prompt("You can turn your piano's volume back up", "At this level your own playing is meant to be heard.")
+		_show_prompt("You can turn your piano's volume back up", "In Virtuoso your own playing is meant to be heard.")
 
 
 func _show_prompt(title: String, text: String) -> void:
@@ -129,9 +128,23 @@ func _close_prompt() -> void:
 	_overlay = null
 
 
+## How the song spells each key, so that a key and its notes say the same.
+func _spell_keys() -> Array:
+	var fifths: int = int(chart.sheet.keys[0][1]) if chart.sheet.keys else 0
+	var votes := range(12).map(func(_i): return {})
+	for n in chart.notes:
+		votes[n.m % 12][n.s] = votes[n.m % 12].get(n.s, 0) + 1
+	return range(12).map(func(pc):
+		var best := Theory.name_at(Theory.spell(pc, fifths))
+		for name_ in votes[pc]:
+			if votes[pc][name_] > votes[pc].get(best, 0):
+				best = name_
+		return best)
+
+
 ## The chord a bar starts with, written beside the lane next to its number.
 func _name_chords() -> void:
-	if App.settings.diff == "Hard" or App.training:
+	if App.settings.diff == "Hard" or App.training or _fold:
 		return
 	var k := 0
 	for c in chart.chords:
@@ -141,14 +154,14 @@ func _name_chords() -> void:
 			_chord_names[k] = "%d  %s" % [chart.bars[k].n, c.name]
 
 
-## Shows whole octaves around the piece where they fit, three at least on
-## the harder levels. Easy is the one octave from middle C.
+## Shows whole octaves around the piece where they fit, three at least.
+## Arcade is the one octave from middle C.
 func _pick_range() -> void:
 	if _fold:
 		_low = Arranger.MIDDLE_C
 		_high = Arranger.MIDDLE_C + 11
 		return
-	if App.settings.all_keys and App.settings.diff == "Hard" and not App.training:
+	if App.settings.all_keys and not App.training:
 		_low = App.KEYBOARDS[App.settings.keyboard][0]
 		_high = App.KEYBOARDS[App.settings.keyboard][1]
 		return
@@ -159,7 +172,7 @@ func _pick_range() -> void:
 		hi = maxi(hi, n.m)
 	_low = lo - posmod(lo, 12)
 	_high = hi - posmod(hi, 12) + 11
-	while _high - _low < (35 if App.training or App.settings.diff == "Hard" else 23):
+	while _high - _low < 35:
 		if _low > 48 or _high >= 95:
 			_low -= 12
 		else:
@@ -214,7 +227,7 @@ func _guide_stage(delta: float) -> void:
 		if n.t > now + (0.05 if judge.wait else 0.0):
 			break
 		if (n.state == Judge.PENDING and judge.wait) or (n.state == Judge.HIT and n.t + n.d > now and _down.has(n.m)):
-			due[n.m] = App.PILL_COLORS[n.h].srgb_to_linear()
+			due[n.m] = Stage.lane.color_of(n).srgb_to_linear()
 	Stage.now = now
 	Stage.lane.show_notes(judge.notes, _first, now, _view, _down)
 	Stage.lane.show_bars(chart.bars, _bar_at, now, _view, _chord_names)
@@ -312,9 +325,9 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _on_hit(n: Dictionary, quality: int) -> void:
-	_glow[n.m] = {"a": 1.0, "c": App.PILL_COLORS[n.h].srgb_to_linear()}
+	_glow[n.m] = {"a": 1.0, "c": Stage.lane.color_of(n).srgb_to_linear()}
 	_mood.hit(n, Judge.CREDIT[quality])
-	Stage.lane.burst(n.m, App.PILL_COLORS[n.h], quality)
+	Stage.lane.burst(n.m, Stage.lane.color_of(n), quality)
 	_misses_in_a_row = 0
 	if App.muted and not _recording.playing:
 		Synth.note_on(n.o, 0.7, "song", maxf(App.settings.rest_volume * 1.5, 0.3))
@@ -464,7 +477,11 @@ func _draw_header() -> void:
 	draw_rect(Rect2(0, 0, size.x, HEADER), Color(0.016, 0.026, 0.022, 0.9))
 	draw_rect(Rect2(0, HEADER - 2, size.x * clampf(now / maxf(chart.length, 1.0), 0, 1), 2), App.GOLD)
 	_text(Vector2(20, 37), App.song.title, _shrink(App.song.title, App.display, 25, size.x * 0.42), App.IVORY, App.display)
-	var mode := "%s, %s" % [App.HANDS[App.settings.hand], Scales.PATTERNS[App.training.pattern] if App.training else App.settings.diff]
+	var mode: String = "Arcade, " + App.settings.diff
+	if App.training:
+		mode = "%s, %s" % [App.HANDS[App.settings.hand], Scales.PATTERNS[App.training.pattern]]
+	elif not _fold:
+		mode = "Virtuoso, %s, %s" % [App.settings.diff, App.HANDS[App.settings.hand].to_lower()]
 	if rate != 1.0:
 		mode += ", %d%% speed" % roundi(rate * 100)
 	if App.demo:

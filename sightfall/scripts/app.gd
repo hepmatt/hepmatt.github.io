@@ -20,7 +20,12 @@ const GOLD := Color("f0b54a")
 const HAND_COLORS := [Color("1c5fa6"), Color("b4500f")]  # right, left
 
 const PILL_COLORS := [Color("58a6ff"), Color("ffa22b")]  # the same hands, as lit glass
-const MUTES := ["On Easy", "Always", "Never"]
+## In Arcade every letter has a color of its own instead. Sharps and flats take
+## the color of their letter, on black glass.
+const LETTER_COLORS := {"C": Color("ff2f45"), "D": Color("ffa531"), "E": Color("fff04d"), "F": Color("4fe05c"),
+	"G": Color("3dccff"), "A": Color("8f74ff"), "B": Color("ff74d4")}
+const MODES := ["Arcade", "Virtuoso"]
+const MUTES := ["In Arcade", "Always", "Never"]
 const LEVELS := ["Low", "Medium", "High"]
 
 ## Lowest and highest key for each common keyboard size.
@@ -29,8 +34,8 @@ const KEYBOARDS := {88: [21, 108], 76: [28, 103], 61: [36, 96], 49: [36, 84]}
 const PC_KEYS := {KEY_A: 0, KEY_W: 1, KEY_S: 2, KEY_E: 3, KEY_D: 4, KEY_F: 5, KEY_T: 6, KEY_G: 7, KEY_Y: 8,
 	KEY_H: 9, KEY_U: 10, KEY_J: 11, KEY_K: 12, KEY_O: 13, KEY_L: 14, KEY_P: 15, KEY_SEMICOLON: 16}
 
-var settings := {"keyboard": 88, "own_sound": true, "mute": "On Easy", "all_keys": false, "own_volume": 0.9, "rest_volume": 0.45, "spacing": 1.0,
-	"offset_ms": 0.0, "hand": 2, "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "graphics": "",
+var settings := {"keyboard": 88, "own_sound": true, "mute": "In Arcade", "all_keys": false, "own_volume": 0.9, "rest_volume": 0.45, "spacing": 1.0,
+	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "graphics": "",
 	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}}
 var settings_path := "user://settings.json"
 var body := FontVariation.new()
@@ -78,6 +83,10 @@ func _ready() -> void:
 	settings.scale.merge({"root": 0, "type": "Major", "pattern": 0, "speed": 1.0})
 	if settings.scale.type not in Scales.TYPES:
 		settings.scale.type = "Major"
+	if settings.mode not in MODES:
+		settings.mode = "Arcade"
+	if settings.mute not in MUTES:
+		settings.mute = "In Arcade"
 	if settings.diff not in DIFFS:
 		settings.diff = "Easy"
 	get_tree().root.theme = _make_theme()
@@ -333,9 +342,9 @@ func _new_dir(title: String) -> String:
 	return dir
 
 
-func arrange(s: Dictionary, diff: String, hand: int) -> Dictionary:
+func arrange(s: Dictionary, diff: String, hand: int, mode := "Virtuoso") -> Dictionary:
 	var keys: Array = KEYBOARDS[settings.keyboard]
-	return Arranger.arrange(s, diff, hand, keys[0], keys[1])
+	return Arranger.arrange(s, diff, hand, keys[0], keys[1], mode == "Arcade")
 
 
 func open_screen(screen: String) -> void:

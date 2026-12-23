@@ -3,7 +3,7 @@
 Learn piano pieces from sheet music. Notes slide down the lane as glass pills with their letter on them, and a MIDI piano plays them.
 Built with Godot 4.8 (GDScript, no plugins).
 
-![Ode to Joy on Easy, with the lane, the fire, the running score and the player at the piano](docs/easy.jpg)
+![Canon in D in Arcade, with the lane, the fire, the running score and the player at the piano](docs/arcade.jpg)
 
 ## Play it on Windows
 
@@ -16,6 +16,26 @@ Download `sightfall-windows.zip` from the [latest release](https://github.com/he
 Without a piano, the letter keys A to L play the white keys, for a quick look.
 
 Songs you add go in the `Songs` folder beside `Sightfall.exe`. Copy the whole Sightfall folder to move your songs to another computer. Settings and learned scales stay with the Windows user.
+
+## Two ways to play
+
+**Arcade** fits any song into one octave, so anyone can start right away. Every note keeps its letter and moves to the octave from middle C, and a key counts in any octave: any C on your piano plays C. Every letter has its own color, on the notes, the lane and the keys. A sharp or flat is black glass with the color of its letter around it.
+
+- **Easy**: the tune, one note at a time.
+- **Medium**: a fuller tune with the bass under it, up to two keys at once.
+- **Hard**: every note of the song. Where two notes land on one key, you play one and the game plays the other.
+
+**Virtuoso** is for learning the real piece, on the keys it is written for. The right hand is blue and the left hand is orange, and you can practice each on its own.
+
+- **Easy**: the root notes in the left hand, plain chords in the right.
+- **Medium**: the root notes, with an easy version of the melody.
+- **Hard**: everything on the sheet.
+
+**Show all my keys in Virtuoso** in Settings lays out your whole keyboard instead of the octaves the song uses.
+
+## Your piano's own sound
+
+In Arcade your own keys are muted, so you only hear the song. When you hit a note, it sounds as it does in the song. The game reminds you to turn the piano's own volume down. **Mute my own playing** in Settings changes this to always or never.
 
 ## Add a song
 
@@ -32,7 +52,7 @@ The PDF reader was built on clean computer-made notation. It does not read photo
 
 ## The sheet music
 
-The staff across the top shows what you are playing, in step with the falling notes: the orange line is now. Notes turn blue or orange when you hit them. The game writes this staff itself from the notes, so on Easy and Medium it shows the easier version, and small details such as slurs and fingering from the original sheet are not on it. It can be switched off in Settings.
+The staff across the top shows what you are playing, in step with the falling notes: the orange line is now. Notes take their color when you hit them. The game writes this staff itself from the notes, so it shows the version you picked, and small details such as slurs and fingering from the original sheet are not on it. It can be switched off in Settings.
 
 ## Train scales
 
@@ -53,16 +73,6 @@ A missed note sounds soft and slightly out of tune. Several misses in a row get 
 ## Test yourself
 
 Turn on **Hide the letters** in Settings to play without the note names.
-
-## Difficulty
-
-- **Easy**: one octave, one note at a time. Every note keeps its letter and moves to the octave from middle C, and a key counts in any octave: any C on your piano plays C.
-- **Medium**: an easy melody over two octaves, with the root notes in the octave below.
-- **Hard**: everything on the sheet, where it is written. **Show all my keys on Hard** in Settings lays out your whole keyboard instead of the octaves the song uses.
-
-## Your piano's own sound
-
-On Easy your own keys are muted, so you only hear the song. When you hit a note, it sounds as it does in the song. The game reminds you to turn the piano's own volume down. **Mute my own playing** in Settings changes this to always or never.
 
 ## Graphics
 
@@ -89,7 +99,7 @@ Pick a song, choose the recording (MP3, OGG or WAV), then tap Space or a piano k
 | `scripts/pianist.gd` | Puts the hands of the player at the grand piano on the notes |
 | `scripts/meter.gd`, `report.gd`, `report_view.gd` | Running score, and the report at the end |
 | `scripts/judge.gd` | Which key press counts for which note |
-| `scripts/arranger.gd` | Chords, hands and difficulties |
+| `scripts/arranger.gd` | Chords, hands, and what each mode and level asks for |
 | `scripts/pdf_text.gd` | Text and pictures out of a PDF |
 | `scripts/sheet_reader.gd` | Notes out of pictures of sheet music |
 | `scripts/music_xml.gd`, `midi_file.gd`, `chord_sheet.gd` | The other formats |

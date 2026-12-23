@@ -2,9 +2,19 @@ extends Control
 ## The song library, and the choices for how to play the selected song.
 
 const QUIET := Color(1, 1, 1, 0.06)
+const MODE_WHAT := {
+	"Arcade": "Any song in one octave, a color for every note",
+	"Virtuoso": "Learn the real piece, on the keys it is written for",
+}
+const ARCADE_WHAT := {
+	"Easy": "The tune, one note at a time",
+	"Medium": "A fuller tune, up to two keys at once",
+	"Hard": "Every note of the song",
+}
+## For the right hand, the left hand and both.
 const WHAT := {
-	"Easy": ["The tune, one note at a time in one octave", "The root notes, in one octave", "The tune and the roots, one at a time in one octave"],
-	"Medium": ["An easy melody over two octaves", "The root notes, one octave", "An easy melody and the roots, over three octaves"],
+	"Easy": ["Plain chords", "The root notes", "Plain chords and the root notes under them"],
+	"Medium": ["An easy melody", "The root notes", "An easy melody and the root notes under it"],
 	"Hard": ["Everything written for the right hand", "Everything written for the left hand", "The whole song"],
 }
 
@@ -16,6 +26,8 @@ var _info := App.label("", 17, App.DIM)
 var _what := App.label("", 17, App.DIM)
 var _note := App.label("", 16, App.WRONG)
 var _midi := App.label("", 16, App.DIM)
+var _modes := HBoxContainer.new()
+var _mode_what := App.label("", 17, App.DIM)
 var _hands := HBoxContainer.new()
 var _diffs := HBoxContainer.new()
 var _tempo := HSlider.new()
@@ -91,13 +103,14 @@ func _build_song() -> Control:
 	col.add_theme_constant_override("separation", 12)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(col)
-	for l in [_title, _info, _what, _note]:
+	for l in [_title, _info, _mode_what, _what, _note]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_title)
 	col.add_child(_info)
-	for row in [_hands, _diffs]:
+	for row in [_modes, _diffs, _hands]:
 		row.add_theme_constant_override("separation", 8)
-		col.add_child(row)
+	for c in [_modes, _mode_what, _diffs, _hands]:
+		col.add_child(c)
 	col.add_child(_what)
 	_tempo.min_value = 0.3
 	_tempo.max_value = 1.2
@@ -190,11 +203,14 @@ func _select(i: int) -> void:
 func _show_song() -> void:
 	var s := App.song
 	_title.text = s.title
+	var arcade: bool = App.settings.mode == "Arcade"
 	_counts = {}
 	for d in App.DIFFS:
-		_counts[d] = [0, 0, 0]
-		for h in 3:
-			_counts[d][h] = App.arrange(s, d, h).notes.size()
+		if arcade:
+			var n: int = App.arrange(s, d, 2, "Arcade").notes.size()
+			_counts[d] = [n, n, n]
+		else:
+			_counts[d] = [0, 1, 2].map(func(h): return App.arrange(s, d, h).notes.size())
 	var info := []
 	if s.composer:
 		info.append(s.composer)
@@ -209,10 +225,13 @@ func _show_song() -> void:
 		App.settings.diff = "Easy"
 	if _counts[App.settings.diff][App.settings.hand] == 0:
 		App.settings.hand = 2
+	_choices(_modes, App.MODES, App.MODES.find(App.settings.mode), func(_i): return true, func(i): App.settings.mode = App.MODES[i])
+	_mode_what.text = MODE_WHAT[App.settings.mode]
+	_hands.visible = not arcade
 	_choices(_hands, App.HANDS, App.settings.hand, func(i): return _counts[App.settings.diff][i] > 0, func(i): App.settings.hand = i)
 	_choices(_diffs, App.DIFFS, App.DIFFS.find(App.settings.diff), func(i): return _counts[App.DIFFS[i]][2] > 0, func(i): App.settings.diff = App.DIFFS[i])
 	var n: int = _counts[App.settings.diff][App.settings.hand]
-	_what.text = "%s, %d notes" % [WHAT[App.settings.diff][App.settings.hand], n]
+	_what.text = "%s, %d notes" % [ARCADE_WHAT[App.settings.diff] if arcade else WHAT[App.settings.diff][App.settings.hand], n]
 	_play.disabled = n == 0
 	_watch.disabled = n == 0
 	_show_timing()

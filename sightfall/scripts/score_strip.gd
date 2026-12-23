@@ -12,6 +12,7 @@ const RESTS := {4.0: 0xE4E3, 2.0: 0xE4E4, 1.0: 0xE4E5, 0.5: 0xE4E6, 0.25: 0xE4E7
 const KEY_ROWS := {1: [10, 7, 11, 8, 5, 9, 6], -1: [6, 9, 5, 8, 4, 7, 3]}
 
 var now := 0.0
+var colorful := false  # played notes take the color of their letter
 
 var _music := {}
 var _notes: Array = []
@@ -189,7 +190,7 @@ func _draw_chord(c: Dictionary) -> void:
 func _color(i: int, h: int) -> Color:
 	match _notes[i].state:
 		Judge.HIT:
-			return App.HAND_COLORS[h]
+			return Stage.lane.color_of(_notes[i]).darkened(0.35) if colorful else App.HAND_COLORS[h]
 		Judge.MISSED:
 			return Color("c9a0a0")
 	return App.INK

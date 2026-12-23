@@ -172,11 +172,11 @@ func show_menu() -> void:
 	lane.hide_notes()
 
 
-func show_song(from: int, to: int, fifths: int, played: Mood, notes: Array) -> void:
+func show_song(from: int, to: int, names: Array, colorful: bool, played: Mood, notes: Array) -> void:
 	_shot = PLAY
 	mood = played
 	pianist.follow(notes)
-	lane.build(from, to, fifths)
+	lane.build(from, to, names, colorful)
 	set_level(level)
 
 
