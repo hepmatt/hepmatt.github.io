@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#060a09">
 <meta property="og:title" content="Sightfall">
 <meta property="og:description" content="Learn piano pieces on a MIDI keyboard.">
-<meta property="og:image" content="docs/easy.jpg">
+<meta property="og:image" content="docs/arcade.jpg">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 @font-face { font-family: Besley; src: url(fonts/Besley.ttf); font-weight: 400 900; font-display: swap; }
@@ -32,6 +32,7 @@ h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); }
 img { display: block; width: 100%; height: auto; border-radius: 6px; }
 .stage { margin-top: 40px; }
 section { padding: 44px 0; }
+.about { max-width: 40em; margin: 14px 0 0; }
 .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 40px; margin: 20px 0 0; }
 .levels dt { font-weight: 750; color: var(--flame); font-size: 1.15rem; }
 .levels dd { margin: 4px 0 0; }
@@ -49,36 +50,47 @@ footer p { margin: 0 0 8px; }
   <div class="wide">
     <a class="back" href="../">Back to the main page</a>
     <h1>Sightfall</h1>
-    <p class="lead">Learn piano pieces on a MIDI keyboard. Your sheet music becomes glass notes that slide down to the keys, each with its letter on it.</p>
+    <p class="lead">A piano game for a MIDI keyboard. Your sheet music becomes glass notes that slide down to the keys, each with its letter on it.</p>
     <div class="get">
       <a class="button" href="https://github.com/hepmatt/hepmatt.github.io/releases/latest/download/sightfall-windows.zip">Download for Windows</a>
-      <p class="quiet">Free, 45 MB, version 3.0</p>
+      <p class="quiet">Free, 46 MB, version 3.1</p>
     </div>
-    <img class="stage" src="docs/easy.jpg" width="1920" height="1080" alt="Ode to Joy on Easy: notes slide between two rows of flames onto one octave of keys, while a pianist plays a grand piano at the side">
+    <img class="stage" src="docs/arcade.jpg" width="1920" height="1080" alt="Canon in D in Arcade: notes in seven colors slide between two rows of flames onto one octave of keys, while a pianist plays a grand piano at the side">
   </div>
 </header>
 <main class="wide">
   <section>
-    <h2>Play right away, or learn the real piece</h2>
+    <h2>Arcade: play right away</h2>
+    <p class="about">Any song in one octave. Every letter has its own color, and any C on your piano counts as C, so you can start without knowing where to put your hands.</p>
     <dl class="levels">
-      <div><dt>Easy</dt><dd>One octave, one note at a time. Any C on your piano counts as C, so you can start without knowing where to put your hands.</dd></div>
-      <div><dt>Medium</dt><dd>An easy melody with the root notes under it, over three octaves.</dd></div>
-      <div><dt>Hard</dt><dd>Every note on the sheet, where it is written.</dd></div>
+      <div><dt>Easy</dt><dd>The tune, one note at a time.</dd></div>
+      <div><dt>Medium</dt><dd>A fuller tune with the bass under it, up to two keys at once.</dd></div>
+      <div><dt>Hard</dt><dd>Every note of the song.</dd></div>
     </dl>
+  </section>
+  <section>
+    <h2>Virtuoso: learn the real piece</h2>
+    <p class="about">The notes fall where they are written. The right hand is blue, the left hand is orange, and you can practice each on its own.</p>
+    <dl class="levels">
+      <div><dt>Easy</dt><dd>Root notes in the left hand, plain chords in the right.</dd></div>
+      <div><dt>Medium</dt><dd>Root notes with an easy version of the melody.</dd></div>
+      <div><dt>Hard</dt><dd>Everything on the sheet.</dd></div>
+    </dl>
+    <img class="stage" src="docs/virtuoso.jpg" width="1920" height="1080" loading="lazy" alt="Minuet in G in Virtuoso, Hard: blue and orange notes over three octaves and more, with both staves on top">
   </section>
   <section class="pair">
     <div>
-      <h2>The hall answers your playing</h2>
-      <p>Play well and the fire climbs. Miss a run of notes and it dies down to smoke. The sheet music scrolls along on top, so you learn to read while you play.</p>
+      <h2>Pick a song, or bring your own</h2>
+      <p>There are 14 starter songs, and the game reads your own sheet music from a PDF, MusicXML or MIDI file. Play well and the fire climbs. Miss a run of notes and it dies down to smoke.</p>
     </div>
-    <img src="docs/hard-small.jpg" width="960" height="540" loading="lazy" alt="Minuet in G on Hard, with both hands, high flames and a streak of 47 notes">
+    <img src="docs/menu-small.jpg" width="960" height="540" loading="lazy" alt="The menu: starter songs on the left, Arcade or Virtuoso and three levels to choose from, and the pianist by the curtain">
   </section>
   <section class="pair">
     <div>
       <h2>Know what to practice next</h2>
       <p>After each song a report shows which bars went well, whether you play early or late, and which notes you miss most. There is also a trainer for scales.</p>
     </div>
-    <img src="docs/report-small.jpg" width="960" height="540" loading="lazy" alt="The report after Greensleeves: 81 percent accuracy, a chart by bar, timing, and three notes to work on">
+    <img src="docs/report-small.jpg" width="960" height="540" loading="lazy" alt="The report after Greensleeves: 82 percent accuracy, a chart by bar, timing, and three notes to work on">
   </section>
   <section>
     <h2>Getting started</h2>
