@@ -15,6 +15,7 @@ config/custom_user_dir_name="Sightfall"
 
 Synth="*res://scripts/synth.gd"
 App="*res://scripts/app.gd"
+Stage="*res://scripts/stage.gd"
 
 [display]
 
@@ -27,4 +28,4 @@ window/stretch/aspect="expand"
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.914, 0.925, 0.898, 1)
+environment/defaults/default_clear_color=Color(0.012, 0.016, 0.015, 1)

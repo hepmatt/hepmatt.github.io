@@ -1,20 +1,21 @@
 extends Control
 ## The song library, and the choices for how to play the selected song.
 
+const QUIET := Color(1, 1, 1, 0.06)
 const WHAT := {
-	"Easy": ["Plain chords", "Root notes", "Root notes and plain chords"],
-	"Medium": ["An easy melody", "Root notes", "Root notes and an easy melody"],
+	"Easy": ["The tune, one note at a time in one octave", "The root notes, in one octave", "The tune and the roots, one at a time in one octave"],
+	"Medium": ["An easy melody over two octaves", "The root notes, one octave", "An easy melody and the roots, over three octaves"],
 	"Hard": ["Everything written for the right hand", "Everything written for the left hand", "The whole song"],
 }
 
 var _songs: Array = []
 var _buttons: Array = []
 var _list := VBoxContainer.new()
-var _title := App.label("", 42, App.INK, App.display)
-var _info := App.label("", 17, App.SOFT)
-var _what := App.label("", 17, App.SOFT)
+var _title := App.label("", 38, App.IVORY, App.display)
+var _info := App.label("", 17, App.DIM)
+var _what := App.label("", 17, App.DIM)
 var _note := App.label("", 16, App.WRONG)
-var _midi := App.label("", 16, Color("cfdcd2"))
+var _midi := App.label("", 16, App.DIM)
 var _hands := HBoxContainer.new()
 var _diffs := HBoxContainer.new()
 var _tempo := HSlider.new()
@@ -34,6 +35,7 @@ var _counts := {}
 func _ready() -> void:
 	App.demo = false
 	App.training = {}
+	Stage.show_menu()
 	var cols := HBoxContainer.new()
 	cols.set_anchors_preset(PRESET_FULL_RECT)
 	cols.add_theme_constant_override("separation", 0)
@@ -49,10 +51,10 @@ func _ready() -> void:
 
 func _build_library() -> Control:
 	var panel := PanelContainer.new()
-	var back := App.box(App.FELT, Color.TRANSPARENT, 28)
+	var back := App.glass()
 	back.set_corner_radius_all(0)
 	panel.add_theme_stylebox_override("panel", back)
-	panel.custom_minimum_size.x = 430
+	panel.custom_minimum_size.x = 388
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
 	panel.add_child(col)
@@ -68,9 +70,9 @@ func _build_library() -> Control:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)
 	row.add_theme_constant_override("v_separation", 8)
-	row.add_child(App.paint(App.button("Add sheet music", func(): _sheets.popup_centered_ratio(0.7)), App.IVORY, App.INK))
+	row.add_child(App.paint(App.button("Add sheet music", func(): _sheets.popup_centered_ratio(0.7)), App.GOLD, App.INK))
 	for b in [App.button("Train scales", App.open_screen.bind("training")), App.button("Open folder", func(): OS.shell_open(ProjectSettings.globalize_path(App.songs_dir))), App.button("Settings", App.open_screen.bind("settings"))]:
-		row.add_child(App.paint(b, App.FELT.lightened(0.14), App.IVORY))
+		row.add_child(b)
 	col.add_child(row)
 	_midi.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_midi)
@@ -79,13 +81,16 @@ func _build_library() -> Control:
 
 func _build_song() -> Control:
 	var margin := MarginContainer.new()
-	margin.size_flags_horizontal = SIZE_EXPAND_FILL
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 44)
+		margin.add_theme_constant_override("margin_" + side, 24)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = 500
+	panel.size_flags_vertical = SIZE_SHRINK_CENTER
+	margin.add_child(panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	margin.add_child(col)
+	panel.add_child(col)
 	for l in [_title, _info, _what, _note]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_title)
@@ -121,7 +126,7 @@ func _build_song() -> Control:
 	col.add_child(_tools)
 	var go := HBoxContainer.new()
 	go.add_theme_constant_override("separation", 10)
-	_play = App.paint(App.button("Play", _start.bind(false)), App.INK, App.IVORY)
+	_play = App.paint(App.button("Play", _start.bind(false)), App.GOLD, App.INK)
 	_play.add_theme_font_size_override("font_size", 26)
 	_play.size_flags_horizontal = SIZE_EXPAND_FILL
 	go.add_child(_play)
@@ -158,8 +163,8 @@ func _refresh() -> void:
 	for i in _songs.size():
 		var s: Dictionary = _songs[i]
 		if i == 0 or (s.dir == "") != (_songs[i - 1].dir == ""):
-			_list.add_child(App.label("Starter songs, easiest first" if s.dir == "" else "My songs", 16, Color("cfdcd2")))
-		var b := App.paint(App.button(s.title, func(): _play.grab_focus()), App.FELT.lightened(0.07), App.IVORY)
+			_list.add_child(App.label("Starter songs, easiest first" if s.dir == "" else "My songs", 16, App.DIM))
+		var b := App.paint(App.button(s.title, func(): _play.grab_focus()), QUIET, App.IVORY)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.toggle_mode = false
@@ -177,7 +182,7 @@ func _select(i: int) -> void:
 	App.song = _songs[i]
 	_note.text = ""
 	for k in _buttons.size():
-		var c: Color = App.IVORY if k == i else App.FELT.lightened(0.07)
+		var c: Color = App.GOLD if k == i else QUIET
 		App.paint(_buttons[k], c, App.INK if k == i else App.IVORY)
 	_show_song()
 
@@ -188,10 +193,8 @@ func _show_song() -> void:
 	_counts = {}
 	for d in App.DIFFS:
 		_counts[d] = [0, 0, 0]
-		var both: Array = App.arrange(s, d, 2).notes
-		for n in both:
-			_counts[d][n.h] += 1
-		_counts[d][2] = both.size()
+		for h in 3:
+			_counts[d][h] = App.arrange(s, d, h).notes.size()
 	var info := []
 	if s.composer:
 		info.append(s.composer)
@@ -356,6 +359,3 @@ func _attach(p: String) -> void:
 	else:
 		App.open_screen("line_up")
 
-
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), App.PAPER)

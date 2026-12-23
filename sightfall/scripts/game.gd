@@ -1,12 +1,9 @@
 extends Control
-## The playing screen: notes fall onto a piano. Judge holds the rules; this
-## file does timing, sound and drawing.
+## The playing screen. Judge holds the rules and Stage shows the notes in 3D;
+## this file does timing, sound and what is written on top.
 
 const LEAD_IN := 3.0
 const HEADER := 58.0
-const FELT_H := 9.0
-const GUTTER := 72.0
-const EMBER := Color("c4441c")
 const QUALITY := ["Perfect", "Good", "OK"]
 
 var judge: Judge
@@ -16,12 +13,8 @@ var rate := 1.0
 var over := false
 
 var _strip: ScoreStrip
-var _roll_top := HEADER  # where the falling notes come in
-var _keys_h := 150.0
 var _low := 48
 var _high := 83
-var _low_note := 60
-var _top_note := 72
 var _view := 3.0  # seconds of music on screen
 var _down := {}  # keys held now: midi -> true
 var _glow := {}  # midi -> {"a": strength, "c": color}
@@ -31,15 +24,24 @@ var _demo_at := 0
 var _demo_offs: Array = []
 var _first := 0
 var _word := ""
-var _word_color := App.INK
+var _word_color := App.IVORY
 var _word_age := 9.0
+var _word_y := 520.0
 var _overlay: Control
 var _recording := AudioStreamPlayer.new()
 var _sync: Array = []
 var _names := {}
-var _backdrop: Backdrop
+var _mood: Mood
 var _bar_at := 0
+var _chord_names := {}  # bar number in the chart -> the chord it starts with
 var _wrong_at: Array = []
+var _wrong_keys: Array = []  # {"t", "m"} for the report
+var _fold := false  # a key counts in any octave
+var _prompt := false
+var _misses_in_a_row := 0
+var _missed_at := -9.0
+var _meter: Meter
+var _heard: Array = []  # song notes sounding because the player hit them
 
 
 func _ready() -> void:
@@ -51,28 +53,37 @@ func _ready() -> void:
 		chart = App.arrange(App.song, App.settings.diff, App.settings.hand)
 	rate = t.speed if t else App.settings.tempo
 	var waiting: bool = App.settings.wait and not App.demo
-	judge = Judge.new(chart.notes, chart.rest, waiting, rate)
+	_fold = chart.get("fold", false)
+	App.muted = App.settings.mute == "Always" or (App.settings.mute == "On Easy" and _fold)
+	# On Easy every key is heard as the letter it is, in any octave, so the
+	# rest of the song can't excuse a wrong one.
+	judge = Judge.new(chart.notes, [] if _fold else chart.rest, waiting, rate)
 	judge.note_hit.connect(_on_hit)
-	_backdrop = Backdrop.new(judge.notes)
-	add_child(_backdrop)
-	judge.note_missed.connect(func(n):
-		_backdrop.mood.miss(n)
-		_say("Missed", App.SOFT))
+	_mood = Mood.new(judge.notes)
+	judge.note_missed.connect(_on_miss)
 	judge.wrong_key.connect(_on_wrong)
 	App.key_down.connect(_on_key_down)
 	App.key_up.connect(_on_key_up)
 	if App.settings.sheet and chart.notes:
 		_strip = ScoreStrip.new()
 		add_child(_strip)
-		_strip.setup(judge.notes, chart.sheet, App.settings.hand, 172.0 if App.settings.hand == 2 else 112.0)
+		var hand: int = App.settings.hand
+		if _fold:
+			hand = 2 if judge.notes.any(func(n): return n.h == 1) and hand == 2 else hand % 2
+		_strip.setup(judge.notes, chart.sheet, hand, 172.0 if hand == 2 else 112.0)
 		_strip.position.y = HEADER
 		_strip.set_anchors_and_offsets_preset(PRESET_TOP_WIDE, PRESET_MODE_KEEP_HEIGHT)
 		_strip.offset_top = HEADER
 		_strip.offset_bottom = HEADER + _strip.custom_minimum_size.y
-		_roll_top = _strip.offset_bottom
-		_keys_h = 124.0
 	_pick_range()
 	_pick_view()
+	_name_chords()
+	Stage.show_song(_low, _high, int(chart.sheet.keys[0][1]) if chart.sheet.keys else 0, _mood, chart.notes + chart.rest)
+	if not App.demo:
+		_meter = Meter.new(judge)
+		_meter.position = Vector2(20, (_strip.offset_bottom if _strip else HEADER) + 18)
+		_word_y = _meter.position.y + _meter.size.y + 34
+		add_child(_meter)
 	add_child(_recording)
 	if App.settings.recording and not waiting and not App.training:
 		_recording.stream = Recording.stream(App.song)
@@ -81,20 +92,74 @@ func _ready() -> void:
 			_recording.volume_db = linear_to_db(maxf(App.settings.rest_volume * 1.6, 0.0001))
 			_recording.pitch_scale = rate
 			_recording.bus = Recording.bus(rate)
+	_ask_volume()
 
 
-## Shows whole octaves around the piece where they fit, three at least.
+## Before the first song of an evening: the piano itself has to be quiet, or
+## it plays over the song. And the other way round when it is needed again.
+func _ask_volume() -> void:
+	if App.demo or App.midi_names.is_empty():
+		return
+	if App.muted and not App.piano_down:
+		App.piano_down = true
+		_show_prompt("Turn your piano's volume all the way down", "The song comes from this computer. When you hit a note, you hear it as it sounds in the song.")
+	elif not App.muted and App.piano_down:
+		App.piano_down = false
+		_show_prompt("You can turn your piano's volume back up", "At this level your own playing is meant to be heard.")
+
+
+func _show_prompt(title: String, text: String) -> void:
+	var list := _open_overlay(560)
+	var head := App.label(title, 30, App.IVORY, App.display)
+	var more := App.label(text, 18, App.DIM)
+	for l in [head, more]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		list.add_child(l)
+	var go := App.paint(App.button("Ready", _close_prompt), App.GOLD, App.INK)
+	list.add_child(go)
+	go.grab_focus()
+	_prompt = true
+	get_tree().paused = true
+
+
+func _close_prompt() -> void:
+	_prompt = false
+	get_tree().paused = false
+	_overlay.queue_free()
+	_overlay = null
+
+
+## The chord a bar starts with, written beside the lane next to its number.
+func _name_chords() -> void:
+	if App.settings.diff == "Hard" or App.training:
+		return
+	var k := 0
+	for c in chart.chords:
+		while k + 1 < chart.bars.size() and chart.bars[k + 1].t <= c.t + 0.01:
+			k += 1
+		if k < chart.bars.size() and not _chord_names.has(k):
+			_chord_names[k] = "%d  %s" % [chart.bars[k].n, c.name]
+
+
+## Shows whole octaves around the piece where they fit, three at least on
+## the harder levels. Easy is the one octave from middle C.
 func _pick_range() -> void:
+	if _fold:
+		_low = Arranger.MIDDLE_C
+		_high = Arranger.MIDDLE_C + 11
+		return
+	if App.settings.all_keys and App.settings.diff == "Hard" and not App.training:
+		_low = App.KEYBOARDS[App.settings.keyboard][0]
+		_high = App.KEYBOARDS[App.settings.keyboard][1]
+		return
 	var lo := 200
 	var hi := 0
 	for n in chart.notes:
 		lo = mini(lo, n.m)
 		hi = maxi(hi, n.m)
-	_low_note = lo
-	_top_note = hi
 	_low = lo - posmod(lo, 12)
 	_high = hi - posmod(hi, 12) + 11
-	while _high - _low < 35:
+	while _high - _low < (35 if App.training or App.settings.diff == "Hard" else 23):
 		if _low > 48 or _high >= 95:
 			_low -= 12
 		else:
@@ -116,14 +181,14 @@ func _pick_view() -> void:
 			gaps.append(gap)
 	gaps.sort()
 	var quick: float = gaps[gaps.size() / 5] if gaps else 1.0
-	_view = clampf((720.0 - _roll_top - _keys_h) * quick / 30.0, 1.3, 4.0) / App.settings.spacing
+	_view = clampf(420.0 * quick / 30.0, 1.6, 4.0) / App.settings.spacing
 
 
 func _process(delta: float) -> void:
 	if not over and not get_tree().paused:
 		_advance(delta)
 	_word_age += delta
-	_guide_backdrop()
+	_guide_stage(delta)
 	if _strip:
 		_strip.now = now
 	for m in _glow.keys():
@@ -133,16 +198,27 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## Tells the background where the notes fall and where the bar stands.
-func _guide_backdrop() -> void:
-	_backdrop.roll = Rect2(GUTTER, _roll_top, size.x - GUTTER, _keys_top() - FELT_H - _roll_top)
-	var high := _key_span(_top_note)
-	_backdrop.lane = Vector2(_key_span(_low_note).x, high.x + high.y)
+## Shows the notes, keys and bars on the stage as they stand now.
+func _guide_stage(delta: float) -> void:
 	while _bar_at + 1 < chart.bars.size() and chart.bars[_bar_at + 1].t <= now:
 		_bar_at += 1
 	if _bar_at + 1 < chart.bars.size():
 		var from: float = chart.bars[_bar_at].t
-		_backdrop.follow(_bar_at + clampf((now - from) / (chart.bars[_bar_at + 1].t - from), 0, 0.99))
+		Stage.fire.follow(_bar_at + clampf((now - from) / (chart.bars[_bar_at + 1].t - from), 0, 0.99))
+	while _first < judge.notes.size() and judge.notes[_first].t + judge.notes[_first].d < now - 1.0:
+		_first += 1
+	# What to press next while waiting, and what is being held rightly.
+	var due := {}
+	for i in range(_first, judge.notes.size()):
+		var n: Dictionary = judge.notes[i]
+		if n.t > now + (0.05 if judge.wait else 0.0):
+			break
+		if (n.state == Judge.PENDING and judge.wait) or (n.state == Judge.HIT and n.t + n.d > now and _down.has(n.m)):
+			due[n.m] = App.PILL_COLORS[n.h].srgb_to_linear()
+	Stage.now = now
+	Stage.lane.show_notes(judge.notes, _first, now, _view, _down)
+	Stage.lane.show_bars(chart.bars, _bar_at, now, _view, _chord_names)
+	Stage.lane.show_keys(_down, due, _glow, delta)
 
 
 func _advance(delta: float) -> void:
@@ -185,6 +261,11 @@ func _play_rest() -> void:
 			Synth.note_off(n.m, "game")
 			return false
 		return true)
+	_heard = _heard.filter(func(n):
+		if n.t + n.d <= now:
+			Synth.note_off(n.o, "song")
+			return false
+		return true)
 
 
 func _play_demo() -> void:
@@ -203,6 +284,11 @@ func _play_demo() -> void:
 # --- Input ------------------------------------------------------------------
 
 func _on_key_down(midi: int, _velocity: float) -> void:
+	if _prompt:
+		_close_prompt()
+		return
+	if _fold:
+		midi = Arranger.MIDDLE_C + midi % 12
 	_down[midi] = true
 	if over or get_tree().paused:
 		return
@@ -210,10 +296,14 @@ func _on_key_down(midi: int, _velocity: float) -> void:
 
 
 func _on_key_up(midi: int) -> void:
+	if _fold:
+		midi = Arranger.MIDDLE_C + midi % 12
 	_down.erase(midi)
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if _prompt:
+		return
 	if e.is_action_pressed("ui_cancel") and not over:
 		_set_paused(not get_tree().paused)
 		get_viewport().set_input_as_handled()
@@ -222,19 +312,36 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _on_hit(n: Dictionary, quality: int) -> void:
-	_glow[n.m] = {"a": 1.0, "c": App.HAND_COLORS[n.h]}
-	_backdrop.hit(n, quality, _key_span(n.m))
+	_glow[n.m] = {"a": 1.0, "c": App.PILL_COLORS[n.h].srgb_to_linear()}
+	_mood.hit(n, Judge.CREDIT[quality])
+	Stage.lane.burst(n.m, App.PILL_COLORS[n.h], quality)
+	_misses_in_a_row = 0
+	if App.muted and not _recording.playing:
+		Synth.note_on(n.o, 0.7, "song", maxf(App.settings.rest_volume * 1.5, 0.3))
+		_heard.append(n)
 	if judge.wait:
 		return
 	if App.demo:
 		return
-	_say(QUALITY[quality], [App.FELT, App.HAND_COLORS[0], App.SOFT][quality])
+	_say(QUALITY[quality], [App.GOLD, App.IVORY, App.DIM][quality])
+
+
+## A chord that is missed counts and sounds once.
+func _on_miss(n: Dictionary) -> void:
+	_mood.miss(n)
+	_say("Missed", App.DIM)
+	if absf(n.t - _missed_at) < 0.03:
+		return
+	_missed_at = n.t
+	_misses_in_a_row += 1
+	Synth.sour_note(n.get("o", n.m), _misses_in_a_row, App.settings.own_volume * 0.8)
 
 
 func _on_wrong(midi: int) -> void:
-	_backdrop.mood.wrong_key()
+	_mood.wrong_key()
 	_wrong_at.append(now)
-	_glow[midi] = {"a": 1.0, "c": App.WRONG}
+	_wrong_keys.append({"t": now, "m": midi})
+	_glow[midi] = {"a": 1.0, "c": App.WRONG.srgb_to_linear()}
 	_say("Wrong key: " + Theory.note_name(midi), App.WRONG)
 
 
@@ -263,19 +370,20 @@ func _finish() -> void:
 	if App.demo:
 		_show_overlay("That's how it goes", ["Your turn when you're ready."], false)
 		return
-	var acc := judge.accuracy()
-	var lines := ["%d%% accuracy" % roundi(acc * 100), "Longest streak: %d notes" % judge.best_streak]
-	if judge.wait:
-		lines.append("%d notes played, %d wrong keys" % [judge.hits(), judge.wrong])
-	else:
-		lines[0] += ", %d points" % judge.score
-		lines.append("Perfect %d, good %d, OK %d, missed %d, wrong keys %d" % [judge.counts[0], judge.counts[1], judge.counts[2], judge.misses, judge.wrong])
-		var ms := roundi(judge.mean_error() * 1000)
-		if judge.hits() >= 12 and absi(ms) >= 15:
-			lines.append("You play %d ms %s on average." % [absi(ms), "late" if ms > 0 else "early"])
+	var report := Report.read(judge, chart.bars, _wrong_keys)
+	var list := _open_overlay(880)
+	list.add_child(App.label(App.song.title, 32, App.IVORY, App.display))
 	if App.training:
-		lines = _training_result() + lines
-	_show_overlay("Finished", lines, false)
+		for l in _training_result():
+			list.add_child(App.label(l, 19, App.GOLD))
+	var view := ReportView.new(report)
+	list.add_child(view)
+	var advice := App.label(report.advice, 18, App.IVORY)
+	advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	list.add_child(advice)
+	_add_ways_out(list, null)
+	if _meter:
+		_meter.visible = false
 
 
 ## Puts the go on record and says how close the player is to learning it.
@@ -298,28 +406,40 @@ func _training_result() -> Array:
 
 
 func _show_overlay(title: String, lines: Array, can_resume: bool) -> void:
+	var list := _open_overlay(460)
+	list.add_child(App.label(title, 34, App.IVORY, App.display))
+	for l in lines:
+		list.add_child(App.label(l, 19))
+	_add_ways_out(list, App.button("Resume", func(): _set_paused(false)) if can_resume else null)
+
+
+## An empty pane in the middle of the screen. Returns the list to fill.
+func _open_overlay(wide: float) -> VBoxContainer:
 	_overlay = CenterContainer.new()
 	_overlay.set_anchors_preset(PRESET_FULL_RECT)
 	_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 460
+	panel.custom_minimum_size.x = wide
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 12)
-	list.add_child(App.label(title, 34, App.INK, App.display))
-	for l in lines:
-		list.add_child(App.label(l, 19))
-	var first: Button
-	if can_resume:
-		first = App.button("Resume", func(): _set_paused(false))
-		list.add_child(first)
-	var again := App.button("Play it now" if App.demo else "Start again", func():
-		App.demo = false
-		_leave("game"))
-	list.add_child(again)
-	list.add_child(App.button("Back to scales" if App.training else "Back to songs", _leave.bind("training" if App.training else "menu")))
 	panel.add_child(list)
 	_overlay.add_child(panel)
 	add_child(_overlay)
+	return list
+
+
+func _add_ways_out(list: VBoxContainer, first: Button) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var again := App.button("Play it now" if App.demo else "Start again", func():
+		App.demo = false
+		_leave("game"))
+	var back := App.button("Back to scales" if App.training else "Back to songs", _leave.bind("training" if App.training else "menu"))
+	for b in [first, again, back]:
+		if b:
+			b.size_flags_horizontal = SIZE_EXPAND_FILL
+			row.add_child(b)
+	list.add_child(row)
 	(first if first else again).grab_focus()
 
 
@@ -330,179 +450,29 @@ func _leave(screen: String) -> void:
 
 # --- Drawing ----------------------------------------------------------------
 
-func _keys_top() -> float:
-	return size.y - _keys_h
-
-
-func _white_width() -> float:
-	return (size.x - GUTTER) / _whites(_high + 1)
-
-
-## How many white keys lie below a key, counted from the left edge.
-func _whites(midi: int) -> int:
-	var n := 0
-	for m in range(_low, midi):
-		if not Theory.is_black(m):
-			n += 1
-	return n
-
-
-## Left edge and width of a key.
-func _key_span(midi: int) -> Vector2:
-	if _names.get("size") != size:
-		_names = {"size": size}
-	if _names.has(midi):
-		return _names[midi]
-	var w := _white_width()
-	var x := GUTTER + _whites(midi) * w
-	_names[midi] = Vector2(x - w * 0.32, w * 0.64) if Theory.is_black(midi) else Vector2(x, w)
-	return _names[midi]
-
-
-func _y_at(t: float) -> float:
-	var bottom := _keys_top() - FELT_H
-	return bottom - (t - now) / _view * (bottom - _roll_top)
-
-
 func _draw() -> void:
-	_draw_roll()
-	_draw_bars()
-	_draw_notes()
-	_draw_keys()
 	_draw_header()
 	if _word_age < 0.7:
 		var a := clampf(1.6 - _word_age / 0.45, 0, 1)
-		_text(Vector2(GUTTER, _keys_top() - 34), _word, 26, Color(_word_color, a), App.display, HORIZONTAL_ALIGNMENT_CENTER, size.x - GUTTER)
+		_text(Vector2(20, _word_y), _word, 24, Color(_word_color, a), App.display)
 	if now < 0 and not over:
 		var left := ceili(-now)
-		_text(Vector2(GUTTER, size.y * 0.42), str(left), 96, App.INK, App.display, HORIZONTAL_ALIGNMENT_CENTER, size.x - GUTTER)
-
-
-## Over the background: a faint stripe under each black key, a line between octaves.
-func _draw_roll() -> void:
-	var bottom := _keys_top()
-	for m in range(_low, _high + 1):
-		var span := _key_span(m)
-		if Theory.is_black(m):
-			draw_rect(Rect2(span.x, _roll_top, span.y, bottom - _roll_top), Color(App.INK, 0.05))
-		elif m % 12 == 0 or m % 12 == 5:
-			draw_line(Vector2(span.x, _roll_top), Vector2(span.x, bottom), Color(App.INK, 0.24 if m % 12 == 0 else 0.12), 1.0)
-	draw_rect(Rect2(0, _roll_top, GUTTER, bottom - _roll_top), Color("d9dfd5"))
-
-
-func _draw_bars() -> void:
-	for b in chart.bars:
-		var y := _y_at(b.t)
-		if y < _roll_top or y > _keys_top():
-			continue
-		draw_line(Vector2(GUTTER, y), Vector2(size.x, y), Color(App.INK, 0.32), 1.0)
-		_text(Vector2(8, y + 14), str(b.n), 13, App.SOFT, App.body, HORIZONTAL_ALIGNMENT_LEFT)
-	if App.settings.diff == "Hard":
-		return
-	for c in chart.chords:
-		var y := _y_at(c.t)
-		if y > _roll_top + 8 and y < _keys_top():
-			_text(Vector2(8, y - 6), c.name, _shrink(c.name, App.body_bold, 20, GUTTER - 12), App.INK, App.body_bold, HORIZONTAL_ALIGNMENT_LEFT)
-
-
-func _draw_notes() -> void:
-	var bottom := _keys_top() - FELT_H
-	while _first < judge.notes.size() and judge.notes[_first].t + judge.notes[_first].d < now - 1.0:
-		_first += 1
-	var black := []
-	for i in range(_first, judge.notes.size()):
-		var n: Dictionary = judge.notes[i]
-		if n.t > now + _view:
-			break
-		if Theory.is_black(n.m):
-			black.append(n)
-		else:
-			_draw_note(n, bottom)
-	for n in black:
-		_draw_note(n, bottom)
-
-
-func _draw_note(n: Dictionary, bottom: float) -> void:
-	var span := _key_span(n.m)
-	var foot := _y_at(n.t)
-	var head := minf(_y_at(n.t + n.d) + 3, foot - 22)
-	var color: Color = App.HAND_COLORS[n.h]
-	if Theory.is_black(n.m):
-		color = color.darkened(0.42)
-	if n.state == Judge.MISSED:
-		color = Color("98a298")
-	if n.state == Judge.HIT:
-		# A played note sinks into the felt while it lasts.
-		foot = minf(foot, bottom)
-		if head >= bottom - 2:
-			return
-	head = maxf(head, _roll_top)
-	foot = minf(foot, bottom)
-	if foot - head < 2:
-		return
-	var rect := Rect2(span.x + 1.5, head, span.y - 3, foot - head)
-	var s := StyleBoxFlat.new()
-	s.bg_color = color.lightened(0.18) if n.state == Judge.HIT and _down.has(n.m) else color
-	s.set_corner_radius_all(int(minf(5, rect.size.x / 4)))
-	draw_style_box(s, rect)
-	var px := _shrink(n.s, App.body_bold, 22, span.y - 3)
-	if rect.size.y >= px * 0.95 and not App.settings.hide_letters:
-		_text(Vector2(span.x - 10, foot - 6), n.s, px, Color.WHITE, App.body_bold, HORIZONTAL_ALIGNMENT_CENTER, span.y + 20)
-	if n.has("f") and rect.size.y >= px + 24:
-		_text(Vector2(span.x - 10, head + 19), n.f, 16, Color(1, 1, 1, 0.85), App.body, HORIZONTAL_ALIGNMENT_CENTER, span.y + 20)
-
-
-func _draw_keys() -> void:
-	var top := _keys_top()
-	draw_rect(Rect2(0, top - FELT_H, size.x, FELT_H), App.FELT.lerp(EMBER, _backdrop.mood.heat if App.settings.background else 0.0))
-	draw_rect(Rect2(0, top, size.x, _keys_h), App.INK)
-	# What to press next, shown as soon as it touches the felt.
-	var due := {}
-	for i in range(_first, judge.notes.size()):
-		var n: Dictionary = judge.notes[i]
-		if n.t > now + (0.05 if judge.wait else 0.0):
-			break
-		if (n.state == Judge.PENDING and judge.wait) or (n.state == Judge.HIT and n.t + n.d > now and _down.has(n.m)):
-			due[n.m] = App.HAND_COLORS[n.h]
-	for pass_black in [false, true]:
-		for m in range(_low, _high + 1):
-			if Theory.is_black(m) != pass_black:
-				continue
-			var span := _key_span(m)
-			var color := Color("222b26") if pass_black else App.IVORY
-			if _down.has(m):
-				color = Color("56635b") if pass_black else Color("d3dad0")
-			if due.has(m):
-				color = due[m].darkened(0.3) if pass_black else due[m].lightened(0.35)
-			if _glow.has(m):
-				color = color.lerp(_glow[m].c, clampf(_glow[m].a, 0, 1))
-			var tall := _keys_h * 0.62 if pass_black else _keys_h - 4
-			draw_rect(Rect2(span.x + (0.0 if pass_black else 0.75), top, span.y - (0.0 if pass_black else 1.5), tall), color)
-			if not pass_black:
-				var name := Theory.name_at(Theory.spell(m, 0))
-				var px := _shrink(name, App.body, 18, span.y - 2)
-				var ink := App.INK if m % 12 == 0 or due.has(m) or _glow.has(m) or _down.has(m) else App.SOFT
-				if not App.settings.hide_letters:
-					_text(Vector2(span.x, size.y - 14), name, px, ink, App.body_bold if m % 12 == 0 else App.body, HORIZONTAL_ALIGNMENT_CENTER, span.y)
-				if m == 60:
-					draw_circle(Vector2(span.x + span.y / 2, size.y - 38), 3.5, App.FELT)
+		_text(Vector2(0, size.y * 0.5), str(left), 110, App.IVORY, App.display, HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.8)
 
 
 func _draw_header() -> void:
-	draw_rect(Rect2(0, 0, size.x, HEADER), App.FELT)
-	var pale := Color("cfdcd2")
+	draw_rect(Rect2(0, 0, size.x, HEADER), Color(0.016, 0.026, 0.022, 0.9))
+	draw_rect(Rect2(0, HEADER - 2, size.x * clampf(now / maxf(chart.length, 1.0), 0, 1), 2), App.GOLD)
 	_text(Vector2(20, 37), App.song.title, _shrink(App.song.title, App.display, 25, size.x * 0.42), App.IVORY, App.display)
 	var mode := "%s, %s" % [App.HANDS[App.settings.hand], Scales.PATTERNS[App.training.pattern] if App.training else App.settings.diff]
 	if rate != 1.0:
 		mode += ", %d%% speed" % roundi(rate * 100)
 	if App.demo:
 		mode += ", demo"
-	_text(Vector2(size.x * 0.45, 36), mode, 17, pale)
+	_text(Vector2(size.x * 0.45, 36), mode, 17, App.DIM)
 	if App.demo:
 		return
-	var right := "%d wrong" % judge.wrong if judge.wait else "%d points" % judge.score
-	_text(Vector2(size.x - 420, 36), "Streak %d" % judge.streak + ("  x%d" % judge.multiplier() if judge.multiplier() > 1 and not judge.wait else ""), 17, pale, App.body, HORIZONTAL_ALIGNMENT_RIGHT, 200)
-	_text(Vector2(size.x - 210, 37), right, 21, App.IVORY, App.body_bold, HORIZONTAL_ALIGNMENT_RIGHT, 190)
+	_text(Vector2(size.x - 210, 37), "%d wrong" % judge.wrong if judge.wait else "%d points" % judge.score, 21, App.IVORY, App.body_bold, HORIZONTAL_ALIGNMENT_RIGHT, 190)
 
 
 func _shrink(text: String, font: Font, px: int, width: float) -> int:

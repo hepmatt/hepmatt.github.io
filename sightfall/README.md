@@ -1,13 +1,13 @@
 # Sightfall
 
-Learn piano pieces from sheet music. Notes fall onto the keyboard with their letter on them, and a MIDI piano plays them.
+Learn piano pieces from sheet music. Notes slide down the lane as glass pills with their letter on them, and a MIDI piano plays them.
 Built with Godot 4.8 (GDScript, no plugins).
 
-![Greensleeves with the staff on top, falling notes and the keyboard](docs/greensleeves.png)
+![Ode to Joy on Easy, with the lane, the fire, the running score and the player at the piano](docs/easy.jpg)
 
 ## Play it on Windows
 
-This folder holds the source. Export it from Godot with the "Windows" preset to get `Sightfall.exe`, or use the ready-made zip if you were given one.
+Download `sightfall-windows.zip` from the [latest release](https://github.com/hepmatt/hepmatt.github.io/releases/latest). This folder holds the source: open it in Godot 4.8 and export with the "Windows" preset to build it yourself.
 
 1. Unzip the whole folder and run `Sightfall.exe`. Nothing else needs installing.
 2. Plug the piano into the laptop by USB and switch it on. The menu says when it is found.
@@ -38,9 +38,17 @@ The staff across the top shows what you are playing, in step with the falling no
 
 Choose **Train scales**, a root, a kind of scale and a hand. Three runs in a row without a mistake, at the same speed, and the scale counts as learned. That opens the patterns: thirds, groups of four and broken chords. Major and minor scales show a common fingering on the notes.
 
-## The background
+## The fire
 
-Good playing builds a fire above the keys. A rough patch breaks it into mismatched shapes at the sides. It follows the last several notes, so one slip barely shows. It can be switched off in Settings.
+Good playing builds the fire along the lane. A rough patch smothers it, and glass shards tumble off the beat at the sides. It follows the last several notes, so one slip barely shows. It can be switched off in Settings.
+
+## The meter and the report
+
+The meter at the side shows how many of the notes so far you hit, in percent, your streak, and how far it is to the next multiplier.
+
+After the last note comes a report: accuracy, best streak, how each part of the song went, whether you play early or late, which notes you missed most and what you pressed instead, and what to practice next.
+
+A missed note sounds soft and slightly out of tune. Several misses in a row get quieter each time.
 
 ## Test yourself
 
@@ -48,9 +56,21 @@ Turn on **Hide the letters** in Settings to play without the note names.
 
 ## Difficulty
 
-- **Easy**: the root notes in the left hand, plain chords in the right.
-- **Medium**: roots in the left hand, a simplified melody in the right. If the sheet has no melody written, this is the top line of the right hand part.
-- **Hard**: everything on the sheet.
+- **Easy**: one octave, one note at a time. Every note keeps its letter and moves to the octave from middle C, and a key counts in any octave: any C on your piano plays C.
+- **Medium**: an easy melody over two octaves, with the root notes in the octave below.
+- **Hard**: everything on the sheet, where it is written. **Show all my keys on Hard** in Settings lays out your whole keyboard instead of the octaves the song uses.
+
+## Your piano's own sound
+
+On Easy your own keys are muted, so you only hear the song. When you hit a note, it sounds as it does in the song. The game reminds you to turn the piano's own volume down. **Mute my own playing** in Settings changes this to always or never.
+
+## Graphics
+
+- **Low** is made for the built-in graphics of a small laptop. It lowers the sharpness of the 3D picture by itself if the chip can't keep up.
+- **Medium** adds shadows, glow, smoother edges and more flames.
+- **High** adds reflections and haze, and restarts the game to switch to a different renderer. It needs a real graphics card.
+
+The game picks Low or Medium the first time. Notes are timed the same way at every level.
 
 ## Play with the real recording
 
@@ -62,7 +82,12 @@ Pick a song, choose the recording (MP3, OGG or WAV), then tap Space or a piano k
 | --- | --- |
 | `scripts/app.gd` | Settings, MIDI input, song library, theme |
 | `scripts/menu.gd`, `settings.gd`, `line_up.gd` | Screens |
-| `scripts/game.gd` | Falling notes, keyboard, clock |
+| `scripts/game.gd` | The playing screen: clock, sound, what is written on top |
+| `scripts/stage.gd` | The hall: lights, camera, graphics levels. Stays loaded between screens |
+| `scripts/lane.gd`, `shapes.gd` | Lane, keys, pills, letters, sparks, and the meshes for them |
+| `scripts/fire.gd` | Flames along the lane, shards |
+| `scripts/pianist.gd` | Puts the hands of the player at the grand piano on the notes |
+| `scripts/meter.gd`, `report.gd`, `report_view.gd` | Running score, and the report at the end |
 | `scripts/judge.gd` | Which key press counts for which note |
 | `scripts/arranger.gd` | Chords, hands and difficulties |
 | `scripts/pdf_text.gd` | Text and pictures out of a PDF |
@@ -72,7 +97,8 @@ Pick a song, choose the recording (MP3, OGG or WAV), then tap Space or a piano k
 | `scripts/recording.gd` | Lines the recording up with the bars |
 | `scripts/synth.gd` | Piano sound |
 | `scripts/scales.gd`, `training.gd` | Scale exercises and what counts as learned |
-| `scripts/mood.gd`, `backdrop.gd`, `backdrop.gdshader` | The background |
+| `scripts/mood.gd` | How well it is going, for the fire |
+| `shaders/`, `art/` | Glass, lacquer, velvet and flame; the fire loops, piano and player |
 | `tests/` | `godot --headless --path . res://tests/tests.tscn` |
 
 Open the folder in Godot 4.8 to change the game. Export with the "Windows" preset.
@@ -82,4 +108,5 @@ Open the folder in Godot 4.8 to change the game. Export with the "Windows" prese
 - Piano sound: Salamander Grand Piano by Alexander Holm, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Reduced to one velocity layer, every third note, shortened and resampled.
 - Fonts: Besley and Libre Franklin (SIL Open Font License), accidentals from DejaVu Sans. See `fonts/LICENSES.txt`.
 - Music symbols: Bravura by Steinberg (SIL Open Font License).
+- The player at the piano is based on the MakeHuman base mesh and rig (CC0, http://www.makehumancommunity.org). The clothes, hair, grand piano and fire were made for this game.
 - The starter songs are traditional or in the public domain, in simple arrangements made for this game.
