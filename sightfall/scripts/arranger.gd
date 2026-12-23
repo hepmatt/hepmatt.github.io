@@ -1,0 +1,260 @@
+class_name Arranger
+## Turns a score into something to play at each difficulty.
+## Easy: root notes in the left hand, plain three-note chords in the right.
+## Medium: the same roots, with a simplified melody. Hard: every written note.
+
+const KINDS := [
+	["maj", "", [0, 4, 7]], ["min", "m", [0, 3, 7]], ["dim", "dim", [0, 3, 6]],
+	["maj", "7", [0, 4, 7, 10]], ["min", "m7", [0, 3, 7, 10]], ["maj", "maj7", [0, 4, 7, 11]], ["dim", "dim7", [0, 3, 6, 9]],
+]
+
+
+## Returns {notes, rest, chords, bars, length}, with times in seconds.
+## rest holds the written notes the player is not responsible for.
+static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high := 108) -> Dictionary:
+	var tempo := _tempo_map(score.tempos)
+	var written := []
+	for n in score.notes:
+		written.append({"b": n.b, "d": n.d, "m": int(n.m), "s": n.s, "h": (1 - int(n.h)) if score.get("swap", false) else int(n.h)})
+	written.sort_custom(func(a, b): return a.b < b.b or (a.b == b.b and a.m < b.m))
+	var chords := find_chords(score, written, tempo)
+	var play := []
+	match diff:
+		"Easy":
+			play = _roots(chords) + _triads(chords)
+		"Medium":
+			play = _roots(chords) + _melody(score, written, tempo)
+		_:
+			play = written.duplicate()
+	if hand < 2:
+		play = play.filter(func(n): return n.h == hand)
+	var used := {}
+	for n in play:
+		used["%.3f:%d" % [n.get("from", n.b), n.m]] = true
+	var rest := written.filter(func(n): return not used.has("%.3f:%d" % [n.b, n.m]))
+	var out := {"notes": _finish(play, tempo, low, high), "rest": _finish(rest, tempo, 21, 108), "chords": [], "bars": [], "length": 0.0,
+		"sheet": {"bars": score.bars, "keys": score.keys, "tempo": tempo, "swing": score.get("swing", false)}}
+	for c in chords:
+		out.chords.append({"t": seconds(tempo, c.b), "name": c.name})
+	for b in score.bars:
+		out.bars.append({"t": seconds(tempo, b[0]), "n": int(b[4])})
+	for n in out.notes + out.rest:
+		out.length = maxf(out.length, n.t + n.d)
+	return out
+
+
+static func _finish(list: Array, tempo: Array, low: int, high: int) -> Array:
+	var seen := {}
+	var out := []
+	for n in list:
+		var m: int = n.m
+		# A key the player does not own moves by octaves to one they do.
+		while m < low:
+			m += 12
+		while m > high:
+			m -= 12
+		var t := seconds(tempo, n.b)
+		var d := maxf(0.05, seconds(tempo, n.b + n.d) - t)
+		var key := "%.3f:%d" % [n.b, m]
+		if seen.has(key):
+			seen[key].d = maxf(seen[key].d, d)
+			continue
+		var o := {"t": t, "d": d, "b": n.b, "v": n.d, "m": m, "s": n.s, "h": n.h}
+		seen[key] = o
+		out.append(o)
+	out.sort_custom(func(a, b): return a.t < b.t or (a.t == b.t and a.m < b.m))
+	return out
+
+
+# --- Tempo ------------------------------------------------------------------
+
+static func _tempo_map(tempos: Array) -> Array:
+	var out := [[0.0, 0.0, 100.0]]  # beat, second, bpm
+	for t in tempos:
+		var last: Array = out[-1]
+		var bpm := clampf(t[1], 10, 500)
+		if t[0] <= last[0] + 0.0001:
+			last[2] = bpm
+		elif bpm != last[2]:
+			out.append([t[0], last[1] + (t[0] - last[0]) * 60.0 / last[2], bpm])
+	return out
+
+
+static func seconds(tempo: Array, beat: float) -> float:
+	var lo := 0
+	var hi := tempo.size() - 1
+	while lo < hi:
+		var mid := (lo + hi + 1) / 2
+		if tempo[mid][0] <= beat:
+			lo = mid
+		else:
+			hi = mid - 1
+	return tempo[lo][1] + (beat - tempo[lo][0]) * 60.0 / tempo[lo][2]
+
+
+# --- Chords -----------------------------------------------------------------
+
+## One entry per chord strike: {b, d, pos, triad, name}. Chord symbols printed
+## in the sheet music win; otherwise the chord is worked out from the notes.
+static func find_chords(score: Dictionary, notes: Array, tempo: Array) -> Array:
+	var out := []
+	var symbols: Array = score.chords
+	var k := 0
+	var from := 0
+	for bar in score.bars:
+		var b: float = bar[0]
+		var end: float = b + bar[1]
+		if symbols:
+			var cuts := []
+			while k < symbols.size() and symbols[k][0] < end - 0.01:
+				cuts.append(symbols[k])
+				k += 1
+			if (cuts.is_empty() or cuts[0][0] > b + 0.01) and out:
+				cuts.push_front([b, out[-1].pos, out[-1].triad, out[-1].name])
+			for i in cuts.size():
+				var stop: float = cuts[i + 1][0] if i + 1 < cuts.size() else end
+				if stop - cuts[i][0] > 0.2:
+					out.append({"b": maxf(cuts[i][0], b), "d": stop - cuts[i][0], "pos": int(cuts[i][1]), "triad": cuts[i][2], "name": cuts[i][3]})
+			continue
+		if bar == score.bars[0] and bar[1] < bar[2] - 0.01:
+			continue  # A pickup bar is melody only.
+		while from < notes.size() and notes[from].b < b - 16:
+			from += 1
+		var fifths := _key_at(score.keys, b)
+		var whole := _best_chord(notes, from, b, end, fifths)
+		if whole.is_empty():
+			continue
+		var mid: float = b + bar[1] / 2.0
+		var parts := [whole]
+		if bar[1] >= 2.9 and fmod(bar[1], 2.0) != 1.0 and seconds(tempo, mid) - seconds(tempo, b) >= 0.9:
+			var one := _best_chord(notes, from, b, mid, fifths)
+			var two := _best_chord(notes, from, mid, end, fifths)
+			if one and two and [one.pos, one.triad] != [two.pos, two.triad] and (one.fit + two.fit) / 2 > whole.fit + 0.12:
+				parts = [one, two]
+		out.append_array(parts)
+	if not symbols:
+		_borrow_thirds(out)
+	return out
+
+
+## A chord played without its third sounds like the last one on that root.
+static func _borrow_thirds(chords: Array) -> void:
+	var known := {}
+	for c in chords:
+		if c.sure:
+			known[c.pos] = c
+		elif known.has(c.pos) and c.triad in ["maj", "min"] and known[c.pos].triad in ["maj", "min"]:
+			c.triad = known[c.pos].triad
+			c.name = Theory.name_at(c.pos) + ("m" if c.triad == "min" else "")
+
+
+static func _key_at(keys: Array, b: float) -> int:
+	var f := 0
+	for k in keys:
+		if k[0] > b + 0.01:
+			break
+		f = int(k[1])
+	return f
+
+
+static func _best_chord(notes: Array, from: int, b: float, end: float, fifths: int) -> Dictionary:
+	var w := PackedFloat32Array()
+	w.resize(12)
+	var total := 0.0
+	var bass := 200.0
+	var bass_pc := 0
+	var first := end
+	for i in range(from, notes.size()):
+		var n: Dictionary = notes[i]
+		if n.b >= end - 0.01:
+			break
+		var over: float = minf(n.b + n.d, end) - maxf(n.b, b)
+		if over <= 0.05:
+			continue
+		var weight := minf(over, 2.0) * (1.5 if n.b <= b + 0.05 else 1.0) * (1.3 if n.h == 1 else 1.0)
+		w[n.m % 12] += weight
+		total += weight
+		first = minf(first, maxf(n.b, b))
+		var rank: float = n.m + (n.b - b) * 1.5  # low and early sounds like the bass
+		if rank < bass:
+			bass = rank
+			bass_pc = n.m % 12
+	if total <= 0:
+		return {}
+	var best := {}
+	for root in 12:
+		if w[root] <= 0:
+			continue
+		for kind in KINDS:
+			var inside := 0.0
+			var fit := 0.15 if root == bass_pc else 0.0
+			for i in kind[2]:
+				var have := w[(root + i) % 12] / total
+				inside += have
+				if have < 0.02:
+					fit -= 0.05 if i == 7 else 0.12
+					if i in [3, 4] and posmod((root + i) * 7 - fifths + 1, 12) > 6:
+						fit -= 0.05  # With no third to hear, take the one in the key.
+			fit += inside * 1.6 - 0.6
+			if kind[2].size() > 3:
+				fit -= 0.08
+			if kind[0] == "dim":
+				fit -= 0.12  # Usually a seventh chord without its root in the bass.
+			if best.is_empty() or fit > best.fit:
+				var pos := Theory.spell(root, fifths)
+				best = {"b": first, "d": end - first, "pos": pos, "triad": kind[0], "name": Theory.name_at(pos) + kind[1], "fit": fit,
+					"sure": w[(root + 3) % 12] + w[(root + 4) % 12] > total * 0.02}
+	return best
+
+
+## Root notes sit between F2 and E3, chords between G3 and C5, so they fit
+## every keyboard with four octaves or more.
+static func _roots(chords: Array) -> Array:
+	return chords.map(func(c): return {"b": c.b, "d": c.d * 0.95, "m": 41 + posmod(c.pos * 7 - 41, 12), "s": Theory.name_at(c.pos), "h": 1})
+
+
+static func _triads(chords: Array) -> Array:
+	var out := []
+	for c in chords:
+		var root := 55 + posmod(c.pos * 7 - 55, 12)
+		for i in Theory.TRIADS[c.triad]:
+			out.append({"b": c.b, "d": c.d * 0.95, "m": root + i[0], "s": Theory.name_at(c.pos + i[1]), "h": 0})
+	return out
+
+
+# --- Melody -----------------------------------------------------------------
+
+## The top line of the right hand, thinned to notes on the beat and long notes.
+static func _melody(score: Dictionary, notes: Array, tempo: Array) -> Array:
+	var top := []
+	for n in notes:
+		if n.h != 0 or n.d < 0.13:
+			continue
+		if top and absf(top[-1].b - n.b) < 0.06:
+			if n.m > top[-1].m:
+				top[-1] = n
+		elif top and top[-1].m > n.m and top[-1].b + top[-1].d > n.b + 0.06:
+			continue  # An inner voice under a melody note that is still held.
+		else:
+			top.append(n)
+	var kept := []
+	var i := 0
+	for k in score.bars.size():
+		var bar: Array = score.bars[k]
+		var unit: float = bar[3]
+		while seconds(tempo, bar[0] + unit) - seconds(tempo, bar[0]) < 0.4 and unit < bar[2]:
+			unit *= 2
+		var origin: float = bar[0] + bar[1] if k == 0 and bar[1] < bar[2] - 0.01 else bar[0]
+		while i < top.size() and top[i].b < bar[0] + bar[1] - 0.001:
+			var phase := fposmod(top[i].b - origin, unit)
+			if minf(phase, unit - phase) < 0.08 or top[i].d >= unit * 0.99:
+				kept.append(top[i])
+			i += 1
+	var out := []
+	for j in kept.size():
+		var n: Dictionary = kept[j].duplicate()
+		var gap: float = kept[j + 1].b - n.b if j + 1 < kept.size() else n.d
+		# Hold through the notes that were left out, but not through real rests.
+		n.d = minf(gap * 0.95, maxf(n.d, 1.0 if gap < 2.0 else n.d))
+		out.append(n)
+	return out

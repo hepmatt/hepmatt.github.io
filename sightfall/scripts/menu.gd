@@ -1,0 +1,361 @@
+extends Control
+## The song library, and the choices for how to play the selected song.
+
+const WHAT := {
+	"Easy": ["Plain chords", "Root notes", "Root notes and plain chords"],
+	"Medium": ["An easy melody", "Root notes", "Root notes and an easy melody"],
+	"Hard": ["Everything written for the right hand", "Everything written for the left hand", "The whole song"],
+}
+
+var _songs: Array = []
+var _buttons: Array = []
+var _list := VBoxContainer.new()
+var _title := App.label("", 42, App.INK, App.display)
+var _info := App.label("", 17, App.SOFT)
+var _what := App.label("", 17, App.SOFT)
+var _note := App.label("", 16, App.WRONG)
+var _midi := App.label("", 16, Color("cfdcd2"))
+var _hands := HBoxContainer.new()
+var _diffs := HBoxContainer.new()
+var _tempo := HSlider.new()
+var _tempo_name := App.label("", 17)
+var _wait := CheckButton.new()
+var _use_recording := CheckButton.new()
+var _tools := HFlowContainer.new()
+var _timing := HBoxContainer.new()
+var _play: Button
+var _watch: Button
+var _sheets := FileDialog.new()
+var _audio := FileDialog.new()
+var _busy := false
+var _counts := {}
+
+
+func _ready() -> void:
+	App.demo = false
+	App.training = {}
+	var cols := HBoxContainer.new()
+	cols.set_anchors_preset(PRESET_FULL_RECT)
+	cols.add_theme_constant_override("separation", 0)
+	add_child(cols)
+	cols.add_child(_build_library())
+	cols.add_child(_build_song())
+	_dialog(_sheets, "Add sheet music", ["*.pdf,*.musicxml,*.mxl,*.xml,*.mid,*.midi,*.txt;Sheet music"], _import)
+	_dialog(_audio, "Choose your recording", ["*.mp3,*.ogg,*.wav;Audio files"], func(p): _attach(p[0]))
+	_sheets.file_mode = FileDialog.FILE_MODE_OPEN_FILES
+	get_window().files_dropped.connect(_dropped)
+	_refresh()
+
+
+func _build_library() -> Control:
+	var panel := PanelContainer.new()
+	var back := App.box(App.FELT, Color.TRANSPARENT, 28)
+	back.set_corner_radius_all(0)
+	panel.add_theme_stylebox_override("panel", back)
+	panel.custom_minimum_size.x = 430
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	panel.add_child(col)
+	col.add_child(App.label("Sightfall", 46, App.IVORY, App.display))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	_list.size_flags_horizontal = SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 6)
+	scroll.add_child(_list)
+	col.add_child(scroll)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
+	row.add_child(App.paint(App.button("Add sheet music", func(): _sheets.popup_centered_ratio(0.7)), App.IVORY, App.INK))
+	for b in [App.button("Train scales", App.open_screen.bind("training")), App.button("Open folder", func(): OS.shell_open(ProjectSettings.globalize_path(App.songs_dir))), App.button("Settings", App.open_screen.bind("settings"))]:
+		row.add_child(App.paint(b, App.FELT.lightened(0.14), App.IVORY))
+	col.add_child(row)
+	_midi.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(_midi)
+	return panel
+
+
+func _build_song() -> Control:
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = SIZE_EXPAND_FILL
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 44)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	margin.add_child(col)
+	for l in [_title, _info, _what, _note]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(_title)
+	col.add_child(_info)
+	for row in [_hands, _diffs]:
+		row.add_theme_constant_override("separation", 8)
+		col.add_child(row)
+	col.add_child(_what)
+	_tempo.min_value = 0.3
+	_tempo.max_value = 1.2
+	_tempo.step = 0.05
+	_tempo.value = App.settings.tempo
+	_tempo.custom_minimum_size.y = 24
+	_tempo.value_changed.connect(func(v):
+		App.settings.tempo = v
+		_show_tempo())
+	_show_tempo()
+	col.add_child(_tempo_name)
+	col.add_child(_tempo)
+	_wait.text = "Wait for me: stop at each note until I play it"
+	_wait.button_pressed = App.settings.wait
+	_wait.toggled.connect(func(on):
+		App.settings.wait = on
+		_show_recording())
+	col.add_child(_wait)
+	_use_recording.button_pressed = App.settings.recording
+	_use_recording.toggled.connect(func(on): App.settings.recording = on)
+	col.add_child(_use_recording)
+	_timing.add_theme_constant_override("separation", 10)
+	col.add_child(_timing)
+	_tools.add_theme_constant_override("h_separation", 8)
+	_tools.add_theme_constant_override("v_separation", 8)
+	col.add_child(_tools)
+	var go := HBoxContainer.new()
+	go.add_theme_constant_override("separation", 10)
+	_play = App.paint(App.button("Play", _start.bind(false)), App.INK, App.IVORY)
+	_play.add_theme_font_size_override("font_size", 26)
+	_play.size_flags_horizontal = SIZE_EXPAND_FILL
+	go.add_child(_play)
+	_watch = App.button("Watch it first", _start.bind(true))
+	go.add_child(_watch)
+	col.add_child(go)
+	col.add_child(_note)
+	return margin
+
+
+func _dialog(d: FileDialog, title: String, filters: Array, done: Callable) -> void:
+	d.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	d.access = FileDialog.ACCESS_FILESYSTEM
+	d.use_native_dialog = true
+	d.title = title
+	d.filters = PackedStringArray(filters)
+	d.files_selected.connect(done)
+	d.file_selected.connect(func(p): done.call(PackedStringArray([p])))
+	add_child(d)
+
+
+func _process(_delta: float) -> void:
+	var found := ", ".join(App.midi_names)
+	_midi.text = "Piano connected: " + found if found else "No piano found yet. Plug in its USB cable and switch it on. You can also play on the letter keys A to L."
+
+
+func _refresh() -> void:
+	_songs = App.list_songs()
+	for c in _list.get_children():
+		_list.remove_child(c)
+		c.queue_free()
+	_buttons.clear()
+	var at := 0
+	for i in _songs.size():
+		var s: Dictionary = _songs[i]
+		if i == 0 or (s.dir == "") != (_songs[i - 1].dir == ""):
+			_list.add_child(App.label("Starter songs, easiest first" if s.dir == "" else "My songs", 16, Color("cfdcd2")))
+		var b := App.paint(App.button(s.title, func(): _play.grab_focus()), App.FELT.lightened(0.07), App.IVORY)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.toggle_mode = false
+		b.focus_entered.connect(_select.bind(i))
+		_list.add_child(b)
+		_buttons.append(b)
+		if App.song and s.dir == App.song.dir and s.title == App.song.title:
+			at = i
+	if _songs:
+		_select(at)
+		_buttons[at].grab_focus.call_deferred()
+
+
+func _select(i: int) -> void:
+	App.song = _songs[i]
+	_note.text = ""
+	for k in _buttons.size():
+		var c: Color = App.IVORY if k == i else App.FELT.lightened(0.07)
+		App.paint(_buttons[k], c, App.INK if k == i else App.IVORY)
+	_show_song()
+
+
+func _show_song() -> void:
+	var s := App.song
+	_title.text = s.title
+	_counts = {}
+	for d in App.DIFFS:
+		_counts[d] = [0, 0, 0]
+		var both: Array = App.arrange(s, d, 2).notes
+		for n in both:
+			_counts[d][n.h] += 1
+		_counts[d][2] = both.size()
+	var info := []
+	if s.composer:
+		info.append(s.composer)
+	info.append("%d bars" % s.bars.size())
+	if s.has("sheet"):
+		info.append("chords only, so there is no melody or whole song to play")
+	_info.text = ", ".join(info)
+	var unsure: Array = s.get("check", [])
+	if unsure:
+		_note.text = "The rhythm in bar%s %s may be wrong. Check %s against the sheet." % ["s" if unsure.size() > 1 else "", ", ".join(unsure.slice(0, 12).map(func(b): return str(int(b)))) + (" and more" if unsure.size() > 12 else ""), "them" if unsure.size() > 1 else "it"]
+	if _counts[App.settings.diff][2] == 0:
+		App.settings.diff = "Easy"
+	if _counts[App.settings.diff][App.settings.hand] == 0:
+		App.settings.hand = 2
+	_choices(_hands, App.HANDS, App.settings.hand, func(i): return _counts[App.settings.diff][i] > 0, func(i): App.settings.hand = i)
+	_choices(_diffs, App.DIFFS, App.DIFFS.find(App.settings.diff), func(i): return _counts[App.DIFFS[i]][2] > 0, func(i): App.settings.diff = App.DIFFS[i])
+	var n: int = _counts[App.settings.diff][App.settings.hand]
+	_what.text = "%s, %d notes" % [WHAT[App.settings.diff][App.settings.hand], n]
+	_play.disabled = n == 0
+	_watch.disabled = n == 0
+	_show_timing()
+	_show_tools()
+	_show_recording()
+
+
+func _choices(row: HBoxContainer, names: Array, chosen: int, usable: Callable, pick: Callable) -> void:
+	for c in row.get_children():
+		row.remove_child(c)
+		c.queue_free()
+	for i in names.size():
+		var b := App.button(names[i], func():
+			pick.call(i)
+			_show_song.call_deferred())
+		b.toggle_mode = true
+		b.set_pressed_no_signal(i == chosen)
+		b.disabled = not usable.call(i)
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(b)
+
+
+func _show_tempo() -> void:
+	_tempo_name.text = "Speed: %d%%" % roundi(App.settings.tempo * 100)
+
+
+## A chord sheet has no rhythm of its own, so the player sets it here.
+func _show_timing() -> void:
+	for c in _timing.get_children():
+		_timing.remove_child(c)
+		c.queue_free()
+	_timing.visible = App.song.has("sheet")
+	if not _timing.visible:
+		return
+	for k in [["Beats per chord", "beats", 1, 16], ["Beats per minute", "bpm", 40, 240]]:
+		_timing.add_child(App.label(k[0], 17))
+		var spin := SpinBox.new()
+		spin.min_value = k[2]
+		spin.max_value = k[3]
+		spin.value = App.song[k[1]]
+		spin.value_changed.connect(func(v):
+			App.song[k[1]] = v
+			ChordSheet.build(App.song)
+			App.save_song(App.song))
+		_timing.add_child(spin)
+
+
+func _show_tools() -> void:
+	for c in _tools.get_children():
+		_tools.remove_child(c)
+		c.queue_free()
+	if App.song.dir == "":
+		return
+	_tools.add_child(App.button("Change recording" if Recording.path(App.song) else "Add a recording", func(): _audio.popup_centered_ratio(0.7)))
+	if Recording.path(App.song):
+		_tools.add_child(App.button("Line up recording", App.open_screen.bind("line_up")))
+	if not App.song.has("sheet"):
+		_tools.add_child(App.button("Swap hands", func():
+			App.song["swap"] = not App.song.get("swap", false)
+			App.save_song(App.song)
+			_show_song()))
+	_tools.add_child(App.button("Remove song", _ask_remove))
+
+
+func _show_recording() -> void:
+	var has: bool = Recording.path(App.song) != ""
+	_use_recording.visible = has
+	if not has:
+		return
+	var ready: bool = App.song.get("taps", []).size() >= 2
+	_use_recording.disabled = not ready or App.settings.wait
+	_use_recording.text = "Play my recording along with the notes"
+	if not ready:
+		_use_recording.text = "Your recording needs lining up before it can play"
+	elif App.settings.wait:
+		_use_recording.text = "The recording can't play while the game waits for you"
+
+
+func _ask_remove() -> void:
+	var ask := ConfirmationDialog.new()
+	ask.title = "Remove song"
+	ask.dialog_text = "Move \"%s\" to the recycle bin?" % App.song.title
+	ask.ok_button_text = "Remove"
+	ask.confirmed.connect(func():
+		OS.move_to_trash(ProjectSettings.globalize_path(App.song.dir))
+		App.song = {}
+		_refresh())
+	add_child(ask)
+	ask.popup_centered()
+
+
+func _start(watch: bool) -> void:
+	App.demo = watch
+	App.save_settings()
+	App.open_screen("game")
+
+
+# --- Adding files -----------------------------------------------------------
+
+func _dropped(paths: PackedStringArray) -> void:
+	var sheets := PackedStringArray()
+	for p in paths:
+		if p.get_extension().to_lower() in Recording.EXT:
+			_attach(p)
+		else:
+			sheets.append(p)
+	if sheets:
+		_import(sheets)
+
+
+## Reading a PDF takes a while, so it runs beside the menu.
+func _import(paths: PackedStringArray) -> void:
+	if _busy:
+		return
+	_busy = true
+	var errors := []
+	for p in paths:
+		_note.text = "Reading %s. A long PDF can take a minute." % p.get_file()
+		var thread := Thread.new()
+		thread.start(App.import_sheet.bind(p))
+		while thread.is_alive():
+			await get_tree().process_frame
+		var r = thread.wait_to_finish()
+		if not is_inside_tree():
+			return
+		if r is Dictionary:
+			App.song = r
+		else:
+			errors.append("%s: %s" % [p.get_file(), r])
+	_busy = false
+	_note.text = ""
+	_refresh()
+	if errors:
+		_note.text = "\n".join(errors)
+
+
+func _attach(p: String) -> void:
+	if not App.song or App.song.dir == "":
+		_note.text = "Select one of your own songs first, then add its recording."
+		return
+	var problem := Recording.attach(App.song, p)
+	if problem:
+		_note.text = problem
+	else:
+		App.open_screen("line_up")
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), App.PAPER)

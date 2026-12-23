@@ -1,0 +1,405 @@
+extends Node
+## Global state: settings, MIDI input, the song library, and shared look.
+
+signal key_down(midi: int, velocity: float)
+signal key_up(midi: int)
+
+const DIFFS := ["Easy", "Medium", "Hard"]
+const HANDS := ["Right hand", "Left hand", "Both hands"]
+const SHEET_EXT := ["musicxml", "xml", "mxl", "mid", "midi", "pdf", "txt"]
+const FORMAT := 2  # raise this to make the library read every original file again
+
+const PAPER := Color("e9ece5")
+const INK := Color("1b241f")
+const SOFT := Color("5c675f")
+const FELT := Color("1d4a38")
+const IVORY := Color("fbfbf8")
+const WRONG := Color("c62838")
+const HAND_COLORS := [Color("1c5fa6"), Color("b4500f")]  # right, left
+
+## Lowest and highest key for each common keyboard size.
+const KEYBOARDS := {88: [21, 108], 76: [28, 103], 61: [36, 96], 49: [36, 84]}
+## Two octaves on the computer keyboard, for playing without a piano.
+const PC_KEYS := {KEY_A: 0, KEY_W: 1, KEY_S: 2, KEY_E: 3, KEY_D: 4, KEY_F: 5, KEY_T: 6, KEY_G: 7, KEY_Y: 8,
+	KEY_H: 9, KEY_U: 10, KEY_J: 11, KEY_K: 12, KEY_O: 13, KEY_L: 14, KEY_P: 15, KEY_SEMICOLON: 16}
+
+var settings := {"keyboard": 88, "own_sound": true, "own_volume": 0.9, "rest_volume": 0.45, "spacing": 1.0,
+	"offset_ms": 0.0, "hand": 2, "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true,
+	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}}
+var settings_path := "user://settings.json"
+var body := FontVariation.new()
+var body_bold := FontVariation.new()
+var display := FontVariation.new()
+
+var song := {}
+## Next to the program when that folder is writable, so that copying the
+## program's folder to another computer brings the songs along.
+var songs_dir := "user://songs"
+var demo := false
+## The scale exercise being played, or empty for a song.
+var training := {}
+var midi_names: PackedStringArray = []
+var pc_octave := 60
+
+var _pc_down := {}
+var _last_scan := 0.0
+var _midi_open := false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if OS.has_feature("windows") and OS.has_feature("template"):
+		var beside := OS.get_executable_path().get_base_dir().path_join("Songs")
+		if DirAccess.make_dir_recursive_absolute(beside) == OK and _can_write(beside):
+			songs_dir = beside
+	DirAccess.make_dir_recursive_absolute(songs_dir)
+	_setup_font(body, "res://fonts/LibreFranklin.ttf", 500)
+	_setup_font(body_bold, "res://fonts/LibreFranklin.ttf", 750)
+	_setup_font(display, "res://fonts/Besley.ttf", 800)
+	var saved = read_json(settings_path)
+	if saved is Dictionary:
+		for k in settings:
+			if saved.has(k) and (typeof(saved[k]) == typeof(settings[k]) or (saved[k] is float and settings[k] is int)):
+				settings[k] = saved[k]
+	settings.keyboard = int(settings.keyboard)
+	if not KEYBOARDS.has(settings.keyboard):
+		settings.keyboard = 88
+	settings.hand = clampi(int(settings.hand), 0, 2)
+	settings.scale.merge({"root": 0, "type": "Major", "pattern": 0, "speed": 1.0})
+	if settings.scale.type not in Scales.TYPES:
+		settings.scale.type = "Major"
+	if settings.diff not in DIFFS:
+		settings.diff = "Easy"
+	get_tree().root.theme = _make_theme()
+	scan_midi()
+
+
+func _can_write(dir: String) -> bool:
+	var probe := dir.path_join(".write_test")
+	var f := FileAccess.open(probe, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.close()
+	DirAccess.remove_absolute(probe)
+	return true
+
+
+func save_settings() -> void:
+	write_json(settings_path, settings)
+
+
+# --- Playing input ----------------------------------------------------------
+
+## Windows only lists a keyboard that was there when the ports were opened,
+## so opening them again is how a newly plugged-in one is found.
+func scan_midi() -> void:
+	if OS.get_name() == "Linux" and not DirAccess.dir_exists_absolute("/dev/snd"):
+		return  # Godot 4.8 crashes when a Linux machine has no sound devices.
+	if _midi_open:
+		OS.close_midi_inputs()
+	OS.open_midi_inputs()
+	_midi_open = true
+	midi_names = OS.get_connected_midi_inputs()
+
+
+func _process(delta: float) -> void:
+	_last_scan += delta
+	if midi_names.is_empty() and _last_scan > 3.0:
+		_last_scan = 0.0
+		scan_midi()
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventMIDI:
+		match e.message:
+			MIDI_MESSAGE_NOTE_ON:
+				if e.velocity > 0:
+					play_key(e.pitch, e.velocity / 127.0)
+				else:
+					release_key(e.pitch)
+			MIDI_MESSAGE_NOTE_OFF:
+				release_key(e.pitch)
+			MIDI_MESSAGE_CONTROL_CHANGE:
+				if e.controller_number == 64:
+					Synth.set_pedal(e.controller_value >= 64)
+				elif e.controller_number in [120, 123]:
+					Synth.silence("you")
+
+
+## Called by the game screen only, so typing elsewhere never plays notes.
+func read_pc_key(e: InputEventKey) -> void:
+	var code: int = e.physical_keycode if e.physical_keycode else e.keycode
+	if e.echo:
+		return
+	if e.pressed and code in [KEY_Z, KEY_X]:
+		pc_octave = clampi(pc_octave + (12 if code == KEY_X else -12), 24, 84)
+	elif PC_KEYS.has(code):
+		if e.pressed:
+			_pc_down[code] = pc_octave + PC_KEYS[code]
+			play_key(_pc_down[code], 0.7)
+		elif _pc_down.has(code):
+			release_key(_pc_down[code])
+			_pc_down.erase(code)
+
+
+func play_key(midi: int, velocity: float) -> void:
+	if settings.own_sound:
+		Synth.note_on(midi, velocity, "you", settings.own_volume)
+	key_down.emit(midi, velocity)
+
+
+func release_key(midi: int) -> void:
+	Synth.note_off(midi, "you")
+	key_up.emit(midi)
+
+
+# --- Songs ------------------------------------------------------------------
+
+## The player's own songs by name, then the starter songs from easy to hard.
+## A song in the library is a folder with the original file and song.json,
+## which holds the score as it was read.
+func list_songs() -> Array:
+	var songs := []
+	var starter := []
+	var starters := Array(DirAccess.get_files_at("res://songs"))
+	starters.sort()
+	for f in starters:
+		if f.get_extension() == "musicxml":
+			var s = read_sheet("res://songs/" + f)
+			if s is Dictionary:
+				s["dir"] = ""
+				starter.append(s)
+	for d in DirAccess.get_directories_at(songs_dir):
+		var dir := songs_dir.path_join(d)
+		var s = read_json(dir.path_join("song.json"))
+		if not s is Dictionary or s.get("format", 0) != FORMAT:
+			var old = s
+			s = null
+			for f in DirAccess.get_files_at(dir):
+				if f.get_extension().to_lower() in SHEET_EXT:
+					s = read_sheet(dir.path_join(f))
+			if not s is Dictionary:
+				continue
+			if old is Dictionary:
+				s["title"] = old.get("title", s.title)
+				s["swap"] = old.get("swap", false)
+				s["taps"] = old.get("taps", [])
+			s["dir"] = dir
+			save_song(s)
+		s["dir"] = dir
+		songs.append(s)
+	songs.sort_custom(func(a, b): return a.title.naturalnocasecmp_to(b.title) < 0)
+	return songs + starter
+
+
+func save_song(s: Dictionary) -> Error:
+	if s.dir == "":
+		return OK
+	s["format"] = FORMAT
+	return write_json(s.dir.path_join("song.json"), s)
+
+
+## Reads any supported file. Returns a score, or a sentence saying why not.
+func read_sheet(path: String) -> Variant:
+	var ext := path.get_extension().to_lower()
+	if ext in ["mscz", "mscx"]:
+		return "MuseScore's own files can't be read here. In MuseScore, choose File, Export, then MusicXML."
+	if ext in ["png", "jpg", "jpeg", "webp"]:
+		return "That is a picture, so it holds no notes to read. Look for a MusicXML or MIDI version of the song."
+	if ext not in SHEET_EXT:
+		return "Use a MusicXML, MIDI, PDF or text file."
+	var bytes := MusicXml.unpack(path) if ext == "mxl" else FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty():
+		return "The file is empty or could not be opened."
+	var score: Variant
+	match ext:
+		"mid", "midi":
+			score = MidiFile.read(bytes)
+		"pdf":
+			score = _read_pdf(bytes)
+		"txt":
+			score = ChordSheet.read(bytes.get_string_from_utf8())
+		_:
+			score = MusicXml.read(bytes)
+	if score is Dictionary and score.title == "":
+		score.title = path.get_file().get_basename().replace("_", " ")
+	return score
+
+
+## A PDF can hold pictures of a score, or chords over lyrics as text.
+func _read_pdf(bytes: PackedByteArray) -> Variant:
+	var pdf := PdfText.read(bytes)
+	if not pdf.ok:
+		return pdf.error
+	var score: Variant = "This PDF holds no music that can be read."
+	if pdf.images:
+		score = SheetReader.read(pdf.images)
+		if score is Dictionary:
+			var lines := Array(pdf.text.split("\n", false)).map(func(l): return l.strip_edges()).filter(func(l): return l != "")
+			if lines and lines[0].length() < 80:
+				score.title = lines[0]
+				if lines.size() > 1 and lines[1].length() < 60 and not lines[1].contains(":"):
+					score.composer = lines[1]
+			return score
+	var chords = ChordSheet.read(pdf.text)
+	return chords if chords is Dictionary or pdf.images.is_empty() else score
+
+
+## Copies a file into the library. Returns the new song, or an error text.
+func import_sheet(path: String) -> Variant:
+	var s = read_sheet(path)
+	if not s is Dictionary:
+		return s
+	var dir := _new_dir(path.get_file().get_basename())
+	if DirAccess.copy_absolute(path, dir.path_join("original." + path.get_extension().to_lower())) != OK:
+		return "The file could not be copied into the song folder."
+	return _store(s, dir)
+
+
+## Adds a chord sheet copied as text, for example from a web page.
+func import_text(text: String) -> Variant:
+	var s = ChordSheet.read(text)
+	if not s is Dictionary:
+		return s
+	if s.title == "":
+		s.title = "Pasted chords"
+	var dir := _new_dir(s.title)
+	var f := FileAccess.open(dir.path_join("original.txt"), FileAccess.WRITE)
+	if f:
+		f.store_string(text)
+		f.close()
+	return _store(s, dir)
+
+
+func _store(s: Dictionary, dir: String) -> Variant:
+	s["dir"] = dir
+	return s if save_song(s) == OK else "The song could not be saved."
+
+
+func _new_dir(title: String) -> String:
+	var base := title.validate_filename().strip_edges().left(60).rstrip(". ")
+	if base == "":
+		base = "Song"
+	var dir := songs_dir.path_join(base)
+	var n := 2
+	while DirAccess.dir_exists_absolute(dir):
+		dir = songs_dir.path_join("%s (%d)" % [base, n])
+		n += 1
+	DirAccess.make_dir_recursive_absolute(dir)
+	return dir
+
+
+func arrange(s: Dictionary, diff: String, hand: int) -> Dictionary:
+	var keys: Array = KEYBOARDS[settings.keyboard]
+	return Arranger.arrange(s, diff, hand, keys[0], keys[1])
+
+
+func open_screen(screen: String) -> void:
+	Synth.silence()
+	get_tree().change_scene_to_file("res://scenes/%s.tscn" % screen)
+
+
+# --- Helpers ----------------------------------------------------------------
+
+func read_json(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
+
+
+## Writes to a temp file first, so a crash cannot leave half a file behind.
+func write_json(path: String, data: Variant) -> Error:
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_string(JSON.stringify(data))
+	f.close()
+	return DirAccess.rename_absolute(path + ".tmp", path)
+
+
+func label(text: String, size := 18, color := INK, font: Font = null) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	if font:
+		l.add_theme_font_override("font", font)
+	return l
+
+
+func button(text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(action)
+	return b
+
+
+## A solid button for the main action, or for use on the green felt.
+func paint(b: Button, bg: Color, fg: Color) -> Button:
+	b.add_theme_stylebox_override("normal", box(bg))
+	b.add_theme_stylebox_override("hover", box(bg.lightened(0.12)))
+	b.add_theme_stylebox_override("pressed", box(bg.darkened(0.15)))
+	b.add_theme_stylebox_override("disabled", box(bg.lerp(PAPER, 0.6)))
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, fg)
+	b.add_theme_color_override("font_disabled_color", Color(fg, 0.8))
+	return b
+
+
+func _disc(color: Color) -> ImageTexture:
+	var img := Image.create_empty(22, 22, false, Image.FORMAT_RGBA8)
+	for y in 22:
+		for x in 22:
+			img.set_pixel(x, y, Color(color, clampf(10.5 - Vector2(x - 10.5, y - 10.5).length(), 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
+
+
+func box(bg: Color, border := Color.TRANSPARENT, pad := 12, width := 2) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(3)
+	s.set_content_margin_all(pad)
+	s.content_margin_top = pad * 0.65
+	s.content_margin_bottom = pad * 0.65
+	if border.a > 0:
+		s.border_color = border
+		s.set_border_width_all(width)
+	return s
+
+
+func _setup_font(f: FontVariation, path: String, weight: int) -> void:
+	f.base_font = load(path)
+	f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+	f.fallbacks = [load("res://fonts/Accidentals.ttf")]
+
+
+func _make_theme() -> Theme:
+	var t := Theme.new()
+	t.default_font = body
+	t.default_font_size = 18
+	for type in ["Button", "OptionButton", "CheckButton"]:
+		t.set_stylebox("normal", type, box(IVORY, Color("b9c1b8"), 12, 1))
+		t.set_stylebox("hover", type, box(Color.WHITE, SOFT, 12, 1))
+		t.set_stylebox("pressed", type, box(INK, INK, 12, 1))
+		t.set_stylebox("hover_pressed", type, box(Color("323d37"), INK, 12, 1))
+		t.set_stylebox("disabled", type, box(Color("dde1d9"), Color("cdd3cb"), 12, 1))
+		var focus := box(Color.TRANSPARENT, HAND_COLORS[0])
+		focus.set_expand_margin_all(3)
+		t.set_stylebox("focus", type, focus)
+		for c in ["font_color", "font_hover_color", "font_focus_color"]:
+			t.set_color(c, type, INK)
+		for c in ["font_pressed_color", "font_hover_pressed_color"]:
+			t.set_color(c, type, IVORY)
+		t.set_color("font_disabled_color", type, Color("7b857d"))
+	for s in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		t.set_stylebox(s, "CheckButton", box(Color.TRANSPARENT, Color.TRANSPARENT, 4))
+	t.set_color("font_pressed_color", "CheckButton", INK)
+	t.set_color("font_hover_pressed_color", "CheckButton", INK)
+	t.set_stylebox("panel", "PanelContainer", box(IVORY, Color("b9c1b8"), 26, 1))
+	var track := box(Color("bcc5bb"), Color.TRANSPARENT, 3)
+	t.set_stylebox("slider", "HSlider", track)
+	for state in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		t.set_icon(state, "HSlider", _disc(INK if state != "grabber_highlight" else FELT))
+	t.set_stylebox("grabber_area", "HSlider", box(INK, Color.TRANSPARENT, 3))
+	t.set_stylebox("grabber_area_highlight", "HSlider", box(INK, Color.TRANSPARENT, 3))
+	return t
