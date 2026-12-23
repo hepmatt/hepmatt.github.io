@@ -14,8 +14,14 @@ const INK := Color("1b241f")
 const SOFT := Color("5c675f")
 const FELT := Color("1d4a38")
 const IVORY := Color("fbfbf8")
-const WRONG := Color("c62838")
+const WRONG := Color("e8553c")
+const DIM := Color("a9b9af")  # quiet text on dark glass
+const GOLD := Color("f0b54a")
 const HAND_COLORS := [Color("1c5fa6"), Color("b4500f")]  # right, left
+
+const PILL_COLORS := [Color("58a6ff"), Color("ffa22b")]  # the same hands, as lit glass
+const MUTES := ["On Easy", "Always", "Never"]
+const LEVELS := ["Low", "Medium", "High"]
 
 ## Lowest and highest key for each common keyboard size.
 const KEYBOARDS := {88: [21, 108], 76: [28, 103], 61: [36, 96], 49: [36, 84]}
@@ -23,8 +29,8 @@ const KEYBOARDS := {88: [21, 108], 76: [28, 103], 61: [36, 96], 49: [36, 84]}
 const PC_KEYS := {KEY_A: 0, KEY_W: 1, KEY_S: 2, KEY_E: 3, KEY_D: 4, KEY_F: 5, KEY_T: 6, KEY_G: 7, KEY_Y: 8,
 	KEY_H: 9, KEY_U: 10, KEY_J: 11, KEY_K: 12, KEY_O: 13, KEY_L: 14, KEY_P: 15, KEY_SEMICOLON: 16}
 
-var settings := {"keyboard": 88, "own_sound": true, "own_volume": 0.9, "rest_volume": 0.45, "spacing": 1.0,
-	"offset_ms": 0.0, "hand": 2, "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true,
+var settings := {"keyboard": 88, "own_sound": true, "mute": "On Easy", "all_keys": false, "own_volume": 0.9, "rest_volume": 0.45, "spacing": 1.0,
+	"offset_ms": 0.0, "hand": 2, "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "graphics": "",
 	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}}
 var settings_path := "user://settings.json"
 var body := FontVariation.new()
@@ -40,6 +46,10 @@ var demo := false
 var training := {}
 var midi_names: PackedStringArray = []
 var pc_octave := 60
+## The keys make no sound of their own, because the game plays the song.
+var muted := false
+## The player was asked to turn the piano itself down.
+var piano_down := false
 
 var _pc_down := {}
 var _last_scan := 0.0
@@ -71,6 +81,9 @@ func _ready() -> void:
 	if settings.diff not in DIFFS:
 		settings.diff = "Easy"
 	get_tree().root.theme = _make_theme()
+	if _needs_restart() and "--restarted" not in OS.get_cmdline_user_args():
+		_restart()
+		return
 	scan_midi()
 
 
@@ -82,6 +95,37 @@ func _can_write(dir: String) -> bool:
 	f.close()
 	DirAccess.remove_absolute(probe)
 	return true
+
+
+## The picture quality in use: the player's choice, or a guess from the chip.
+func graphics() -> String:
+	if settings.graphics in LEVELS:
+		return settings.graphics
+	var chip := RenderingServer.get_video_adapter_name().to_lower()
+	for strong in ["geforce", "rtx", "radeon rx", "arc", "apple"]:
+		if chip.contains(strong):
+			return "Medium"
+	return "Low"
+
+
+## High uses effects that only the other renderer has, and that one can only
+## be chosen as the program starts. So the change restarts it.
+func set_graphics(level: String) -> void:
+	settings.graphics = level
+	save_settings()
+	Stage.set_level(level)
+	if _needs_restart():
+		_restart()
+
+
+func _needs_restart() -> bool:
+	var rich := RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	return OS.has_feature("template") and DisplayServer.get_name() != "headless" and rich != (graphics() == "High")
+
+
+func _restart() -> void:
+	OS.set_restart_on_exit(true, PackedStringArray(["--rendering-method", "forward_plus" if graphics() == "High" else "gl_compatibility", "--", "--restarted"]))
+	get_tree().quit()
 
 
 func save_settings() -> void:
@@ -143,7 +187,7 @@ func read_pc_key(e: InputEventKey) -> void:
 
 
 func play_key(midi: int, velocity: float) -> void:
-	if settings.own_sound:
+	if settings.own_sound and not muted:
 		Synth.note_on(midi, velocity, "you", settings.own_volume)
 	key_down.emit(midi, velocity)
 
@@ -296,6 +340,7 @@ func arrange(s: Dictionary, diff: String, hand: int) -> Dictionary:
 
 func open_screen(screen: String) -> void:
 	Synth.silence()
+	muted = false
 	get_tree().change_scene_to_file("res://scenes/%s.tscn" % screen)
 
 
@@ -317,7 +362,7 @@ func write_json(path: String, data: Variant) -> Error:
 	return DirAccess.rename_absolute(path + ".tmp", path)
 
 
-func label(text: String, size := 18, color := INK, font: Font = null) -> Label:
+func label(text: String, size := 18, color := IVORY, font: Font = null) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
@@ -334,16 +379,23 @@ func button(text: String, action: Callable) -> Button:
 	return b
 
 
-## A solid button for the main action, or for use on the green felt.
+## A solid button for the main action.
 func paint(b: Button, bg: Color, fg: Color) -> Button:
 	b.add_theme_stylebox_override("normal", box(bg))
 	b.add_theme_stylebox_override("hover", box(bg.lightened(0.12)))
 	b.add_theme_stylebox_override("pressed", box(bg.darkened(0.15)))
-	b.add_theme_stylebox_override("disabled", box(bg.lerp(PAPER, 0.6)))
+	b.add_theme_stylebox_override("disabled", box(Color(bg, 0.25)))
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(c, fg)
-	b.add_theme_color_override("font_disabled_color", Color(fg, 0.8))
+	b.add_theme_color_override("font_disabled_color", Color(IVORY, 0.4))
 	return b
+
+
+## The dark panes that everything on top of the hall is written on.
+func glass(pad := 24) -> StyleBoxFlat:
+	var s := box(Color(0.022, 0.034, 0.030, 0.86), Color(1, 1, 1, 0.10), pad, 1)
+	s.set_corner_radius_all(8)
+	return s
 
 
 func _disc(color: Color) -> ImageTexture:
@@ -378,28 +430,29 @@ func _make_theme() -> Theme:
 	t.default_font = body
 	t.default_font_size = 18
 	for type in ["Button", "OptionButton", "CheckButton"]:
-		t.set_stylebox("normal", type, box(IVORY, Color("b9c1b8"), 12, 1))
-		t.set_stylebox("hover", type, box(Color.WHITE, SOFT, 12, 1))
-		t.set_stylebox("pressed", type, box(INK, INK, 12, 1))
-		t.set_stylebox("hover_pressed", type, box(Color("323d37"), INK, 12, 1))
-		t.set_stylebox("disabled", type, box(Color("dde1d9"), Color("cdd3cb"), 12, 1))
-		var focus := box(Color.TRANSPARENT, HAND_COLORS[0])
+		t.set_stylebox("normal", type, box(Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.16), 12, 1))
+		t.set_stylebox("hover", type, box(Color(1, 1, 1, 0.15), Color(1, 1, 1, 0.35), 12, 1))
+		t.set_stylebox("pressed", type, box(GOLD, GOLD, 12, 1))
+		t.set_stylebox("hover_pressed", type, box(GOLD.lightened(0.15), GOLD, 12, 1))
+		t.set_stylebox("disabled", type, box(Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.07), 12, 1))
+		var focus := box(Color.TRANSPARENT, IVORY)
 		focus.set_expand_margin_all(3)
 		t.set_stylebox("focus", type, focus)
 		for c in ["font_color", "font_hover_color", "font_focus_color"]:
-			t.set_color(c, type, INK)
-		for c in ["font_pressed_color", "font_hover_pressed_color"]:
 			t.set_color(c, type, IVORY)
-		t.set_color("font_disabled_color", type, Color("7b857d"))
+		for c in ["font_pressed_color", "font_hover_pressed_color"]:
+			t.set_color(c, type, INK)
+		t.set_color("font_disabled_color", type, Color(IVORY, 0.38))
 	for s in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		t.set_stylebox(s, "CheckButton", box(Color.TRANSPARENT, Color.TRANSPARENT, 4))
-	t.set_color("font_pressed_color", "CheckButton", INK)
-	t.set_color("font_hover_pressed_color", "CheckButton", INK)
-	t.set_stylebox("panel", "PanelContainer", box(IVORY, Color("b9c1b8"), 26, 1))
-	var track := box(Color("bcc5bb"), Color.TRANSPARENT, 3)
-	t.set_stylebox("slider", "HSlider", track)
+	t.set_color("font_pressed_color", "CheckButton", IVORY)
+	t.set_color("font_hover_pressed_color", "CheckButton", IVORY)
+	t.set_stylebox("panel", "PanelContainer", glass())
+	t.set_stylebox("slider", "HSlider", box(Color(1, 1, 1, 0.18), Color.TRANSPARENT, 3))
 	for state in ["grabber", "grabber_highlight", "grabber_disabled"]:
-		t.set_icon(state, "HSlider", _disc(INK if state != "grabber_highlight" else FELT))
-	t.set_stylebox("grabber_area", "HSlider", box(INK, Color.TRANSPARENT, 3))
-	t.set_stylebox("grabber_area_highlight", "HSlider", box(INK, Color.TRANSPARENT, 3))
+		t.set_icon(state, "HSlider", _disc(IVORY if state != "grabber_highlight" else GOLD))
+	t.set_stylebox("grabber_area", "HSlider", box(GOLD, Color.TRANSPARENT, 3))
+	t.set_stylebox("grabber_area_highlight", "HSlider", box(GOLD, Color.TRANSPARENT, 3))
+	t.set_stylebox("normal", "LineEdit", box(Color(0, 0, 0, 0.4), Color(1, 1, 1, 0.16), 10, 1))
+	t.set_color("font_color", "LineEdit", IVORY)
 	return t

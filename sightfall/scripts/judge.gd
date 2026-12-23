@@ -89,6 +89,11 @@ func hits() -> int:
 	return counts[0] + counts[1] + counts[2]
 
 
+## Share of the notes so far that were hit at all, for the running meter.
+func hit_rate() -> float:
+	return hits() / float(hits() + misses) if hits() + misses else 1.0
+
+
 ## Share of the notes played well. Wrong keys count against it.
 func accuracy() -> float:
 	if notes.is_empty():
@@ -111,6 +116,8 @@ func _hit(n: Dictionary, err: float) -> void:
 		while q < 2 and absf(err) > WINDOWS[q]:
 			q += 1
 	n.state = HIT
+	n["q"] = q
+	n["err"] = err
 	counts[q] += 1
 	error_sum += err
 	streak += 1

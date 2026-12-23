@@ -7,13 +7,14 @@ var _player := AudioStreamPlayer.new()
 var _taps: Array = []
 var _bar := 0
 var _chart := {}
-var _count := App.label("", 120, App.INK, App.display)
-var _hint := App.label("", 19, App.SOFT)
+var _count := App.label("", 120, App.IVORY, App.display)
+var _hint := App.label("", 19, App.DIM)
 var _save: Button
 var _pulse := 0.0
 
 
 func _ready() -> void:
+	Stage.show_menu()
 	_chart = App.arrange(App.song, "Hard", 2)
 	_player.stream = Recording.stream(App.song)
 	_player.volume_db = -6
@@ -24,8 +25,10 @@ func _ready() -> void:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 720
 	col.add_theme_constant_override("separation", 14)
-	center.add_child(col)
-	col.add_child(App.label("Line up the recording", 40, App.INK, App.display))
+	var panel := PanelContainer.new()
+	panel.add_child(col)
+	center.add_child(panel)
+	col.add_child(App.label("Line up the recording", 40, App.IVORY, App.display))
 	var how := App.label("Start the recording, then tap Space or any piano key on the first beat of each bar. The number shows the bar to tap next. Eight bars are enough if the tempo is steady. Tap the whole song if it drifts.", 19)
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(how)
@@ -40,7 +43,7 @@ func _ready() -> void:
 	row.add_child(start)
 	row.add_child(App.button("Skip 10 seconds", func(): _player.seek(minf(_player.get_playback_position() + 10, _player.stream.get_length() - 1))))
 	_save = App.button("Save", _finish)
-	App.paint(_save, App.FELT, App.IVORY)
+	App.paint(_save, App.GOLD, App.INK)
 	row.add_child(_save)
 	row.add_child(App.button("Cancel", App.open_screen.bind("menu")))
 	App.key_down.connect(func(_m, _v): _tap())
@@ -82,7 +85,7 @@ func _show() -> void:
 
 func _process(delta: float) -> void:
 	_pulse = maxf(0, _pulse - delta * 4)
-	_count.add_theme_color_override("font_color", App.INK.lerp(App.HAND_COLORS[0], _pulse))
+	_count.add_theme_color_override("font_color", App.IVORY.lerp(App.GOLD, _pulse))
 
 
 func _finish() -> void:
@@ -97,6 +100,3 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel"):
 		App.open_screen("menu")
 
-
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), App.PAPER)

@@ -24,15 +24,24 @@ func _ready() -> void:
 	_player.play()
 
 
-func note_on(midi: int, velocity: float, owner_name: String, volume: float) -> void:
+func note_on(midi: int, velocity: float, owner_name: String, volume: float, cents := 0.0) -> void:
 	if volume <= 0.001:
 		return
 	note_off(midi, owner_name, true)
 	var base := clampi(FIRST + 3 * roundi((midi - FIRST) / 3.0), FIRST, LAST)
 	var db := lerpf(-26.0, -7.0, sqrt(clampf(velocity, 0, 1))) + linear_to_db(volume)
-	var id: int = _player.get_stream_playback().play_stream(_samples[base], 0, db, pow(2.0, (midi - base) / 12.0))
+	var id: int = _player.get_stream_playback().play_stream(_samples[base], 0, db, pow(2.0, (midi - base + cents / 100.0) / 12.0))
 	if id != AudioStreamPlaybackPolyphonic.INVALID_ID:
 		_voices.append({"id": id, "m": midi, "who": owner_name, "db": db, "down": true, "free": false})
+
+
+## A soft, short note a little off its pitch: what a miss sounds like. Several
+## misses in a row fade out, so that a rough patch never turns into noise.
+func sour_note(midi: int, misses_in_a_row: int, volume: float) -> void:
+	note_on(midi, 0.32, "sour", volume * pow(0.62, misses_in_a_row - 1), -38.0 if randf() < 0.5 else 34.0)
+	for v in _voices:
+		if v.who == "sour" and v.m == midi and v.down:
+			v["until"] = Time.get_ticks_msec() + 200
 
 
 func note_off(midi: int, owner_name: String, now := false) -> void:
@@ -62,6 +71,8 @@ func _process(delta: float) -> void:
 	for v in _voices:
 		if not pb.is_stream_playing(v.id):
 			continue
+		if v.has("until") and Time.get_ticks_msec() > v.until:
+			v.down = false
 		if not v.down and (v.free or not (_pedal and v.who == "you")):
 			v.db -= RELEASE_DB * delta
 			if v.db < -60:

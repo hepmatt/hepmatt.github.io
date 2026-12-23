@@ -1,49 +1,49 @@
 extends Control
 
 var _found := App.label("", 17)
-var _last := App.label("Press a key on your piano to test it.", 17, App.SOFT)
+var _last := App.label("Press a key on your piano to test it.", 17, App.DIM)
 
 
 func _ready() -> void:
+	Stage.show_menu()
 	var center := CenterContainer.new()
 	center.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(center)
+	var panel := PanelContainer.new()
+	center.add_child(panel)
 	var col := VBoxContainer.new()
-	col.custom_minimum_size.x = 640
+	col.custom_minimum_size.x = 900
 	col.add_theme_constant_override("separation", 12)
-	center.add_child(col)
-	col.add_child(App.label("Settings", 42, App.INK, App.display))
+	panel.add_child(col)
+	col.add_child(App.label("Settings", 38, App.IVORY, App.display))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = SIZE_EXPAND_FILL
 	_found.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(_found)
-	col.add_child(_last)
+	words.add_child(_found)
+	words.add_child(_last)
+	top.add_child(words)
 	var scan := App.button("Look for my piano again", App.scan_midi)
-	scan.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	col.add_child(scan)
+	scan.size_flags_vertical = SIZE_SHRINK_CENTER
+	top.add_child(scan)
+	col.add_child(top)
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.add_child(App.label("Number of keys on my piano", 17))
-	var keys := OptionButton.new()
-	for k in App.KEYBOARDS:
-		keys.add_item(str(k), k)
-	keys.select(keys.get_item_index(App.settings.keyboard))
-	keys.item_selected.connect(func(i):
-		App.settings.keyboard = keys.get_item_id(i)
-		App.save_settings())
-	row.add_child(keys)
-	col.add_child(row)
+	var picks := _grid(col)
+	_pick(picks, "Graphics", App.LEVELS, App.LEVELS.find(App.graphics()), func(i): App.set_graphics(App.LEVELS[i]))
+	_pick(picks, "Mute my own playing, so only the song is heard", App.MUTES, App.MUTES.find(App.settings.mute), func(i): App.settings.mute = App.MUTES[i])
+	var sizes := App.KEYBOARDS.keys()
+	_pick(picks, "Number of keys on my piano", sizes, sizes.find(App.settings.keyboard), func(i): App.settings.keyboard = sizes[i])
 
-	_switch(col, "Hide the letters, to test yourself", "hide_letters")
-	_switch(col, "Show the sheet music above the falling notes", "sheet")
-	_switch(col, "Background reacts to my playing", "background")
+	var switches := _grid(col)
+	_switch(switches, "Hide the letters, to test yourself", "hide_letters")
+	_switch(switches, "Show the sheet music on top", "sheet")
+	_switch(switches, "Fire follows my playing", "background")
+	_switch(switches, "Show all my keys on Hard", "all_keys")
 	_switch(col, "Play my notes through this computer. Turn off if the piano makes its own sound.", "own_sound")
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 32)
-	grid.add_theme_constant_override("v_separation", 12)
-	col.add_child(grid)
+	var grid := _grid(col)
 	_slider(grid, "My volume", "own_volume", 0, 1, 0.05)
-	_slider(grid, "Volume of the rest of the song", "rest_volume", 0, 1, 0.05)
+	_slider(grid, "Volume of the song", "rest_volume", 0, 1, 0.05)
 	_slider(grid, "Space between notes", "spacing", 0.6, 2.0, 0.1)
 	_slider(grid, "Timing correction, higher if you read as late", "offset_ms", -200, 200, 5)
 	var back := App.button("Back to songs", App.open_screen.bind("menu"))
@@ -51,6 +51,34 @@ func _ready() -> void:
 	col.add_child(back)
 	back.grab_focus()
 	App.key_down.connect(func(m, v): _last.text = "Heard %s%d, strength %d%%" % [Theory.note_name(m), m / 12 - 1, roundi(v * 100)])
+
+
+func _grid(col: Control) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 32)
+	grid.add_theme_constant_override("v_separation", 10)
+	col.add_child(grid)
+	return grid
+
+
+func _pick(grid: GridContainer, text: String, names: Array, chosen: int, done: Callable) -> void:
+	var l := App.label(text, 17)
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	grid.add_child(l)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var group := ButtonGroup.new()
+	for i in names.size():
+		var b := App.button(str(names[i]), func():
+			done.call(i)
+			App.save_settings())
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size.x = 84
+		b.set_pressed_no_signal(i == chosen)
+		row.add_child(b)
+	grid.add_child(row)
 
 
 func _process(_delta: float) -> void:
@@ -83,9 +111,6 @@ func _unhandled_input(e: InputEvent) -> void:
 		App.open_screen("menu")
 
 
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), App.PAPER)
-
 
 func _switch(col: Control, text: String, key: String) -> void:
 	var b := CheckButton.new()
@@ -94,4 +119,5 @@ func _switch(col: Control, text: String, key: String) -> void:
 	b.toggled.connect(func(on):
 		App.settings[key] = on
 		App.save_settings())
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	col.add_child(b)

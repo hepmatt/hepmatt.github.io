@@ -12,6 +12,7 @@ var _s: Dictionary = App.settings.scale
 
 
 func _ready() -> void:
+	Stage.show_menu()
 	App.demo = false
 	var center := CenterContainer.new()
 	center.set_anchors_preset(PRESET_FULL_RECT)
@@ -19,8 +20,10 @@ func _ready() -> void:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 860
 	col.add_theme_constant_override("separation", 13)
-	center.add_child(col)
-	col.add_child(App.label("Train a scale", 42, App.INK, App.display))
+	var panel := PanelContainer.new()
+	panel.add_child(col)
+	center.add_child(panel)
+	col.add_child(App.label("Train a scale", 42, App.IVORY, App.display))
 	_roots.columns = 12
 	_roots.add_theme_constant_override("h_separation", 6)
 	col.add_child(_roots)
@@ -48,7 +51,7 @@ func _ready() -> void:
 	col.add_child(wait)
 	var go := HBoxContainer.new()
 	go.add_theme_constant_override("separation", 10)
-	_play = App.paint(App.button("Play", _start.bind(false)), App.INK, App.IVORY)
+	_play = App.paint(App.button("Play", _start.bind(false)), App.GOLD, App.INK)
 	_play.add_theme_font_size_override("font_size", 26)
 	_play.size_flags_horizontal = SIZE_EXPAND_FILL
 	go.add_child(_play)
@@ -102,7 +105,7 @@ func _row(row: Container, names: Array, chosen: int, usable: Callable, pick: Cal
 		b.disabled = not usable.call(i)
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		if done.call(i) and i != chosen:
-			App.paint(b, App.FELT, App.IVORY)
+			App.paint(b, App.FELT.lightened(0.12), App.IVORY)
 		row.add_child(b)
 
 

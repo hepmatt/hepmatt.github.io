@@ -21,6 +21,7 @@ func _ready() -> void:
 	test_difficulties()
 	test_keyboard_size()
 	test_judge()
+	test_report()
 	test_chord_sheets()
 	test_recording()
 	test_mood()
@@ -28,6 +29,7 @@ func _ready() -> void:
 	test_engraver()
 	test_library()
 	await test_midi_input()
+	await test_easy_play()
 	print("%d checks, %d failed" % [ran, failed])
 	get_tree().quit(1 if failed else 0)
 
@@ -146,8 +148,17 @@ func test_difficulties() -> void:
 	check(got.slice(0, 8) == ["C", "Dm7", "G7", "C", "Am", "D7", "G", "Cmaj7"], "finds the Prelude's chords")
 	check(got[-1] == "C", "ends on C")
 	var ode := song("Ode")
-	check(names(App.arrange(ode, "Easy", 1).notes.slice(0, 2)) == "C3 G2", "Easy left hand plays roots")
-	check(names(App.arrange(ode, "Easy", 0).notes.slice(0, 3)) == "C4 E4 G4", "Easy right hand plays plain chords")
+	check(names(App.arrange(ode, "Easy", 1).notes.slice(0, 2)) == "C4 G4", "Easy left hand plays roots in the middle octave")
+	check(names(App.arrange(ode, "Easy", 0).notes.slice(0, 4)) == "E4 E4 F4 G4", "Easy right hand plays the tune")
+	for s in App.list_songs().filter(func(x): return x.dir == ""):
+		for h in 3:
+			var a := App.arrange(s, "Easy", h)
+			check(a.fold and a.notes.all(func(n): return n.m >= 60 and n.m <= 71 and posmod(n.m - n.o, 12) == 0), s.title + ": Easy keeps the letters in one octave")
+			check(range(1, a.notes.size()).all(func(i): return a.notes[i].t - a.notes[i - 1].t > 0.25), s.title + ": Easy is one note at a time")
+			var wide: Array = App.arrange(s, "Medium", h).notes
+			check(wide.all(func(n): return n.m >= 48 and n.m <= 83 and posmod(n.m - n.o, 12) == 0), s.title + ": Medium stays within three octaves")
+		var all: Array = App.arrange(s, "Hard", 2).notes
+		check(all.all(func(n): return n.m == n.o), s.title + ": Hard is as written")
 	var mel: Array = App.arrange(ode, "Medium", 0).notes
 	check(names(mel.slice(0, 8)) == "E4 E4 F4 G4 G4 F4 E4 D4", "Medium right hand keeps the tune")
 	check(mel.size() < App.arrange(ode, "Hard", 0).notes.size(), "Medium leaves out the quick notes")
@@ -206,6 +217,38 @@ func test_judge() -> void:
 	check(w.finished() and w.update(9.0) == 9.0, "slightly early is fine")
 
 
+func test_report() -> void:
+	var notes := []
+	for i in 16:
+		var n := note(i * 0.5, 60 + (i % 2) * 6)
+		n.s = "F♯" if i % 2 else "C"
+		n.h = i % 2
+		notes.append(n)
+	var bars := range(4).map(func(i): return {"t": i * 2.0, "n": i + 1})
+	var j := Judge.new(notes)
+	var wrong := []
+	j.wrong_key.connect(func(m): wrong.append({"t": 5.5, "m": m}))
+	for i in 16:
+		j.update(i * 0.5)
+		if i == 11:
+			j.press(65, 5.5)
+		elif not (i > 7 and i % 2):
+			j.press(notes[i].m, i * 0.5 + 0.04)
+	j.update(20)
+	check(is_equal_approx(j.hit_rate(), 0.75), "hit percentage")
+	var r := Report.read(j, bars, wrong)
+	check(r.hits == 12 and r.misses == 4 and r.wrong == 1 and r.notes == 16, "counts")
+	check(r.parts.size() == 4 and r.parts[0].good == 1.0 and r.parts[2].good < 0.6, "finds the weak bars")
+	check(r.letters.size() == 1 and r.letters[0].name == "F♯" and r.letters[0].missed == 4 and r.letters[0].of == 8, "finds the note missed most")
+	check(absf(r.timing.mean - 40.0) < 0.5, "late by 40 ms")
+	check(r.hands[0] == 1.0 and r.hands[1] == 0.5, "hands apart")
+	check(r.advice.contains("bar 3") and r.advice.contains("left hand"), "advice names the bar and the hand: " + r.advice)
+	var clean := Judge.new([note(1, 60)])
+	clean.press(60, 1.0)
+	check(Report.read(clean, bars, []).advice.begins_with("Clean"), "praise for clean playing")
+	check(Report.read(Judge.new([note(1, 60)], [], true), [], []).parts.is_empty(), "a report without bars")
+
+
 func test_chord_sheets() -> void:
 	var text := "Some Song Chords by Somebody\nC  G  Am\n\n[Intro]\nC  G/B  Am7 x2\n\n[Verse 1]\nF#m           Bb\nA line of words about a day\n| Dsus4 | N.C. |\nTempo 110 bpm\n"
 	var s = ChordSheet.read(text)
@@ -214,7 +257,8 @@ func test_chord_sheets() -> void:
 		check(s.chords.map(func(c): return c[3]) == ["C", "G/B", "Am7", "C", "G/B", "Am7", "F♯m", "B♭", "Dsus4"], "chords, repeats and sections")
 		check(s.title == "Some Song" and s.tempos[0][1] == 110.0, "title and tempo")
 		var a := App.arrange(s, "Easy", 2)
-		check(a.notes.size() == 36, "chord sheets play on Easy")
+		check(a.notes.size() == 9, "chord sheets play their roots on Easy")
+		check(App.arrange(s, "Medium", 0).notes.size() == 27, "and plain chords on Medium")
 		check(App.arrange(s, "Hard", 2).notes.is_empty(), "and hold nothing for Hard")
 	var pro = ChordSheet.read("[G]Words and [Em7]more words here\n[D]again")
 	check(pro is Dictionary and pro.chords.size() == 3, "chords in brackets")
@@ -254,7 +298,7 @@ func test_library() -> void:
 	s["taps"] = [[0, 0.5], [1, 1.5]]
 	App.save_song(s)
 	var again := song("my tune")
-	check(again.get("taps", []).size() == 2 and App.arrange(again, "Easy", 2).notes.size() == 16, "comes back the same from disk")
+	check(again.get("taps", []).size() == 2 and App.arrange(again, "Easy", 2).notes.size() == 4, "comes back the same from disk")
 	for x in DirAccess.get_files_at(s.dir):
 		DirAccess.remove_absolute(s.dir.path_join(x))
 	DirAccess.remove_absolute(s.dir)
@@ -262,6 +306,39 @@ func test_library() -> void:
 	DirAccess.remove_absolute("user://my_tune.txt")
 	DirAccess.remove_absolute("user://tone.wav")
 	App.songs_dir = keep
+
+
+## The real playing screen on Easy: any octave counts, the player's own key
+## stays silent, and a miss plays one soft note off its pitch.
+func test_easy_play() -> void:
+	App.song = song("Ode")
+	App.settings.merge({"diff": "Easy", "hand": 0, "wait": false, "tempo": 1.0, "recording": false, "mute": "On Easy", "own_sound": true}, true)
+	App.demo = false
+	App.training = {}
+	var game: Control = load("res://scenes/game.tscn").instantiate()
+	add_child(game)
+	game.set_process(false)
+	check(App.muted, "own playing is muted on Easy")
+	game.now = 0.0
+	Synth.silence()
+	App.play_key(76, 0.8)
+	check(game.judge.hits() == 1, "E5 counts for E4")
+	var mine: Array = Synth._voices.filter(func(v): return v.down)
+	check(mine.size() == 1 and mine[0].who == "song" and mine[0].m == game.judge.notes[0].o, "the hit is heard as the song's own note, once")
+	App.release_key(76)
+	for t in [1.0, 1.6, 2.2]:
+		game.judge.update(game.judge.notes[1].t + t)
+	check(game.judge.misses >= 2, "the next notes are missed")
+	var sour: Array = Synth._voices.filter(func(v): return v.who == "sour")
+	check(sour.size() >= 1 and sour[-1].db < sour[0].db - 2.0, "misses sound off pitch, each softer than the last")
+	App.release_key(76)
+	game.queue_free()
+	App.settings.diff = "Hard"
+	var hard: Control = load("res://scenes/game.tscn").instantiate()
+	add_child(hard)
+	check(not App.muted, "own playing is heard on Hard")
+	hard.queue_free()
+	await get_tree().process_frame
 
 
 func test_midi_input() -> void:
