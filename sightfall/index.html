@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sightfall, a piano game for Windows</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Learn piano pieces on a MIDI keyboard. Sheet music becomes glass notes that slide onto the keys.">
+<meta name="theme-color" content="#060a09">
+<meta property="og:title" content="Sightfall">
+<meta property="og:description" content="Learn piano pieces on a MIDI keyboard.">
+<meta property="og:image" content="docs/easy.jpg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: Besley; src: url(fonts/Besley.ttf); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Libre Franklin"; src: url(fonts/LibreFranklin.ttf); font-weight: 100 900; font-display: swap; }
+:root { --hall: #060a09; --velvet: #0d2a20; --ivory: #fbfbf8; --quiet: #a9b9af; --flame: #f0b54a; --ink: #1b241f; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--hall); color: var(--ivory); font: 500 1.0625rem/1.6 "Libre Franklin", Arial, sans-serif; }
+a { color: var(--flame); }
+a:focus-visible { outline: 3px solid var(--ivory); outline-offset: 3px; }
+.wide { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header { background: linear-gradient(var(--velvet), var(--hall)); padding: 20px 0 48px; }
+.back { font-size: .95rem; }
+h1, h2 { font-family: Besley, Georgia, serif; font-weight: 800; line-height: 1.1; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.75rem, 9vw, 5rem); margin-top: 36px; }
+h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); }
+.lead { font-size: 1.25rem; max-width: 34em; margin: 16px 0 28px; }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.button { display: inline-block; background: var(--flame); color: var(--ink); font-weight: 750; font-size: 1.15rem; text-decoration: none; padding: 14px 26px; border-radius: 4px; }
+.button:hover { background: #ffc964; }
+.quiet { color: var(--quiet); margin: 0; }
+img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.stage { margin-top: 40px; }
+section { padding: 44px 0; }
+.levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 40px; margin: 20px 0 0; }
+.levels dt { font-weight: 750; color: var(--flame); font-size: 1.15rem; }
+.levels dd { margin: 4px 0 0; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+.pair p { margin: 14px 0 0; }
+ol { padding-left: 1.3em; margin: 18px 0 0; max-width: 40em; }
+li { margin: 8px 0; padding-left: 6px; }
+footer { border-top: 1px solid #ffffff1f; padding: 28px 0 48px; color: var(--quiet); font-size: .95rem; }
+footer p { margin: 0 0 8px; }
+@media (max-width: 760px) { .pair { grid-template-columns: 1fr; gap: 22px; } .pair img { order: -1; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wide">
+    <a class="back" href="../">Back to the main page</a>
+    <h1>Sightfall</h1>
+    <p class="lead">Learn piano pieces on a MIDI keyboard. Your sheet music becomes glass notes that slide down to the keys, each with its letter on it.</p>
+    <div class="get">
+      <a class="button" href="https://github.com/hepmatt/hepmatt.github.io/releases/latest/download/sightfall-windows.zip">Download for Windows</a>
+      <p class="quiet">Free, 45 MB, version 3.0</p>
+    </div>
+    <img class="stage" src="docs/easy.jpg" width="1920" height="1080" alt="Ode to Joy on Easy: notes slide between two rows of flames onto one octave of keys, while a pianist plays a grand piano at the side">
+  </div>
+</header>
+<main class="wide">
+  <section>
+    <h2>Play right away, or learn the real piece</h2>
+    <dl class="levels">
+      <div><dt>Easy</dt><dd>One octave, one note at a time. Any C on your piano counts as C, so you can start without knowing where to put your hands.</dd></div>
+      <div><dt>Medium</dt><dd>An easy melody with the root notes under it, over three octaves.</dd></div>
+      <div><dt>Hard</dt><dd>Every note on the sheet, where it is written.</dd></div>
+    </dl>
+  </section>
+  <section class="pair">
+    <div>
+      <h2>The hall answers your playing</h2>
+      <p>Play well and the fire climbs. Miss a run of notes and it dies down to smoke. The sheet music scrolls along on top, so you learn to read while you play.</p>
+    </div>
+    <img src="docs/hard-small.jpg" width="960" height="540" loading="lazy" alt="Minuet in G on Hard, with both hands, high flames and a streak of 47 notes">
+  </section>
+  <section class="pair">
+    <div>
+      <h2>Know what to practice next</h2>
+      <p>After each song a report shows which bars went well, whether you play early or late, and which notes you miss most. There is also a trainer for scales.</p>
+    </div>
+    <img src="docs/report-small.jpg" width="960" height="540" loading="lazy" alt="The report after Greensleeves: 81 percent accuracy, a chart by bar, timing, and three notes to work on">
+  </section>
+  <section>
+    <h2>Getting started</h2>
+    <ol>
+      <li>Unzip the whole folder and run <strong>Sightfall.exe</strong>. Windows may warn about an unknown publisher, because the program is not signed. Choose More info, then Run anyway.</li>
+      <li>Connect a MIDI piano by USB. Without one, the letter keys A to L work for a quick look.</li>
+      <li>Pick one of the 14 starter songs, or add your own sheet music as a PDF, MusicXML or MIDI file.</li>
+    </ol>
+  </section>
+</main>
+<footer>
+  <div class="wide">
+    <p>Needs 64-bit Windows. The Low graphics level is made for small laptops.</p>
+    <p>Built in Godot, with Claude (AI) writing the code. <a href="https://github.com/hepmatt/hepmatt.github.io/tree/main/sightfall">Source and credits</a></p>
+  </div>
+</footer>
+</body>
+</html>
