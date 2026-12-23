@@ -1,0 +1,72 @@
+extends Node
+## Plays piano notes from recorded samples, one every three keys.
+## Each voice belongs to an owner ("you" or "game") so the two never cut
+## each other off.
+
+const FIRST := 21
+const LAST := 108
+const RELEASE_DB := 220.0  # how fast the damper silences a string, per second
+
+var _samples := {}
+var _player := AudioStreamPlayer.new()
+var _voices: Array = []
+var _pedal := false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for m in range(FIRST, LAST + 1, 3):
+		_samples[m] = load("res://sounds/%d.wav" % m)
+	var poly := AudioStreamPolyphonic.new()
+	poly.polyphony = 96
+	_player.stream = poly
+	add_child(_player)
+	_player.play()
+
+
+func note_on(midi: int, velocity: float, owner_name: String, volume: float) -> void:
+	if volume <= 0.001:
+		return
+	note_off(midi, owner_name, true)
+	var base := clampi(FIRST + 3 * roundi((midi - FIRST) / 3.0), FIRST, LAST)
+	var db := lerpf(-26.0, -7.0, sqrt(clampf(velocity, 0, 1))) + linear_to_db(volume)
+	var id: int = _player.get_stream_playback().play_stream(_samples[base], 0, db, pow(2.0, (midi - base) / 12.0))
+	if id != AudioStreamPlaybackPolyphonic.INVALID_ID:
+		_voices.append({"id": id, "m": midi, "who": owner_name, "db": db, "down": true, "free": false})
+
+
+func note_off(midi: int, owner_name: String, now := false) -> void:
+	for v in _voices:
+		if v.m == midi and v.who == owner_name and v.down:
+			v.down = false
+		if now and v.m == midi and v.who == owner_name:
+			v.free = true
+
+
+func set_pedal(on: bool) -> void:
+	_pedal = on
+
+
+func silence(owner_name := "") -> void:
+	for v in _voices:
+		if owner_name == "" or v.who == owner_name:
+			v.down = false
+			v.free = true
+
+
+func _process(delta: float) -> void:
+	if _voices.is_empty():
+		return
+	var pb: AudioStreamPlaybackPolyphonic = _player.get_stream_playback()
+	var keep := []
+	for v in _voices:
+		if not pb.is_stream_playing(v.id):
+			continue
+		if not v.down and (v.free or not (_pedal and v.who == "you")):
+			v.db -= RELEASE_DB * delta
+			if v.db < -60:
+				pb.stop_stream(v.id)
+				continue
+			pb.set_stream_volume(v.id, v.db)
+		keep.append(v)
+	_voices = keep

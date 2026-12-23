@@ -1,0 +1,376 @@
+extends Node
+## Run with: godot --headless --path . res://tests/tests.tscn
+
+var failed := 0
+var ran := 0
+
+
+func check(ok: bool, what: String) -> void:
+	ran += 1
+	if not ok:
+		failed += 1
+		printerr("FAIL: " + what)
+
+
+func _ready() -> void:
+	test_theory()
+	test_repeats()
+	test_musicxml()
+	test_midi()
+	test_builtin_songs()
+	test_difficulties()
+	test_keyboard_size()
+	test_judge()
+	test_chord_sheets()
+	test_recording()
+	test_mood()
+	test_scales()
+	test_engraver()
+	test_library()
+	await test_midi_input()
+	print("%d checks, %d failed" % [ran, failed])
+	get_tree().quit(1 if failed else 0)
+
+
+func song(title: String) -> Dictionary:
+	for s in App.list_songs():
+		if s.title.begins_with(title):
+			return s
+	return {}
+
+
+func names(list: Array) -> String:
+	return " ".join(list.map(func(n): return n.s + str(n.m / 12 - 1)))
+
+
+func test_theory() -> void:
+	check(Theory.note_name(66, 1) == "F♯" and Theory.note_name(66, -5) == "G♭", "spelling follows the key")
+	check(Theory.note_name(70) == "B♭" and Theory.note_name(61) == "C♯", "common spelling in C")
+	check(Theory.name_at(Theory.position("B", -1)) == "B♭" and Theory.name_at(Theory.position("F", 1)) == "F♯", "step and alter")
+
+
+func test_repeats() -> void:
+	var order := func(r: Array) -> Array: return MusicXml._play_order(r)
+	check(order.call([{}, {"back": 2}, {}]) == [0, 1, 0, 1, 2], "a plain repeat")
+	check(order.call([{"fwd": true}, {"endings": [1], "ending_stop": true, "back": 2}, {"endings": [2], "ending_stop": true}, {}]) == [0, 1, 0, 2, 3], "two endings")
+	check(order.call([{}, {"endings": [1, 2], "ending_stop": true, "back": 2}, {"endings": [3], "ending_stop": true}]) == [0, 1, 0, 1, 0, 2], "three passes")
+	check(order.call([{"segno": true}, {"tocoda": true}, {"dalsegno": true}, {"coda": true}]) == [0, 1, 2, 0, 1, 3], "D.S. al Coda")
+	check(order.call([{}, {"fine": true}, {"dacapo": true}]) == [0, 1, 2, 0, 1], "D.C. al Fine")
+
+
+func test_musicxml() -> void:
+	var xml := """<?xml version="1.0"?><!DOCTYPE score-partwise PUBLIC "x" "y"><score-partwise><movement-title>T &amp; U</movement-title><part id="P1">
+	<measure number="1"><attributes><divisions>2</divisions><key><fifths>-1</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+	<harmony><root><root-step>F</root-step></root><kind>major</kind></harmony>
+	<note><grace/><pitch><step>A</step><octave>4</octave></pitch><staff>1</staff></note>
+	<note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>8</duration><tie type="start"/><staff>1</staff></note>
+	<note><chord/><pitch><step>D</step><octave>5</octave></pitch><duration>8</duration><staff>1</staff></note>
+	<backup><duration>8</duration></backup><note><pitch><step>F</step><octave>2</octave></pitch><duration>8</duration><staff>2</staff></note></measure>
+	<measure number="2"><direction><direction-type><metronome><beat-unit>half</beat-unit><per-minute>60</per-minute></metronome></direction-type></direction>
+	<note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>4</duration><tie type="stop"/><staff>1</staff></note></measure></part></score-partwise>"""
+	var s = MusicXml.read(xml.to_utf8_buffer())
+	check(s is Dictionary, "reads MusicXML")
+	if not s is Dictionary:
+		return
+	check(s.title == "T & U", "title with an entity")
+	var b = s.notes.filter(func(n): return n.s == "B♭")
+	check(b.size() == 1 and b[0].d == 6.0 and b[0].m == 70, "a tie across the barline makes one note")
+	check(s.notes.filter(func(n): return n.h == 1).size() == 1, "staff two is the left hand")
+	check(s.notes.any(func(n): return n.s == "A" and n.d < 0.2), "grace note")
+	check(s.chords[0][3] == "F" and s.tempos[-1][1] == 120.0, "chord symbol and half-note tempo")
+	check(MusicXml.read("<html/>".to_utf8_buffer()) is String and MusicXml.read(PackedByteArray([1, 2, 3])) is String, "refuses other files")
+	var utf16 := PackedByteArray([0xFF, 0xFE])
+	utf16.append_array(xml.to_utf16_buffer())
+	check(MusicXml.read(utf16) is Dictionary, "reads UTF-16")
+	var zip := ZIPPacker.new()
+	zip.open("user://t.mxl")
+	zip.start_file("META-INF/container.xml")
+	zip.write_file('<container><rootfiles><rootfile full-path="a/score.xml"/></rootfiles></container>'.to_utf8_buffer())
+	zip.close_file()
+	zip.start_file("a/score.xml")
+	zip.write_file(xml.to_utf8_buffer())
+	zip.close_file()
+	zip.close()
+	check(App.read_sheet("user://t.mxl") is Dictionary, "reads compressed MusicXML")
+	DirAccess.remove_absolute("user://t.mxl")
+
+
+func midi_file(tracks: Array) -> PackedByteArray:
+	var b := "MThd".to_ascii_buffer() + PackedByteArray([0, 0, 0, 6, 0, 1, 0, tracks.size(), 0, 96])
+	for t in tracks:
+		var d := PackedByteArray(t) + PackedByteArray([0, 0xFF, 0x2F, 0])
+		b += "MTrk".to_ascii_buffer() + PackedByteArray([0, 0, d.size() >> 8, d.size() & 255]) + d
+	return b
+
+
+func test_midi() -> void:
+	# Tempo 120 to 60, 3/4, G major; two hands; running status; note-on with speed 0 as note-off.
+	var meta := [0, 0xFF, 0x51, 3, 0x0F, 0x42, 0x40, 0, 0xFF, 0x58, 4, 3, 2, 24, 8, 0, 0xFF, 0x59, 2, 1, 0]
+	var right := [0, 0x90, 78, 80, 96, 78, 0, 0, 79, 80, 96, 79, 0]
+	var left := [0, 0x91, 43, 80, 0x81, 0x40, 0x81, 43, 0]
+	var s = MidiFile.read(midi_file([meta, right, left]))
+	check(s is Dictionary, "reads MIDI")
+	if s is Dictionary:
+		check(s.notes.size() == 3 and s.notes.filter(func(n): return n.h == 1).size() == 1, "tracks become hands")
+		check(s.notes.any(func(n): return n.s == "F♯" and n.d == 1.0), "key signature and running status")
+		check(s.bars[0][1] == 3.0 and s.tempos[-1][1] == 60.0, "time signature and tempo")
+	var one = MidiFile.read(midi_file([[0, 0x90, 40, 80, 0, 47, 80, 0, 72, 80, 0, 76, 80, 96, 40, 0, 0, 47, 0, 0, 72, 0, 0, 76, 0]]))
+	check(one is Dictionary and one.notes.map(func(n): return n.h) == [1, 1, 0, 0], "one track is split by pitch")
+	check(MidiFile.read("nope".to_ascii_buffer()) is String, "refuses other files")
+	var cut := midi_file([meta, right])
+	for n in range(14, cut.size(), 3):
+		MidiFile.read(cut.slice(0, n))
+	check(true, "survives cut-off files")
+
+
+func test_builtin_songs() -> void:
+	check(App.list_songs().size() >= 4, "built-in songs load")
+	var elise := song("Für Elise")
+	check(elise.bars.size() == 18, "first and second endings are played out")
+	for s in App.list_songs():
+		for d in App.DIFFS:
+			for h in 3:
+				var a := App.arrange(s, d, h)
+				if s.dir == "":
+					check(a.notes.size() > 0, "%s %s hand %d has notes" % [s.title, d, h])
+				check(range(1, a.notes.size()).all(func(i): return a.notes[i].t >= a.notes[i - 1].t), "notes in order")
+
+
+func test_difficulties() -> void:
+	var elise := App.arrange(song("Für Elise"), "Easy", 0)
+	check(elise.notes.all(func(n): return not n.s.begins_with("C♯")), "Für Elise stays in A minor")
+	var p := song("Prelude")
+	var easy := App.arrange(p, "Easy", 2)
+	var got: Array = easy.chords.map(func(c): return c.name)
+	print("Prelude chords: ", " ".join(got))
+	check(got.slice(0, 8) == ["C", "Dm7", "G7", "C", "Am", "D7", "G", "Cmaj7"], "finds the Prelude's chords")
+	check(got[-1] == "C", "ends on C")
+	var ode := song("Ode")
+	check(names(App.arrange(ode, "Easy", 1).notes.slice(0, 2)) == "C3 G2", "Easy left hand plays roots")
+	check(names(App.arrange(ode, "Easy", 0).notes.slice(0, 3)) == "C4 E4 G4", "Easy right hand plays plain chords")
+	var mel: Array = App.arrange(ode, "Medium", 0).notes
+	check(names(mel.slice(0, 8)) == "E4 E4 F4 G4 G4 F4 E4 D4", "Medium right hand keeps the tune")
+	check(mel.size() < App.arrange(ode, "Hard", 0).notes.size(), "Medium leaves out the quick notes")
+	var both := App.arrange(ode, "Medium", 2)
+	check(both.notes.size() == mel.size() + App.arrange(ode, "Medium", 1).notes.size(), "both hands is the sum of the two")
+	var hard := App.arrange(ode, "Hard", 0)
+	check(hard.rest.size() > 0 and hard.rest.all(func(n): return n.h == 1), "the game plays the other hand")
+	check(App.arrange(ode, "Hard", 2).rest.is_empty(), "nothing is left over when playing everything")
+	ode["swap"] = true
+	check(App.arrange(ode, "Hard", 1).notes.size() == hard.notes.size(), "swapping hands")
+
+
+func test_keyboard_size() -> void:
+	var p := song("Prelude")
+	for lim in [[36, 84], [36, 96]]:
+		var a := Arranger.arrange(p, "Hard", 2, lim[0], lim[1])
+		check(a.notes.all(func(n): return n.m >= lim[0] and n.m <= lim[1]), "notes move onto a small keyboard")
+	for d in ["Easy", "Medium"]:
+		check(Arranger.arrange(p, d, 1).notes.all(func(n): return n.m >= 36), "roots fit a small keyboard")
+
+
+func note(t: float, m: int, d := 0.5) -> Dictionary:
+	return {"t": t, "m": m, "d": d, "h": 0, "s": ""}
+
+
+func test_judge() -> void:
+	var j := Judge.new([note(1, 60), note(1, 64), note(2, 62)])
+	j.press(60, 1.02)
+	j.press(64, 0.9)
+	check(j.counts == [1, 1, 0], "perfect and good")
+	j.press(61, 1.5)
+	check(j.wrong == 1 and j.streak == 0, "a wrong key breaks the streak")
+	j.update(2.3)
+	check(j.misses == 1 and j.finished(), "a missed note")
+	check(j.accuracy() < 0.5, "wrong keys lower accuracy")
+	var o := Judge.new([note(1, 60)], [note(1, 48)])
+	o.press(48, 1.0)
+	check(o.wrong == 0, "playing the other hand as well is fine")
+	var r := Judge.new([note(1.0, 60), note(1.15, 60)])
+	r.press(60, 1.0)
+	r.press(60, 1.16)
+	check(r.counts == [2, 0, 0], "quick repeats of one key")
+	var slow := Judge.new([note(1, 60)], [], false, 0.5)
+	slow.press(60, 1.03)
+	check(slow.counts[0] == 1, "timing is judged in real time at half speed")
+
+	var w := Judge.new([note(1, 60), note(1, 64), note(2, 62)], [], true)
+	check(w.update(5.0) == 1.0, "waits at the first chord")
+	w.press(62, 1.0)
+	check(w.wrong == 1, "the next note is not accepted early")
+	w.press(60, 1.0)
+	check(w.update(5.0) == 1.0, "waits for the whole chord")
+	w.press(64, 1.0)
+	check(w.update(1.5) == 1.5 and w.update(5.0) == 2.0, "then moves on")
+	w.press(62, 1.85)
+	check(w.finished() and w.update(9.0) == 9.0, "slightly early is fine")
+
+
+func test_chord_sheets() -> void:
+	var text := "Some Song Chords by Somebody\nC  G  Am\n\n[Intro]\nC  G/B  Am7 x2\n\n[Verse 1]\nF#m           Bb\nA line of words about a day\n| Dsus4 | N.C. |\nTempo 110 bpm\n"
+	var s = ChordSheet.read(text)
+	check(s is Dictionary, "reads chords over words")
+	if s is Dictionary:
+		check(s.chords.map(func(c): return c[3]) == ["C", "G/B", "Am7", "C", "G/B", "Am7", "F♯m", "B♭", "Dsus4"], "chords, repeats and sections")
+		check(s.title == "Some Song" and s.tempos[0][1] == 110.0, "title and tempo")
+		var a := App.arrange(s, "Easy", 2)
+		check(a.notes.size() == 36, "chord sheets play on Easy")
+		check(App.arrange(s, "Hard", 2).notes.is_empty(), "and hold nothing for Hard")
+	var pro = ChordSheet.read("[G]Words and [Em7]more words here\n[D]again")
+	check(pro is Dictionary and pro.chords.size() == 3, "chords in brackets")
+	check(ChordSheet.read("Dear diary, a day.\nAm I late? Add a note.") is String, "plain text is not music")
+	check(ChordSheet.read("e|---0---3---|\nB|---1---0---|\nG|---0---0---|\nD|---2---0---|\nA|---3---2---|\nE|-------3---|") is String, "guitar tab is refused")
+
+
+func test_recording() -> void:
+	var taps := []
+	for i in 12:
+		taps.append([i, 3.0 + i * 2.0 + (0.03 if i % 2 else -0.03)])
+	var chart := {"bars": range(40).map(func(i): return {"t": i * 1.9, "n": i + 1})}
+	var s := Recording.sync({"taps": taps}, chart)
+	check(absf(Recording.to_audio(s, 0) - 3.0) < 0.05, "bar one lands on its tap")
+	check(absf(Recording.to_audio(s, 1.9 * 30) - 63.0) < 0.6, "the tempo carries on after the last tap")
+	check(range(60).all(func(t): return absf(Recording.to_score(s, Recording.to_audio(s, t)) - t) < 0.001), "the two clocks agree both ways")
+
+
+func test_library() -> void:
+	var keep := App.songs_dir
+	App.songs_dir = "user://test_songs"
+	DirAccess.make_dir_recursive_absolute(App.songs_dir)
+	var f := FileAccess.open("user://my_tune.txt", FileAccess.WRITE)
+	f.store_string("[Verse]\nC G Am F")
+	f.close()
+	var s = App.import_sheet("user://my_tune.txt")
+	check(s is Dictionary and s.title == "my tune", "imports into the library")
+	var tone := AudioStreamWAV.new()
+	tone.format = AudioStreamWAV.FORMAT_16_BITS
+	tone.mix_rate = 22050
+	var d := PackedByteArray()
+	d.resize(44100)
+	tone.data = d
+	tone.save_to_wav("user://tone.wav")
+	check(Recording.attach(s, "user://tone.wav") == "" and Recording.stream(s) != null, "attaches a recording")
+	check(Recording.attach(s, "user://my_tune.txt") != "", "refuses a recording that is not audio")
+	s["taps"] = [[0, 0.5], [1, 1.5]]
+	App.save_song(s)
+	var again := song("my tune")
+	check(again.get("taps", []).size() == 2 and App.arrange(again, "Easy", 2).notes.size() == 16, "comes back the same from disk")
+	for x in DirAccess.get_files_at(s.dir):
+		DirAccess.remove_absolute(s.dir.path_join(x))
+	DirAccess.remove_absolute(s.dir)
+	DirAccess.remove_absolute(App.songs_dir)
+	DirAccess.remove_absolute("user://my_tune.txt")
+	DirAccess.remove_absolute("user://tone.wav")
+	App.songs_dir = keep
+
+
+func test_midi_input() -> void:
+	var heard := []
+	App.key_down.connect(func(m, v): heard.append(["down", m, snappedf(v, 0.01)]))
+	App.key_up.connect(func(m): heard.append(["up", m]))
+	for step in [[MIDI_MESSAGE_NOTE_ON, 60, 127], [MIDI_MESSAGE_NOTE_ON, 60, 0], [MIDI_MESSAGE_NOTE_ON, 64, 64], [MIDI_MESSAGE_NOTE_OFF, 64, 0]]:
+		var e := InputEventMIDI.new()
+		e.message = step[0]
+		e.pitch = step[1]
+		e.velocity = step[2]
+		Input.parse_input_event(e)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(heard == [["down", 60, 1.0], ["up", 60], ["down", 64, 0.5], ["up", 64]], "piano keys reach the game")
+
+
+func test_mood() -> void:
+	var notes := range(80).map(func(i): return {"t": float(i), "m": 60})
+	var m := Mood.new(notes)
+	for i in 30:
+		m.hit(notes[i], 1.0)
+		m.update(0.5)
+	check(m.heat > 0.9 and m.strain < 0.01, "clean playing builds a full fire")
+	m.miss(notes[30])
+	m.update(5.0)
+	check(m.heat > 0.8 and m.strain < 0.01, "one slip only cools it a little")
+	for i in range(31, 41):
+		m.miss(notes[i])
+	m.update(5.0)
+	check(m.strain > 0.8 and m.heat < 0.3, "a rough patch breaks the fire up")
+	for i in range(41, 51):
+		m.hit(notes[i], 1.0)
+	m.update(5.0)
+	check(m.strain < 0.1, "ten good notes calm it down again")
+	var chord := [0, 4, 7].map(func(k): return {"t": 1.0, "m": 60 + k})
+	var a := Mood.new(chord)
+	chord.map(func(n): a.hit(n, 1.0))
+	var b := Mood.new([notes[0]])
+	b.hit(notes[0], 1.0)
+	a.update(9.0)
+	b.update(9.0)
+	check(absf(a.heat - b.heat) < 0.01, "a chord counts once")
+
+
+func test_scales() -> void:
+	var thumbs := true
+	var folds := true
+	var spelled := true
+	for type in Scales.TYPES:
+		for root in 12:
+			for h in 2:
+				var c := Scales.chart(root, type, 0, h, 21, 108)
+				var count: int = Scales.TYPES[type].up.size()
+				var letters := {}
+				for i in count + 1:
+					var n: Dictionary = c.notes[i]
+					letters[n.s] = true
+					if Theory.spell(n.m, 0) != posmod(Theory.position(n.s[0], n.s.count("♯") - n.s.count("♭") + 2 * n.s.count("×")) + 3, 12) - 3:
+						spelled = spelled and posmod(n.m, 12) == posmod(Theory.position(n.s[0], 0) * 7 + n.s.count("♯") - n.s.count("♭") + 2 * n.s.count("×"), 12)
+					if n.has("f"):
+						thumbs = thumbs and not (n.f == "1" and Theory.is_black(n.m))
+						if i > 0:
+							var move: int = (int(n.f) - int(c.notes[i - 1].f)) * (1 if h == 0 else -1)
+							folds = folds and (move == 1 or n.f == "1" or c.notes[i - 1].f == "1")
+				if count == 7:
+					spelled = spelled and range(8).map(func(i): return c.notes[i].s[0]).reduce(func(a, b): return a + ("" if b in a else b), "").length() == 7
+	check(thumbs, "the thumb never lands on a black key")
+	check(folds, "fingers go in order except where the thumb passes")
+	check(spelled, "every scale uses each letter once and spells the right key")
+	var thirds := Scales.steps(1, 7)
+	check(thirds.slice(0, 4) == [0, 2, 1, 3] and thirds[-1] == 0 and thirds.max() == 7, "thirds")
+	check(Scales.steps(2, 7).slice(0, 8) == [0, 1, 2, 3, 1, 2, 3, 4], "groups of four")
+	check(Scales.steps(3, 7).slice(-5) == [0, 2, 4, 2, 0], "broken chords come home")
+	var a := Scales.record({}, [false, true, true], 1.0)
+	check(a.row == 2 and a.learned == 0.0, "two clean runs are not enough")
+	check(Scales.record(a, [true], 1.0).learned == 1.0, "the third one counts across goes")
+	check(Scales.record(a, [true], 0.5).learned == 0.0, "a new speed starts over")
+	var c := Scales.chart(0, "Major", 0, 0, 21, 108)
+	for n in c.notes:
+		n["state"] = Judge.HIT
+	c.notes[20].state = Judge.MISSED
+	check(Scales.clean_runs(c.notes, [c.run * 3.5], c.run, 4) == [true, false, true, false], "a miss or a wrong key spoils only its own run")
+
+
+func test_engraver() -> void:
+	for s in App.list_songs():
+		for d in App.DIFFS:
+			var a := App.arrange(s, d, 2)
+			var w := Engraver.write(a.notes, a.sheet)
+			var seen := {}
+			var fits := true
+			for c in w.chords:
+				for h in c.heads:
+					seen[h.i] = true
+				var bar: Array = a.sheet.bars[w.bars.find_custom(func(b): return b.t > c.t + 0.001) - 1]
+				fits = fits and c.at + c.d < bar[1] + 0.02
+			check(seen.size() == a.notes.size(), "%s %s: every note is on the staff" % [s.title, d])
+			check(fits, "%s %s: no note runs over its bar line" % [s.title, d])
+	var sheet := {"bars": [[0.0, 4.0, 4.0, 1.0, 1], [4.0, 4.0, 4.0, 1.0, 2]], "keys": [[0.0, 1]], "tempo": [[0.0, 0.0, 60.0]], "swing": false}
+	var note := func(b: float, v: float, m: int, name: String) -> Dictionary: return {"b": b, "v": v, "m": m, "s": name, "h": 0}
+	var w := Engraver.write([note.call(0, 1, 66, "F♯"), note.call(1, 1, 65, "F"), note.call(2, 1, 65, "F"), note.call(3, 1, 66, "F♯"), note.call(4, 1, 66, "F♯")], sheet)
+	check(w.chords.map(func(c): return c.heads[0].mark) == [9, 0, 9, 1, 9], "accidentals last to the bar line and follow the key")
+	w = Engraver.write([note.call(3, 2, 60, "C")], sheet)
+	check(w.chords.size() == 2 and w.chords[0].heads[0].tie and w.chords[1].t == 4.0, "a note over the bar line is tied")
+	check(Engraver.place(60, "B♯") == [-1, 1] and Engraver.place(59, "C♭") == [0, -1], "B♯ and C♭ keep their octave")
+	sheet.swing = true
+	w = Engraver.write([note.call(0, 0.667, 67, "G"), note.call(0.667, 0.333, 69, "A")], sheet)
+	check(w.chords.map(func(c): return c.d) == [0.5, 0.5] and w.beams.size() == 1, "swung quavers are written even")
+	sheet.swing = false
+	w = Engraver.write(range(3).map(func(i): return note.call(i / 3.0, 1.0 / 3, 67, "G")), sheet)
+	check(w.chords.all(func(c): return c.three and c.flags == 1) and w.beams.size() == 1, "a triplet")
