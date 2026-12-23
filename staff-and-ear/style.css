@@ -45,7 +45,11 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .black { position: absolute; top: 0; height: 58%; background: #1b2621; border-radius: 0 0 5px 5px; transform: translateX(-50%); }
 
 /* Home */
-.home header h1 { font-size: 28px; }
+.home header { gap: 8px; }
+.home header h1 { font-size: clamp(17px, 5.8vw, 28px); white-space: nowrap; }
+.back { display: flex; align-items: center; color: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.gear { width: 44px; padding: 8px; flex: none; }
+.gear svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .tracks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); background: var(--green); flex: 1; }
 .track { display: flex; flex-direction: column; color: var(--on-green); }
 .track h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 21px; padding: 12px 16px 10px; }
