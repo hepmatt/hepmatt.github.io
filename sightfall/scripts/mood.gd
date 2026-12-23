@@ -36,6 +36,12 @@ func wrong_key() -> void:
 	_slip(0.7)
 
 
+## A full fire, for a new best.
+func celebrate() -> void:
+	_heat = 1.0
+	_form = 1.0
+
+
 ## Eases what is shown towards what was played, so nothing jumps.
 func update(delta: float) -> void:
 	var rough := smoothstep(0.55, 0.25, _form)

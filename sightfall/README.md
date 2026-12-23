@@ -15,7 +15,7 @@ Download `sightfall-windows.zip` from the [latest release](https://github.com/he
 
 Without a piano, the letter keys A to L play the white keys, for a quick look.
 
-Songs you add go in the `Songs` folder beside `Sightfall.exe`. Copy the whole Sightfall folder to move your songs to another computer. Settings and learned scales stay with the Windows user.
+Songs you add go in the `Songs` folder beside `Sightfall.exe`. Copy the whole Sightfall folder to move your songs to another computer. Settings, learned scales, scores and your rank stay with the Windows user, so a new version finds them again. To take scores to another computer, copy `scores.json` from `%APPDATA%\Sightfall`.
 
 ## Two ways to play
 
@@ -68,7 +68,23 @@ The meter at the side shows how many of the notes so far you hit, in percent, yo
 
 After the last note comes a report: accuracy, best streak, how each part of the song went, whether you play early or late, which notes you missed most and what you pressed instead, and what to practice next.
 
+Accuracy covers more than hitting the notes: a perfect hit counts in full, a good one 85% and an OK one 60%, and every extra key counts like one more missed note. Below the hits the report says where the missing percent went. Keys pressed before the first note or after the last one are not counted.
+
+A TV often shows the picture a little late, which makes every hit seem late. When your hits are late, or early, by a steady amount, the report offers to correct it. **Timing correction** in Settings holds the same number.
+
 A missed note sounds soft and slightly out of tune. Several misses in a row get quieter each time.
+
+## Best scores and your rank
+
+The game keeps your best points and best accuracy for every song, mode, level and speed, and for each choice of hand in Virtuoso. A slowed-down run never replaces a full-speed best. The song panel shows the best for what you have chosen, the report says when you beat it, and **Scores** lists them all. Choose a cell there to go to that song, set up the same way.
+
+Every finished song also adds to a total that never goes down, and the total decides your rank: Beginner, Student, Performer, Soloist and Maestro, each in three steps.
+
+- A first try or a new best adds all its points. Any other run adds a quarter.
+- Virtuoso counts double.
+- A lower speed counts for less: 70% speed adds 70% of the points.
+
+"Watch it first", "Wait for me" and scales are not counted.
 
 ## Test yourself
 
@@ -110,6 +126,7 @@ Pick a song, choose the recording (MP3, OGG or WAV), then tap Space or a piano k
 | `scripts/fire.gd` | Flames along the lane, shards |
 | `scripts/pianist.gd` | Puts the hands of the player at the grand piano on the notes |
 | `scripts/meter.gd`, `report.gd`, `report_view.gd` | Running score, and the report at the end |
+| `scripts/scores.gd`, `rank_bar.gd`, `score_board.gd` | Best scores and the rank: the rules, the bar, the table |
 | `scripts/judge.gd` | Which key press counts for which note |
 | `scripts/arranger.gd` | Chords, hands, and what each mode and level asks for |
 | `scripts/pdf_text.gd` | Text and pictures out of a PDF |

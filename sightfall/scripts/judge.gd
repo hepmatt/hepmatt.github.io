@@ -52,10 +52,15 @@ func press(midi: int, t: float) -> void:
 				best = n
 	if best:
 		_hit(best, (t - best.t) / rate)
-	elif not _is_other(midi, t):
+	elif _in_song(t) and not _is_other(midi, t):
 		wrong += 1
 		streak = 0
 		wrong_key.emit(midi)
+
+
+## Trying a key during the count-in or after the last note is no mistake.
+func _in_song(t: float) -> bool:
+	return not finished() and (_first > 0 or t >= notes[0].t - WINDOWS[2] * rate)
 
 
 ## Moves time on. In wait mode it returns the time held back at the next note
@@ -110,11 +115,16 @@ func multiplier() -> int:
 	return mini(1 + streak / 15, 4)
 
 
-func _hit(n: Dictionary, err: float) -> void:
+## 0 for Perfect, 1 for Good, 2 for OK. err is in seconds.
+static func quality(err: float) -> int:
 	var q := 0
-	if not wait:
-		while q < 2 and absf(err) > WINDOWS[q]:
-			q += 1
+	while q < 2 and absf(err) > WINDOWS[q]:
+		q += 1
+	return q
+
+
+func _hit(n: Dictionary, err: float) -> void:
+	var q := 0 if wait else quality(err)
 	n.state = HIT
 	n["q"] = q
 	n["err"] = err

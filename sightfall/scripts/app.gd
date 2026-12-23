@@ -40,6 +40,10 @@ var settings := {"keyboard": 88, "own_sound": true, "mute": "In Arcade", "all_ke
 	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "graphics": "", "view": "Concert",
 	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}}
 var settings_path := "user://settings.json"
+## Best results, see Scores. They stay with the Windows user, so a new version
+## of the program finds them again.
+var scores := {}
+var scores_path := "user://scores.json"
 var body := FontVariation.new()
 var body_bold := FontVariation.new()
 var display := FontVariation.new()
@@ -91,6 +95,9 @@ func _ready() -> void:
 		settings.mute = "In Arcade"
 	if settings.diff not in DIFFS:
 		settings.diff = "Easy"
+	var results = read_json(scores_path)
+	if results is Dictionary:
+		scores = results
 	get_tree().root.theme = _make_theme()
 	if _needs_restart() and "--restarted" not in OS.get_cmdline_user_args():
 		_restart()
@@ -149,6 +156,10 @@ func _needs_restart() -> bool:
 func _restart() -> void:
 	OS.set_restart_on_exit(true, PackedStringArray(["--rendering-method", "forward_plus" if graphics() == "High" else "gl_compatibility", "--", "--restarted"]))
 	get_tree().quit()
+
+
+func save_scores() -> void:
+	write_json(scores_path, scores)
 
 
 func save_settings() -> void:

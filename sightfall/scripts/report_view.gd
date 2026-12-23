@@ -44,9 +44,9 @@ func _ring(ease_: float) -> void:
 
 
 func _facts() -> void:
-	var cells := [["%d of %d" % [r.hits, r.notes], "notes hit"], [str(r.streak), "best streak"], [str(r.wrong), "wrong keys"]]
+	var cells := [["%d of %d" % [r.hits, r.notes], "notes hit"], [str(r.streak), "best streak"], [str(r.wrong), "extra key" if r.wrong == 1 else "extra keys"]]
 	if not r.waited:
-		cells.append([str(r.score), "points"])
+		cells.append([Scores.points(r.score), "points"])
 	for i in cells.size():
 		var x := 180 + i * 162
 		_text(cells[i][0], Vector2(x, 42), 28, App.IVORY, App.body_bold)
@@ -57,6 +57,10 @@ func _facts() -> void:
 	if r.hands[0] >= 0 and r.hands[1] >= 0 and not r.waited:
 		line += ".  Right hand %d%%, left hand %d%%" % [roundi(r.hands[0] * 100), roundi(r.hands[1] * 100)]
 	_text(line, Vector2(180, 106), 17, App.IVORY)
+	if r.lost:
+		var open := 100 - roundi(r.accuracy * 100)
+		var why := "The other %d%% went to %s" % [open, r.lost[0][0]] if r.lost.size() == 1 else "The other %d%%: %s" % [open, ", ".join(r.lost.map(func(p): return "%s %d%%" % p))]
+		_text(why, Vector2(180, 132), 17, App.DIM)
 
 
 func _song(area: Rect2, ease_: float) -> void:

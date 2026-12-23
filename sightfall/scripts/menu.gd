@@ -37,6 +37,7 @@ var _hands := HBoxContainer.new()
 var _diffs := HBoxContainer.new()
 var _tempo := HSlider.new()
 var _tempo_name := App.label("", 17)
+var _best := App.label("", 17, App.GOLD)
 var _wait := CheckButton.new()
 var _use_recording := CheckButton.new()
 var _tools := HFlowContainer.new()
@@ -97,6 +98,7 @@ func _build_library() -> Control:
 	col.add_theme_constant_override("separation", 14)
 	panel.add_child(col)
 	col.add_child(App.label("Sightfall", 46, App.IVORY, App.display))
+	col.add_child(RankBar.new(Scores.total(App.scores)))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -109,7 +111,7 @@ func _build_library() -> Control:
 	row.add_theme_constant_override("h_separation", 8)
 	row.add_theme_constant_override("v_separation", 8)
 	row.add_child(App.paint(App.button("Add sheet music", func(): _sheets.popup_centered_ratio(0.7)), App.GOLD, App.INK))
-	for b in [App.button("Train scales", App.open_screen.bind("training")), App.button("Open folder", func(): OS.shell_open(ProjectSettings.globalize_path(App.songs_dir))), App.button("Settings", App.open_screen.bind("settings"))]:
+	for b in [App.button("Train scales", App.open_screen.bind("training")), App.button("Scores", App.open_screen.bind("scores")), App.button("Open folder", func(): OS.shell_open(ProjectSettings.globalize_path(App.songs_dir))), App.button("Settings", App.open_screen.bind("settings"))]:
 		row.add_child(b)
 	col.add_child(row)
 	_midi.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -147,13 +149,18 @@ func _build_song() -> Control:
 		App.settings.tempo = v
 		_show_tempo())
 	_show_tempo()
-	col.add_child(_tempo_name)
+	var line := HBoxContainer.new()
+	_tempo_name.size_flags_horizontal = SIZE_EXPAND_FILL
+	line.add_child(_tempo_name)
+	line.add_child(_best)
+	col.add_child(line)
 	col.add_child(_tempo)
 	_wait.text = "Wait for me: stop at each note until I play it"
 	_wait.button_pressed = App.settings.wait
 	_wait.toggled.connect(func(on):
 		App.settings.wait = on
-		_show_recording())
+		_show_recording()
+		_show_best())
 	col.add_child(_wait)
 	_use_recording.button_pressed = App.settings.recording
 	_use_recording.toggled.connect(func(on): App.settings.recording = on)
@@ -260,6 +267,7 @@ func _show_song() -> void:
 	_what.text = "%s, %d notes" % [ARCADE_WHAT[App.settings.diff] if arcade else WHAT[App.settings.diff][App.settings.hand], n]
 	_play.disabled = n == 0
 	_watch.disabled = n == 0
+	_show_best()
 	_show_timing()
 	_show_tools()
 	_show_recording()
@@ -282,6 +290,30 @@ func _choices(row: HBoxContainer, names: Array, chosen: int, usable: Callable, p
 
 func _show_tempo() -> void:
 	_tempo_name.text = "Speed: %d%%" % roundi(App.settings.tempo * 100)
+	_show_best()
+
+
+## The best for exactly what is chosen, or else the one at the highest speed.
+func _show_best() -> void:
+	_best.text = ""
+	if App.song.is_empty() or _counts.is_empty():
+		return
+	if App.settings.wait:
+		_best.text = "No score while it waits"
+		_best.add_theme_color_override("font_color", App.DIM)
+		return
+	var speed := roundi(App.settings.tempo * 100)
+	var id := Scores.song_key(App.song)
+	var how := Scores.way(App.settings.mode, App.settings.diff, App.settings.hand)
+	var notes: int = _counts[App.settings.diff][App.settings.hand]
+	var b := Scores.best(App.scores, id, how, speed, notes)
+	var at := "Best"
+	if b.is_empty():
+		b = Scores.fastest(App.scores, id, how, notes)
+		if b:
+			at = "Best at %d%%" % b.speed
+	_best.text = "%s: %s points, %d%%" % [at, Scores.points(int(b.score)), Scores.percent(b)] if b else "No score yet"
+	_best.add_theme_color_override("font_color", App.GOLD if b else App.DIM)
 
 
 ## A chord sheet has no rhythm of its own, so the player sets it here.

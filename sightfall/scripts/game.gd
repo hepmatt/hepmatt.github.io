@@ -251,13 +251,19 @@ func _guide_stage(delta: float) -> void:
 	Stage.lane.show_keys(_down, due, _glow, delta)
 
 
+## The timing correction in song time, which runs slower than the clock when
+## the speed is turned down.
+func _lag() -> float:
+	return App.settings.offset_ms / 1000.0 * rate
+
+
 func _advance(delta: float) -> void:
 	now += delta * rate
 	if _recording.stream:
 		_follow_recording()
-	var held := judge.update(now - App.settings.offset_ms / 1000.0)
+	var held := judge.update(now - _lag())
 	if judge.wait:
-		now = minf(now, held + App.settings.offset_ms / 1000.0)
+		now = minf(now, held + _lag())
 	_play_rest()
 	if App.demo:
 		_play_demo()
@@ -322,7 +328,7 @@ func _on_key_down(midi: int, _velocity: float) -> void:
 	_down[midi] = true
 	if over or get_tree().paused:
 		return
-	judge.press(midi, now - App.settings.offset_ms / 1000.0)
+	judge.press(midi, now - _lag())
 
 
 func _on_key_up(midi: int) -> void:
@@ -402,7 +408,14 @@ func _finish() -> void:
 		return
 	var report := Report.read(judge, chart.bars, _wrong_keys)
 	var list := _open_overlay(880)
-	list.add_child(App.label(App.song.title, 32, App.IVORY, App.display))
+	var head := HBoxContainer.new()
+	var title := App.label(App.song.title, 32, App.IVORY, App.display)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(title)
+	list.add_child(head)
+	if not App.training and not judge.wait and judge.hits() > 0:
+		_keep_score(report, head, list)
 	if App.training:
 		for l in _training_result():
 			list.add_child(App.label(l, 19, App.GOLD))
@@ -411,9 +424,74 @@ func _finish() -> void:
 	var advice := App.label(report.advice, 18, App.IVORY)
 	advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	list.add_child(advice)
+	if report.delay:
+		list.add_child(_correction(report))
 	_add_ways_out(list, null)
+	_switch.visible = false
 	if _meter:
 		_meter.visible = false
+
+
+## Saves the run, says how it compares and moves the rank on.
+func _keep_score(report: Dictionary, head: Control, list: Control) -> void:
+	var from := Scores.total(App.scores)
+	var how := Scores.way("Arcade" if _fold else "Virtuoso", App.settings.diff, App.settings.hand)
+	var beat := Scores.add(App.scores, Scores.song_key(App.song), how, roundi(rate * 100), report)
+	App.save_scores()
+	var old: Dictionary = beat.before
+	var text := "First score saved"
+	if beat.score:
+		text = "New best score! Before: %s" % Scores.points(int(old.score))
+	elif beat.accuracy:
+		text = "New best accuracy! Before: %d%%" % Scores.percent(old)
+	elif not beat.first:
+		text = "Your best: %s points, %d%%" % [Scores.points(int(old.score)), Scores.percent(old)]
+	var new: bool = beat.score or beat.accuracy
+	if new:
+		_celebrate()
+	head.add_child(App.label(text, 21 if new else 17, App.GOLD if new else App.DIM, App.body_bold if new else null))
+	var bar := RankBar.new(from)
+	list.add_child(bar)
+	bar.reached.connect(_celebrate)
+	bar.gain(beat.worth, beat.full)
+
+
+## The fire shoots up, sparks fly from every key and a chord rolls upwards.
+func _celebrate() -> void:
+	_mood.celebrate()
+	Synth.silence("best")
+	var tween := create_tween()
+	for wave in 3:
+		tween.tween_callback(func():
+			for m in range(_low, _high + 1):
+				if not Theory.is_black(m):
+					Stage.lane.burst(m, App.GOLD, wave))
+		tween.tween_interval(0.35)
+	var chord := create_tween()
+	for m in [60, 64, 67, 72, 76, 79]:
+		chord.tween_callback(Synth.note_on.bind(m, 0.5, "best", App.settings.rest_volume))
+		chord.tween_interval(0.085)
+	chord.tween_interval(1.4)
+	chord.tween_callback(Synth.silence.bind("best"))
+
+
+## Offers to take a steady delay out of the timing from now on.
+func _correction(report: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var words := App.label("This run would have scored %d%%." % roundi(report.corrected * 100), 17, App.IVORY)
+	var fix := Button.new()
+	App.paint(fix, App.GOLD, App.INK)
+	fix.text = "Correct it by %d ms" % absi(report.delay)
+	fix.pressed.connect(func():
+		App.settings.offset_ms = clampf(App.settings.offset_ms + report.delay, -200, 200)
+		App.save_settings()
+		fix.disabled = true
+		fix.text = "Corrected"
+		words.text = "Counts from the next song on. You can change it in Settings.")
+	row.add_child(fix)
+	row.add_child(words)
+	return row
 
 
 ## Puts the go on record and says how close the player is to learning it.
@@ -508,7 +586,7 @@ func _draw_header() -> void:
 	_text(Vector2(size.x * 0.45, 36), mode, 17, App.DIM)
 	if App.demo:
 		return
-	_text(Vector2(size.x - 210, 37), "%d wrong" % judge.wrong if judge.wait else "%d points" % judge.score, 21, App.IVORY, App.body_bold, HORIZONTAL_ALIGNMENT_RIGHT, 190)
+	_text(Vector2(size.x - 210, 37), "%d wrong" % judge.wrong if judge.wait else Scores.points(judge.score) + " points", 21, App.IVORY, App.body_bold, HORIZONTAL_ALIGNMENT_RIGHT, 190)
 
 
 func _shrink(text: String, font: Font, px: int, width: float) -> int:

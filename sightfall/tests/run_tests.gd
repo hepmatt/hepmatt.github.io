@@ -14,6 +14,8 @@ func check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	App.settings_path = "user://test_settings.json"
+	App.scores_path = "user://test_scores.json"
+	App.scores = {}
 	test_theory()
 	test_repeats()
 	test_musicxml()
@@ -24,6 +26,7 @@ func _ready() -> void:
 	test_keyboard_size()
 	test_judge()
 	test_report()
+	test_scores()
 	test_chord_sheets()
 	test_recording()
 	test_mood()
@@ -33,6 +36,7 @@ func _ready() -> void:
 	await test_midi_input()
 	await test_arcade_play()
 	await test_views()
+	await test_keeping_scores()
 	print("%d checks, %d failed" % [ran, failed])
 	get_tree().quit(1 if failed else 0)
 
@@ -224,6 +228,16 @@ func test_judge() -> void:
 	r.press(60, 1.0)
 	r.press(60, 1.16)
 	check(r.counts == [2, 0, 0], "quick repeats of one key")
+	var idle := Judge.new([note(1, 60), note(2, 62)])
+	idle.press(65, -1.0)
+	idle.press(60, 0.5)
+	check(idle.wrong == 0, "keys tried during the count-in do not count")
+	idle.press(65, 0.9)
+	check(idle.wrong == 1, "a wrong key at the first note does")
+	idle.press(60, 1.0)
+	idle.press(62, 2.0)
+	idle.press(62, 2.1)
+	check(idle.wrong == 1 and idle.streak == 2, "nor do keys after the last note")
 	var slow := Judge.new([note(1, 60)], [], false, 0.5)
 	slow.press(60, 1.03)
 	check(slow.counts[0] == 1, "timing is judged in real time at half speed")
@@ -266,10 +280,95 @@ func test_report() -> void:
 	check(absf(r.timing.mean - 40.0) < 0.5, "late by 40 ms")
 	check(r.hands[0] == 1.0 and r.hands[1] == 0.5, "hands apart")
 	check(r.advice.contains("bar 3") and r.advice.contains("left hand"), "advice names the bar and the hand: " + r.advice)
+	check(r.lost == [["missed notes", 23], ["extra keys", 6]] and roundi(r.accuracy * 100) == 71, "says where the rest went: %s" % str(r.lost))
+	check(r.delay == 0, "no correction offered when it would not help")
+	# The run in the photo: every note hit, on a screen that is 60 ms behind.
+	var tv := Judge.new(range(57).map(func(i): return note(i * 0.5, 60)))
+	for i in 57:
+		tv.press(60, i * 0.5 + 0.06 + [-0.05, 0.03, 0.06, -0.02, -0.02][i % 5])
+	var late := Report.read(tv, bars, [])
+	check(late.delay == 60 and late.corrected > late.accuracy + 0.05, "a steady delay is found: %d ms, %.2f to %.2f" % [late.delay, late.accuracy, late.corrected])
+	check(late.lost.size() == 1 and late.lost[0] == ["timing", 100 - roundi(late.accuracy * 100)], "and all that is missing is timing")
+	check(late.advice.contains("60 ms late") and not late.advice.contains("bar"), "and it does not blame the bars: " + late.advice)
+	var loose := Judge.new(range(40).map(func(i): return note(i * 0.5, 60)))
+	for i in 40:
+		loose.press(60, i * 0.5 + (0.12 if i % 2 else -0.06))
+	check(Report.read(loose, bars, []).delay == 0, "scattered timing is not taken for a delay")
 	var clean := Judge.new([note(1, 60)])
 	clean.press(60, 1.0)
 	check(Report.read(clean, bars, []).advice.begins_with("Clean"), "praise for clean playing")
 	check(Report.read(Judge.new([note(1, 60)], [], true), [], []).parts.is_empty(), "a report without bars")
+
+
+func test_scores() -> void:
+	var data := {}
+	var easy := Scores.way("Arcade", "Easy", 0)
+	check(easy == Scores.way("Arcade", "Easy", 2) and Scores.way("Virtuoso", "Hard", 0) != Scores.way("Virtuoso", "Hard", 2), "hands count apart in Virtuoso only")
+	var run := func(score: int, accuracy: float, notes := 57) -> Dictionary: return {"score": score, "accuracy": accuracy, "streak": 20, "notes": notes}
+	check(Scores.add(data, "Ode", easy, 100, run.call(13375, 0.906)).first, "the first run")
+	var b := Scores.add(data, "Ode", easy, 100, run.call(12000, 0.95))
+	check(not b.score and b.accuracy and int(b.before.score) == 13375, "better accuracy with fewer points")
+	check(Scores.best(data, "Ode", easy, 100).score == 13375 and Scores.percent(Scores.best(data, "Ode", easy, 100)) == 95, "each best is kept")
+	b = Scores.add(data, "Ode", easy, 70, run.call(18000, 1.0))
+	check(b.first and Scores.best(data, "Ode", easy, 100).score == 13375, "a slow run does not replace a full-speed best")
+	check(Scores.fastest(data, "Ode", easy).speed == 100, "and the fastest comes first")
+	# As it comes back from the file.
+	data = JSON.parse_string(JSON.stringify(data))
+	b = Scores.add(data, "Ode", easy, 100, run.call(13376, 0.951))
+	check(b.score and not b.accuracy and Scores.runs(data) == 4, "the same after saving, and 95% is not beaten by 95%")
+	check(Scores.best(data, "Ode", easy, 100, 60).is_empty() and Scores.add(data, "Ode", easy, 100, run.call(10, 0.1, 60)).first, "a changed song starts over")
+	# The total: 13375 + a quarter of 12000 + 70% of 18000 + 13376 + 10 for the changed song.
+	check(Scores.total(data) == 13375 + 3000 + 12600 + 13376 + 10, "new bests count in full, replays a quarter: %d" % Scores.total(data))
+	check(Scores.worth(data, "Ode", easy, 60, run.call(18000, 1.0)) == 2700, "going slower to score the same is a replay too")
+	check(Scores.worth(data, "Ode", Scores.way("Virtuoso", "Easy", 2), 100, run.call(100, 1.0)) == 200, "Virtuoso counts double")
+	check(Scores.rank(Scores.step(0)) == "Beginner I" and Scores.rank(Scores.step(4999)) == "Beginner I" and Scores.rank(Scores.step(5000)) == "Beginner II", "the first ranks")
+	check(Scores.rank(Scores.step(30000)) == "Student I" and Scores.rank(Scores.step(9e9)) == "Maestro III", "and the others")
+	check(Scores.STEPS.size() == Scores.RANKS.size() * 3, "three steps for every rank")
+	check(Scores.points(13375) == "13,375" and Scores.points(950) == "950" and Scores.points(1234567) == "1,234,567", "points are easy to read")
+
+
+## A whole run through the game screen, then a better one.
+func test_keeping_scores() -> void:
+	App.scores = {}
+	App.song = song("Hot Cross")
+	App.demo = false
+	App.settings.merge({"mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": false, "offset_ms": 0.0}, true)
+	var said := []
+	for late in [0.1, 0.0]:
+		var game: Control = load("res://scenes/game.tscn").instantiate()
+		add_child(game)
+		game.set_process(false)
+		for n in game.judge.notes:
+			game.judge.press(n.m, n.t + late)
+		game._finish()
+		said.append(" ".join(game._overlay.find_children("*", "Label", true, false).map(func(l): return l.text)))
+		game.queue_free()
+		await get_tree().process_frame
+	Synth.silence()
+	check(said[0].contains("First score saved") and said[1].contains("New best score! Before: "), "the report says so: " + said[1])
+	var id := Scores.song_key(App.song)
+	var saved: Dictionary = App.read_json(App.scores_path)
+	check(Scores.percent(Scores.best(saved, id, "Arcade Easy", 100)) == 100, "and the best is on disk")
+	App.settings.wait = true
+	var game: Control = load("res://scenes/game.tscn").instantiate()
+	add_child(game)
+	game.set_process(false)
+	for n in game.judge.notes:
+		game.judge.press(n.m, n.t)
+	game._finish()
+	game.queue_free()
+	App.settings.wait = false
+	check(Scores.runs(App.scores) == 2, "waiting runs are not kept")
+	var bar := RankBar.new(4000)
+	add_child(bar)
+	var ranks := [0]
+	bar.reached.connect(func(): ranks[0] += 1)
+	bar._move(4900.0)
+	bar._move(5100.0)
+	bar._move(16000.0)
+	check(ranks[0] == 1, "one celebration, however many ranks a run brings")
+	bar.queue_free()
+	await get_tree().process_frame
 
 
 func test_chord_sheets() -> void:
