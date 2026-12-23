@@ -11,6 +11,10 @@ const ARCADE_WHAT := {
 	"Medium": "A fuller tune, up to two keys at once",
 	"Hard": "Every note of the song",
 }
+const VIEW_WHAT := {
+	"Concert": "The full stage. V switches at any time.",
+	"Practice": "Only the notes, the keys and the sheet music. V switches at any time.",
+}
 ## For the right hand, the left hand and both.
 const WHAT := {
 	"Easy": ["Plain chords", "The root notes", "Plain chords and the root notes under them"],
@@ -26,6 +30,7 @@ var _info := App.label("", 17, App.DIM)
 var _what := App.label("", 17, App.DIM)
 var _note := App.label("", 16, App.WRONG)
 var _midi := App.label("", 16, App.DIM)
+var _view_what := App.label("", 16, App.DIM)
 var _modes := HBoxContainer.new()
 var _mode_what := App.label("", 17, App.DIM)
 var _hands := HBoxContainer.new()
@@ -54,11 +59,32 @@ func _ready() -> void:
 	add_child(cols)
 	cols.add_child(_build_library())
 	cols.add_child(_build_song())
+	_add_views()
 	_dialog(_sheets, "Add sheet music", ["*.pdf,*.musicxml,*.mxl,*.xml,*.mid,*.midi,*.txt;Sheet music"], _import)
 	_dialog(_audio, "Choose your recording", ["*.mp3,*.ogg,*.wav;Audio files"], func(p): _attach(p[0]))
 	_sheets.file_mode = FileDialog.FILE_MODE_OPEN_FILES
 	get_window().files_dropped.connect(_dropped)
 	_refresh()
+
+
+## In the corner over the stage, where the change shows at once.
+func _add_views() -> void:
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 24)
+	box.grow_horizontal = GROW_DIRECTION_BEGIN
+	box.custom_minimum_size.x = 300
+	box.add_theme_constant_override("separation", 8)
+	box.add_child(ViewTabs.new())
+	_view_what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_view_what.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	box.add_child(_view_what)
+	add_child(box)
+	App.view_changed.connect(_explain_view)
+	_explain_view()
+
+
+func _explain_view() -> void:
+	_view_what.text = VIEW_WHAT[App.settings.view]
 
 
 func _build_library() -> Control:

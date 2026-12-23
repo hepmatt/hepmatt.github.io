@@ -13,7 +13,9 @@ var _looks: Array = []
 var _cards: Array = []
 var _shards: Array = []
 var _coals: Array = []
-var _coal_look := StandardMaterial3D.new()
+var _coal_look := ShaderMaterial.new()
+var _embers := MultiMeshInstance3D.new()
+var _ember_look := ShaderMaterial.new()
 var _clock := 0.0
 var _beat := 0.0
 var _half := 4.6
@@ -32,35 +34,36 @@ func _ready() -> void:
 		add_child(node)
 		_beds.append(node)
 		_looks.append(look)
-	_coal_look.albedo_color = Color(0.03, 0.02, 0.015)
-	_coal_look.roughness = 0.9
-	_coal_look.emission_enabled = true
-	_coal_look.emission = Color(1.0, 0.22, 0.03)
 	var noise := FastNoiseLite.new()
-	noise.frequency = 0.05
-	noise.fractal_octaves = 2
-	var spots := NoiseTexture2D.new()
-	spots.noise = noise
-	spots.width = 128
-	spots.height = 128
-	spots.seamless = true
-	spots.color_ramp = Gradient.new()
-	spots.color_ramp.set_offset(0, 0.45)
-	spots.color_ramp.set_color(0, Color.BLACK)
-	spots.color_ramp.set_offset(1, 0.8)
-	_coal_look.emission_texture = spots
-	_coal_look.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-	_coal_look.uv1_scale = Vector3(1, 18, 1)
+	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+	noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	noise.frequency = 0.045
+	noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	noise.domain_warp_enabled = true
+	noise.domain_warp_amplitude = 14.0
+	var lumps := NoiseTexture2D.new()
+	lumps.noise = noise
+	lumps.width = 256
+	lumps.height = 256
+	lumps.seamless = true
+	lumps.invert = true
+	lumps.generate_mipmaps = true
+	_coal_look.shader = preload("res://shaders/coals.gdshader")
+	_coal_look.set_shader_parameter("lumps", lumps)
 	for side in 2:
 		var c := MeshInstance3D.new()
 		c.material_override = _coal_look
 		add_child(c)
 		_coals.append(c)
+	_ember_look.shader = preload("res://shaders/ember.gdshader")
+	_embers.material_override = _ember_look
+	_embers.custom_aabb = AABB(Vector3(-20, -2, -50), Vector3(40, 20, 60))
+	add_child(_embers)
 	_make_shards()
 
 
 ## half is half the width of the lane, cards the number of flames on a side.
-func build(half: float, cards: int) -> void:
+func build(half: float, cards: int, embers: int) -> void:
 	_half = half
 	_dice.seed = 1947
 	_cards.clear()
@@ -92,6 +95,25 @@ func build(half: float, cards: int) -> void:
 		_beds[b].multimesh = m
 
 
+	_throw_embers(embers)
+
+
+func _throw_embers(count: int) -> void:
+	_embers.visible = count > 0
+	var m := MultiMesh.new()
+	m.transform_format = MultiMesh.TRANSFORM_3D
+	m.use_custom_data = true
+	var q := QuadMesh.new()
+	q.size = Vector2(2, 2)
+	m.mesh = q
+	m.instance_count = count
+	for i in count:
+		var at := Vector3((_half + 0.62 + _dice.randf_range(-0.3, 0.4)) * (1 if i % 2 else -1), 0.3, -0.6 - _dice.randf() * (REACH - 1.0))
+		m.set_instance_transform(i, Transform3D(Basis(), at))
+		m.set_instance_custom_data(i, Color(_dice.randf(), _dice.randf_range(0.6, 1.5), _dice.randf(), _dice.randf_range(3.5, 9.0)))
+	_embers.multimesh = m
+
+
 ## Many cards over each other would burn out to white.
 func thin(bright: float) -> void:
 	for look in _looks:
@@ -109,7 +131,11 @@ func burn(heat: float, strain: float, delta: float) -> void:
 	for look in _looks:
 		look.set_shader_parameter("clock", _clock)
 		look.set_shader_parameter("cold", strain)
-	_coal_look.emission_energy_multiplier = (0.35 + 1.4 * heat) * (1.0 - 0.6 * strain) * (1.0 + 0.12 * sin(_clock * 3.1) * sin(_clock * 1.7))
+	_coal_look.set_shader_parameter("heat", (0.3 + 1.0 * heat) * (1.0 - 0.6 * strain))
+	_coal_look.set_shader_parameter("clock", _clock)
+	_ember_look.set_shader_parameter("clock", _clock)
+	_ember_look.set_shader_parameter("heat", heat)
+	_ember_look.set_shader_parameter("cold", strain)
 	for c in _cards:
 		var sway := 1.0 + 0.12 * sin(_clock * 1.3 + c.seed * TAU) + 0.08 * sin(_clock * 2.9 + c.seed * 40.0)
 		# Flames wake up one after another as the heat builds.

@@ -3,6 +3,7 @@ extends Node
 
 signal key_down(midi: int, velocity: float)
 signal key_up(midi: int)
+signal view_changed
 
 const DIFFS := ["Easy", "Medium", "Hard"]
 const HANDS := ["Right hand", "Left hand", "Both hands"]
@@ -27,6 +28,7 @@ const LETTER_COLORS := {"C": Color("ff2f45"), "D": Color("ffa531"), "E": Color("
 const MODES := ["Arcade", "Virtuoso"]
 const MUTES := ["In Arcade", "Always", "Never"]
 const LEVELS := ["Low", "Medium", "High"]
+const VIEWS := ["Concert", "Practice"]
 
 ## Lowest and highest key for each common keyboard size.
 const KEYBOARDS := {88: [21, 108], 76: [28, 103], 61: [36, 96], 49: [36, 84]}
@@ -35,7 +37,7 @@ const PC_KEYS := {KEY_A: 0, KEY_W: 1, KEY_S: 2, KEY_E: 3, KEY_D: 4, KEY_F: 5, KE
 	KEY_H: 9, KEY_U: 10, KEY_J: 11, KEY_K: 12, KEY_O: 13, KEY_L: 14, KEY_P: 15, KEY_SEMICOLON: 16}
 
 var settings := {"keyboard": 88, "own_sound": true, "mute": "In Arcade", "all_keys": false, "own_volume": 0.9, "rest_volume": 0.45, "spacing": 1.0,
-	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "graphics": "",
+	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "graphics": "", "view": "Concert",
 	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}}
 var settings_path := "user://settings.json"
 var body := FontVariation.new()
@@ -127,6 +129,18 @@ func set_graphics(level: String) -> void:
 		_restart()
 
 
+## The whole hall, or only what is needed to read and play. Works at any time.
+func set_view(view: String) -> void:
+	settings.view = view
+	save_settings()
+	Stage.set_practice(view == "Practice")
+	view_changed.emit()
+
+
+func other_view() -> String:
+	return "Concert" if settings.view == "Practice" else "Practice"
+
+
 func _needs_restart() -> bool:
 	var rich := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	return OS.has_feature("template") and DisplayServer.get_name() != "headless" and rich != (graphics() == "High")
@@ -160,6 +174,11 @@ func _process(delta: float) -> void:
 	if midi_names.is_empty() and _last_scan > 3.0:
 		_last_scan = 0.0
 		scan_midi()
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e.pressed and not e.echo and (e.physical_keycode if e.physical_keycode else e.keycode) == KEY_V:
+		set_view(other_view())
 
 
 func _input(e: InputEvent) -> void:

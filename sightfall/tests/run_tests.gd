@@ -13,6 +13,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _ready() -> void:
+	App.settings_path = "user://test_settings.json"
 	test_theory()
 	test_repeats()
 	test_musicxml()
@@ -31,6 +32,7 @@ func _ready() -> void:
 	test_library()
 	await test_midi_input()
 	await test_arcade_play()
+	await test_views()
 	print("%d checks, %d failed" % [ran, failed])
 	get_tree().quit(1 if failed else 0)
 
@@ -361,6 +363,56 @@ func test_arcade_play() -> void:
 	check(not App.muted, "own playing is heard in Virtuoso")
 	hard.queue_free()
 	await get_tree().process_frame
+
+
+## Where a point of the stage lands on screen, from -1 to 1 both ways.
+func on_screen(eye: Transform3D, fov: float, at: Vector3) -> Vector2:
+	var p := eye.affine_inverse() * at
+	var screen := get_viewport().get_visible_rect().size
+	var t := tan(deg_to_rad(fov) / 2)
+	return Vector2(p.x / (-p.z * t * screen.x / screen.y), p.y / (-p.z * t))
+
+
+func test_views() -> void:
+	var press := func(code: int) -> void:
+		for down in [true, false]:
+			var e := InputEventKey.new()
+			e.keycode = code
+			e.physical_keycode = code
+			e.pressed = down
+			Input.parse_input_event(e)
+	App.set_view("Concert")
+	check(Stage.fire.visible and Stage._band.visible and Stage._set != null, "the concert view shows the hall and the fire")
+	App.settings.merge({"mode": "Arcade", "diff": "Easy", "sheet": true}, true)
+	App.song = song("Ode")
+	for mode in ["Arcade", "Virtuoso"]:
+		App.settings.mode = mode
+		App.settings.all_keys = mode == "Virtuoso"
+		var game: Control = load("res://scenes/game.tscn").instantiate()
+		add_child(game)
+		game.set_process(false)
+		if mode == "Arcade":
+			var before: float = game.now
+			press.call(KEY_V)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			check(App.settings.view == "Practice" and Stage.practice, "V switches to the practice view during a song")
+			check(not Stage.fire.visible and not Stage._band.visible and not Stage._world.glow_enabled, "and leaves only the lane")
+			check(game.now == before and game.judge.wrong == 0 and game.judge.misses == 0, "without touching the song")
+		var eye: Transform3D = Stage._wanted()
+		var half := Stage.lane.width / 2
+		var front := on_screen(eye, Stage.NARROW, Vector3(-half, 0, Stage.lane.key_length()))
+		var far := on_screen(eye, Stage.NARROW, Vector3(half, 0, -Lane.REACH))
+		var top := 1.0 - 2.0 * Stage.clear_top
+		check(front.x > -0.98 and front.x < -0.5 and front.y > -1.0 and front.y < -0.85, "%s: all keys are on screen in the practice view" % mode)
+		check(absf(far.y - top) < 0.08 and far.x < 0.9, "%s: the lane reaches up to the sheet music" % mode)
+		game.queue_free()
+		await get_tree().process_frame
+	App.settings.all_keys = false
+	press.call(KEY_V)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(App.settings.view == "Concert" and Stage.fire.visible and Stage._band.visible, "V brings the hall back")
 
 
 func test_midi_input() -> void:

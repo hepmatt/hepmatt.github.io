@@ -41,6 +41,7 @@ var _prompt := false
 var _misses_in_a_row := 0
 var _missed_at := -9.0
 var _meter: Meter
+var _switch: Button
 var _heard: Array = []  # song notes sounding because the player hit them
 
 
@@ -77,6 +78,7 @@ func _ready() -> void:
 	_pick_range()
 	_pick_view()
 	_name_chords()
+	Stage.clear_top = (_strip.offset_bottom if _strip else HEADER) / size.y
 	Stage.show_song(_low, _high, _spell_keys(), _fold, _mood, chart.notes + chart.rest)
 	if not App.demo:
 		_meter = Meter.new(judge)
@@ -91,7 +93,21 @@ func _ready() -> void:
 			_recording.volume_db = linear_to_db(maxf(App.settings.rest_volume * 1.6, 0.0001))
 			_recording.pitch_scale = rate
 			_recording.bus = Recording.bus(rate)
+	_add_view_switch()
 	_ask_volume()
+
+
+## Small and in the header, for a mouse. The V key does the same.
+func _add_view_switch() -> void:
+	_switch = App.button("", func(): App.set_view(App.other_view()))
+	_switch.focus_mode = FOCUS_NONE
+	_switch.add_theme_font_size_override("font_size", 16)
+	_switch.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	_switch.grow_horizontal = GROW_DIRECTION_BEGIN
+	_switch.offset_right = -20.0 if App.demo else -200.0
+	_switch.offset_left = _switch.offset_right
+	_switch.offset_top = 10
+	add_child(_switch)
 
 
 ## Before the first song of an evening: the piano itself has to be quiet, or
@@ -201,6 +217,7 @@ func _process(delta: float) -> void:
 	if not over and not get_tree().paused:
 		_advance(delta)
 	_word_age += delta
+	_switch.text = ("Running slowly? " if Stage.slow and not Stage.practice else "") + App.other_view() + " view (V)"
 	_guide_stage(delta)
 	if _strip:
 		_strip.now = now
@@ -423,6 +440,8 @@ func _show_overlay(title: String, lines: Array, can_resume: bool) -> void:
 	list.add_child(App.label(title, 34, App.IVORY, App.display))
 	for l in lines:
 		list.add_child(App.label(l, 19))
+	if can_resume:
+		list.add_child(ViewTabs.new())
 	_add_ways_out(list, App.button("Resume", func(): _set_paused(false)) if can_resume else null)
 
 

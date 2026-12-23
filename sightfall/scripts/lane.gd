@@ -40,8 +40,8 @@ var _key_length := 2.6
 
 func _ready() -> void:
 	add_child(_board)
-	_floor_look.shader = preload("res://shaders/lane.gdshader")
 	_floor.material_override = _floor_look
+	finish(false)
 	_floor.mesh = PlaneMesh.new()
 	_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_floor)
@@ -94,6 +94,12 @@ func _card() -> Mesh:
 	var q := QuadMesh.new()
 	q.size = Vector2(2, 2)
 	return q
+
+
+## Polished for the concert view, matte for practice.
+func finish(plain: bool) -> void:
+	_floor_look.shader = preload("res://shaders/lane_plain.gdshader") if plain else preload("res://shaders/lane.gdshader")
+	_puddles.visible = not plain
 
 
 # --- Building ---------------------------------------------------------------

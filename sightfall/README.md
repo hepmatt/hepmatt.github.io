@@ -74,13 +74,25 @@ A missed note sounds soft and slightly out of tune. Several misses in a row get 
 
 Turn on **Hide the letters** in Settings to play without the note names.
 
-## Graphics
+## Two views
+
+**Concert view** is the full stage: the hall, the grand piano with its player, and the fire. **Practice view** strips all of that away and leaves the lane, the notes, the keys and the sheet music, seen from higher up so that they fill the screen. It is the calmest to learn with and the lightest on the computer.
+
+Press **V** to switch at any time, also in the middle of a song. The same buttons are on the first screen, in Settings and in the pause menu.
+
+![The Minuet in G in the practice view: only the lane, the notes, the keys and the sheet music](docs/practice.jpg)
+
+## Detail
+
+These levels in Settings are for the concert view:
 
 - **Low** is made for the built-in graphics of a small laptop. It lowers the sharpness of the 3D picture by itself if the chip can't keep up.
-- **Medium** adds shadows, glow, smoother edges and more flames.
-- **High** adds reflections and haze, and restarts the game to switch to a different renderer. It needs a real graphics card.
+- **Medium** adds glow, smoother edges, more flames and flying embers.
+- **High** adds live reflections on the lane, haze in the stage light, and the most flames and embers, and restarts the game to switch to a different renderer. It needs a real graphics card.
 
-The game picks Low or Medium the first time. Notes are timed the same way at every level.
+The game picks Low or Medium the first time. Notes are timed the same way at every level. If even Low runs slowly, the game points to the practice view.
+
+The light and shadows in the hall were worked out in Blender beforehand and are stored in pictures, once for the camera at the keys and once for the first screen. So the hall looks nearly the same at every level, and costs a weak chip very little. How the fire lights each spot is stored too, so the hall glows as the fire grows.
 
 ## Play with the real recording
 
@@ -93,7 +105,7 @@ Pick a song, choose the recording (MP3, OGG or WAV), then tap Space or a piano k
 | `scripts/app.gd` | Settings, MIDI input, song library, theme |
 | `scripts/menu.gd`, `settings.gd`, `line_up.gd` | Screens |
 | `scripts/game.gd` | The playing screen: clock, sound, what is written on top |
-| `scripts/stage.gd` | The hall: lights, camera, graphics levels. Stays loaded between screens |
+| `scripts/stage.gd` | The hall: lights, camera, views and levels of detail. Stays loaded between screens |
 | `scripts/lane.gd`, `shapes.gd` | Lane, keys, pills, letters, sparks, and the meshes for them |
 | `scripts/fire.gd` | Flames along the lane, shards |
 | `scripts/pianist.gd` | Puts the hands of the player at the grand piano on the notes |
@@ -108,7 +120,8 @@ Pick a song, choose the recording (MP3, OGG or WAV), then tap Space or a piano k
 | `scripts/synth.gd` | Piano sound |
 | `scripts/scales.gd`, `training.gd` | Scale exercises and what counts as learned |
 | `scripts/mood.gd` | How well it is going, for the fire |
-| `shaders/`, `art/` | Glass, lacquer, velvet and flame; the fire loops, piano and player |
+| `scripts/view_tabs.gd` | The buttons that choose the view |
+| `shaders/`, `art/` | Glass, lacquer, coals and flame; the fire loops, and the hall and player from Blender with their light |
 | `tests/` | `godot --headless --path . res://tests/tests.tscn` |
 
 Open the folder in Godot 4.8 to change the game. Export with the "Windows" preset.
@@ -118,5 +131,5 @@ Open the folder in Godot 4.8 to change the game. Export with the "Windows" prese
 - Piano sound: Salamander Grand Piano by Alexander Holm, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Reduced to one velocity layer, every third note, shortened and resampled.
 - Fonts: Besley and Libre Franklin (SIL Open Font License), accidentals from DejaVu Sans. See `fonts/LICENSES.txt`.
 - Music symbols: Bravura by Steinberg (SIL Open Font License).
-- The player at the piano is based on the MakeHuman base mesh and rig (CC0, http://www.makehumancommunity.org). The clothes, hair, grand piano and fire were made for this game.
+- The player at the piano is built from MakeHuman's base mesh, rig, skin, hair, suit and shoes (CC0, http://www.makehumancommunity.org). The hall, the grand piano, the other instruments and the fire were made for this game, the hall and piano in Blender.
 - The starter songs are traditional or in the public domain, in simple arrangements made for this game.

@@ -4,6 +4,8 @@ shader_type spatial;
 // INSTANCE_CUSTOM: x half the straight part in radii, y brightness, z missed,
 // w a black key: dark glass with the color only around its outline.
 
+#include "shown.gdshaderinc"
+
 varying flat vec3 tint;
 varying flat vec3 state;
 varying vec3 at;
@@ -32,10 +34,10 @@ void fragment() {
 	float turn = atan(at.x, max(at.y / 0.72, 0.0));
 	float streak = exp(-pow((turn + 0.62) / 0.13, 2.0)) + 0.35 * exp(-pow((turn + 0.95) / 0.05, 2.0));
 	float through = smoothstep(0.05, 1.0, turn) * smoothstep(1.75, 1.0, turn);
-	ALBEDO = mix(deep, glass, 0.4) * 0.5;
+	ALBEDO = shown(mix(deep, glass, 0.4) * 0.5);
 	SPECULAR = 0.7;
 	ROUGHNESS = mix(0.08, 0.5, missed);
 	vec3 light = deep * 0.42 + glass * (0.85 * through + 0.30 * rim) + (glass + vec3(0.5)) * streak * 0.62;
 	light += (glass + vec3(0.06)) * hit * (0.35 + 1.3 * face);
-	EMISSION = light * mix(1.0, 0.12, missed);
+	EMISSION = shown(light * mix(1.0, 0.12, missed));
 }

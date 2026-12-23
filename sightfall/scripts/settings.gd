@@ -30,7 +30,11 @@ func _ready() -> void:
 	col.add_child(top)
 
 	var picks := _grid(col)
-	_pick(picks, "Graphics", App.LEVELS, App.LEVELS.find(App.graphics()), func(i): App.set_graphics(App.LEVELS[i]))
+	var view := App.label("View. V switches at any time", 17)
+	view.size_flags_horizontal = SIZE_EXPAND_FILL
+	picks.add_child(view)
+	picks.add_child(ViewTabs.new())
+	_pick(picks, "Detail of the concert view", App.LEVELS, App.LEVELS.find(App.graphics()), func(i): App.set_graphics(App.LEVELS[i]))
 	_pick(picks, "Mute my own playing, so only the song is heard", App.MUTES, App.MUTES.find(App.settings.mute), func(i): App.settings.mute = App.MUTES[i])
 	var sizes := App.KEYBOARDS.keys()
 	_pick(picks, "Number of keys on my piano", sizes, sizes.find(App.settings.keyboard), func(i): App.settings.keyboard = sizes[i])
