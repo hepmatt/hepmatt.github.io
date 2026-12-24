@@ -8,6 +8,8 @@ render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabl
 uniform vec3 color = vec3(1.0);
 
 void fragment() {
-	float middle = pow(abs(dot(normalize(NORMAL), normalize(VIEW))), 2.2);
-	ALBEDO = shown(color * middle * pow(1.0 - UV.y, 1.5) * smoothstep(0.0, 0.03, UV.y));
+	// A smoothed edge can lie a little outside of the cone.
+	float down = clamp(UV.y, 0.0, 1.0);
+	float middle = pow(min(abs(dot(normalize(NORMAL), normalize(VIEW))), 1.0), 2.2);
+	ALBEDO = shown(color * middle * pow(1.0 - down, 1.5) * smoothstep(0.0, 0.03, down));
 }
