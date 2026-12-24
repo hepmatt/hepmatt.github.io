@@ -14,6 +14,7 @@ const PEOPLE := {
 }
 const FEET := {"sit": -0.10, "stand": -0.10, "rows": 0.45}  # where the picture begins, in metres above the ground
 const SPOTS := 3  # small lights in every far row
+const WARM := 0.38  # how much of the fire's light reaches them, to keep them dark against it
 const TALK := -13.0  # decibels
 const CLAPS := -5.0
 const NUMBERS := 8  # to a person: seated, standing or a whole row, x, y, z, who, mirrored, brightness, rank
@@ -183,6 +184,12 @@ func _loud(player: AudioStreamPlayer, volume: float, db: float) -> void:
 	player.volume_db = linear_to_db(maxf(volume, 0.001)) + db
 
 
+## The lane is wider for more keys. Whoever would stand in it is left out.
+func keep_off(lane: Vector2) -> void:
+	for look in _looks:
+		look.set_shader_parameter("lane", lane)
+
+
 ## flame: the light of the fire. heat: how high it burns.
 func live(flame: Vector3, heat: float, delta: float) -> void:
 	_clock += delta
@@ -197,4 +204,4 @@ func live(flame: Vector3, heat: float, delta: float) -> void:
 		look.set_shader_parameter("still", hush)
 		look.set_shader_parameter("claps", clampf(claps * 1.3 - 0.05, 0.0, 1.0))
 		look.set_shader_parameter("phones", _phones * _calm)
-		look.set_shader_parameter("flame", flame)
+		look.set_shader_parameter("flame", flame * WARM)

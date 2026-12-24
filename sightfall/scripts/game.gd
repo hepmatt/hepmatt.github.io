@@ -565,7 +565,15 @@ func _open_overlay(wide: float) -> VBoxContainer:
 	panel.add_child(list)
 	_overlay.add_child(panel)
 	add_child(_overlay)
+	_overlay.sort_children.connect(_fit.bind(panel))  # sorting undoes the scale
 	return list
+
+
+## A report with everything in it at once is taller than the screen, so it is
+## drawn a little smaller.
+func _fit(panel: Control) -> void:
+	panel.pivot_offset = Vector2(panel.size.x / 2, 0)
+	panel.scale = Vector2.ONE * minf(1.0, size.y / panel.size.y)
 
 
 func _add_ways_out(list: VBoxContainer, first: Button, shop := "") -> void:

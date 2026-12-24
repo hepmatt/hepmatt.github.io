@@ -24,7 +24,7 @@ const HALL := 1.5  # brightness of the light from Blender
 const LOOKS := {
 	"bedroom": {"lamps": Vector3(0.69, 0.68, 0.73), "dark": Color(0.012, 0.018, 0.04), "haze": 0.0004, "sounds": "", "front": Vector3.ZERO, "behind": Vector3.ZERO, "beam": false, "eye": Vector3(2.33, 7.29, 15.19), "at": Vector3(-3.26, 2.33, -5.27)},
 	"bar": {"lamps": Vector3(0.78, 0.62, 0.55), "dark": DARK, "haze": 0.001, "beam": false, "sounds": "few", "front": Vector3(0.26, 0.15, 0.075), "behind": Vector3(0.42, 0.22, 0.10), "eye": Vector3(1.71, 6.98, 14.72), "at": Vector3(-7.6, 1.92, -5.27)},
-	"club": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.001, "beam": false, "sounds": "many", "phones": 0.22, "front": Vector3(0.10, 0.07, 0.09), "behind": Vector3(0.28, 0.16, 0.75), "eye": Vector3(1.4, 6.2, 14.57), "at": Vector3(-8.2, 1.3, -5.89)},
+	"club": {"lamps": Vector3(0.65, 0.60, 0.59), "dark": DARK, "haze": 0.001, "beam": false, "sounds": "many", "phones": 0.22, "front": Vector3(0.05, 0.036, 0.05), "behind": Vector3(0.20, 0.12, 0.62), "eye": Vector3(1.4, 6.2, 14.57), "at": Vector3(-8.2, 1.3, -5.89)},
 	"bowl": {"lamps": Vector3.ONE, "dark": Color(0.006, 0.009, 0.022), "haze": 0.0003, "beam": false, "sounds": "far", "front": Vector3(0.20, 0.12, 0.065), "behind": Vector3(0.16, 0.20, 0.46), "eye": Vector3(2.79, 7.75, 16.43), "at": Vector3(-6.9, 2.8, -6.82)},
 	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "sounds": "many", "front": Vector3(0.20, 0.13, 0.08), "behind": Vector3(0.45, 0.34, 0.2), "eye": Vector3(1.61, 6.39, 13.48), "at": Vector3(-7.6, 2.2, -4.0)},
 }
@@ -415,6 +415,7 @@ func _light_stage(delta: float) -> void:
 	var k := pow(lane.width / 9.2, 0.72)
 	_band.position = Vector3(lane.width / 2 + 3.6 * k, -1.6, -5.0 * k)
 	_band.scale = Vector3.ONE * 3.1 * k
+	crowd.keep_off(Vector2(-lane.width / 2 - 1.05 * k, -Lane.REACH - 0.6 * k))
 	if _beam.visible:
 		_beam.look_at_from_position(_band.position + _band.scale.x * Vector3(2.6, 6.6, 4.6), _band.position + _band.scale.x * Vector3(0.55, 0.5, -0.35))
 	pianist.move(now if _shot == PLAY else fmod(_clock, _length) if _shot == LOOK else _clock, _heat, delta)

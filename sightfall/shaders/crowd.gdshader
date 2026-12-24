@@ -20,6 +20,7 @@ uniform float talk = 0.5;  // the share of them who talk
 uniform float claps = 0.0;  // the share who clap
 uniform float phones = 0.0;  // the share who hold up a phone
 uniform float still = 0.0;  // 1 nobody moves
+uniform vec2 lane = vec2(-100.0, 0.0);  // nobody stands right of x and nearer than z, where the lane is
 
 varying flat float who;
 varying flat float old_pose;
@@ -45,6 +46,7 @@ void vertex() {
 	who = INSTANCE_CUSTOM.x - 8.0 * flip;
 	vec3 at = MODEL_MATRIX[3].xyz;
 	vec2 size = vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz));
+	size *= 1.0 - step(lane.x, at.x) * step(lane.y, at.z);
 	vec3 out_ = CAMERA_POSITION_WORLD - at;
 	out_ = normalize(vec3(out_.x, 0.0, out_.z));
 	vec3 aside = vec3(out_.z, 0.0, -out_.x);

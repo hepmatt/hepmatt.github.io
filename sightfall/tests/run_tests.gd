@@ -336,6 +336,39 @@ func test_keeping_scores() -> void:
 	var saved: Dictionary = App.read_json(App.scores_path)
 	check(Scores.percent(Scores.best(saved, id, "Arcade Easy", 100)) == 100, "and the best is on disk")
 	check(said[0].contains("+$") and said[0].contains("the bedroom") and Purse.money(saved) > 10 and Purse.money(saved) < 60 and Career.best(saved, 0) >= 3, "with the money: $%d" % Purse.money(saved))
+	# The longest report: a new rank, a new place, a steady delay and three weak notes.
+	App.scores = {}
+	Career.open(App.scores)
+	App.scores.career.fame[0] = 40.0
+	App.song = song("Amazing")
+	App.settings.merge({"mode": "Virtuoso", "diff": "Hard", "hand": 2}, true)
+	var full: Control = load("res://scenes/game.tscn").instantiate()
+	add_child(full)
+	full.set_process(false)
+	for i in full.judge.notes.size():
+		var n: Dictionary = full.judge.notes[i]
+		if i % 9 == 8:
+			full.judge.press(n.m + 1, n.t)
+		else:
+			full.judge.press(n.m, n.t + 0.06 + 0.01 * (i % 3))
+		full.judge.update(n.t)
+	for i in 200:
+		full._audience.update(1.0, 1.0, 1.0, 0.1)
+	full.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	full.size = Vector2(1280, 660)
+	full._finish()
+	for i in 3:
+		await get_tree().process_frame
+	var panel: Control = full._overlay.get_child(0)
+	var place := full.get_global_transform().affine_inverse() * panel.get_global_transform() * Rect2(Vector2.ZERO, panel.size)
+	check(full._offer == 1 and full._overlay.find_children("*", "Button", true, false).size() == 5, "a new place is offered")
+	check(panel.size.y > full.size.y and place.position.y > -1.0 and place.end.y < full.size.y + 1.0, "and the longest report fits on the screen: %s, scaled by %.2f" % [place, panel.scale.y])
+	full.queue_free()
+	Synth.silence()
+	App.scores = App.read_json(App.scores_path)
+	App.song = song("Hot Cross")
+	App.settings.merge({"mode": "Arcade", "diff": "Easy"}, true)
+	var before := Scores.runs(App.scores)
 	App.settings.wait = true
 	var game: Control = load("res://scenes/game.tscn").instantiate()
 	add_child(game)
@@ -345,7 +378,7 @@ func test_keeping_scores() -> void:
 	game._finish()
 	game.queue_free()
 	App.settings.wait = false
-	check(Scores.runs(App.scores) == 2, "waiting runs are not kept")
+	check(Scores.runs(App.scores) == before, "waiting runs are not kept")
 	var bar := RankBar.new(4000)
 	add_child(bar)
 	var ranks := [0]
