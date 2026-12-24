@@ -23,10 +23,10 @@ const HALL := 1.5  # brightness of the light from Blender
 ## being chosen, from the performer's seat.
 const LOOKS := {
 	"bedroom": {"lamps": Vector3(0.69, 0.68, 0.73), "dark": Color(0.012, 0.018, 0.04), "haze": 0.0004, "sounds": "", "front": Vector3.ZERO, "behind": Vector3.ZERO, "beam": false, "eye": Vector3(2.33, 7.29, 15.19), "at": Vector3(-3.26, 2.33, -5.27)},
-	"bar": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.001, "beam": false, "sounds": "few", "front": Vector3(0.26, 0.15, 0.075), "behind": Vector3(0.42, 0.22, 0.10), "eye": Vector3(1.71, 6.98, 14.72), "at": Vector3(-4.19, 1.92, -5.27)},
-	"club": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.001, "beam": false, "sounds": "many", "phones": 0.22, "front": Vector3(0.10, 0.07, 0.09), "behind": Vector3(0.28, 0.16, 0.75), "eye": Vector3(1.4, 6.2, 14.57), "at": Vector3(-4.65, 1.3, -5.89)},
-	"bowl": {"lamps": Vector3.ONE, "dark": Color(0.006, 0.009, 0.022), "haze": 0.0003, "beam": false, "sounds": "far", "front": Vector3(0.20, 0.12, 0.065), "behind": Vector3(0.16, 0.20, 0.46), "eye": Vector3(2.79, 7.75, 16.43), "at": Vector3(-3.88, 2.33, -6.82)},
-	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "sounds": "many", "front": Vector3(0.20, 0.13, 0.08), "behind": Vector3(0.45, 0.34, 0.2), "eye": Vector3(1.61, 6.39, 13.48), "at": Vector3(-4.59, 2.2, -4.0)},
+	"bar": {"lamps": Vector3(0.78, 0.62, 0.55), "dark": DARK, "haze": 0.001, "beam": false, "sounds": "few", "front": Vector3(0.26, 0.15, 0.075), "behind": Vector3(0.42, 0.22, 0.10), "eye": Vector3(1.71, 6.98, 14.72), "at": Vector3(-7.6, 1.92, -5.27)},
+	"club": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.001, "beam": false, "sounds": "many", "phones": 0.22, "front": Vector3(0.10, 0.07, 0.09), "behind": Vector3(0.28, 0.16, 0.75), "eye": Vector3(1.4, 6.2, 14.57), "at": Vector3(-8.2, 1.3, -5.89)},
+	"bowl": {"lamps": Vector3.ONE, "dark": Color(0.006, 0.009, 0.022), "haze": 0.0003, "beam": false, "sounds": "far", "front": Vector3(0.20, 0.12, 0.065), "behind": Vector3(0.16, 0.20, 0.46), "eye": Vector3(2.79, 7.75, 16.43), "at": Vector3(-6.9, 2.8, -6.82)},
+	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "sounds": "many", "front": Vector3(0.20, 0.13, 0.08), "behind": Vector3(0.45, 0.34, 0.2), "eye": Vector3(1.61, 6.39, 13.48), "at": Vector3(-7.6, 2.2, -4.0)},
 }
 
 var lane := Lane.new()

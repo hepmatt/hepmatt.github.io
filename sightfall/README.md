@@ -17,7 +17,7 @@ Download `sightfall-windows.zip` from the [latest release](https://github.com/he
 
 Without a piano, the letter keys A to L play the white keys, for a quick look.
 
-Songs you add go in the `Songs` folder beside `Sightfall.exe`. Copy the whole Sightfall folder to move your songs to another computer. Settings, learned scales, scores, your rank, your money and what you bought stay with the Windows user, so a new version finds them again. To take scores and money to another computer, copy `scores.json` from `%APPDATA%\Sightfall`.
+Songs you add go in the `Songs` folder beside `Sightfall.exe`. Copy the whole Sightfall folder to move your songs to another computer. Settings, learned scales, scores, your rank, your money, the places you reached and what you bought stay with the Windows user, so a new version finds them again. To take scores and money to another computer, copy `scores.json` from `%APPDATA%\Sightfall`.
 
 ## Two ways to play
 
@@ -97,11 +97,30 @@ Turn on **Hide the letters** in Settings to play without the note names.
 
 ## Two views
 
-**Concert view** is the full stage: the hall, the performer and the fire. **Practice view** strips all of that away and leaves the lane, the notes, the keys and the sheet music, seen from higher up so that they fill the screen. It is the calmest to learn with and the lightest on the computer.
+**Concert view** is the full stage: the place you play in, its listeners, the performer and the fire. **Practice view** strips all of that away and leaves the lane, the notes, the keys and the sheet music, seen from higher up so that they fill the screen. It is the calmest to learn with and the lightest on the computer.
 
 ![The Minuet in G in the practice view: only the lane, the notes, the keys and the sheet music](docs/practice.jpg)
 
 Press **V** to switch at any time, also in the middle of a song. The same buttons are on the first screen, in Settings and in the pause menu.
+
+## Where you play
+
+You start in your bedroom, in front of a webcam. Five places lie ahead, each with a crowd and a pay of its own:
+
+| Place | Pays | The way out |
+| --- | --- | --- |
+| **Your bedroom** | $10 to $100 | 1,000 viewers at once |
+| **The Sticky Key**, a bar | $50 to $300 | 40 people who listen |
+| **The Low Ceiling**, a small venue | $200 to $1,500 | 200 tickets, sold out |
+| **Marigold Hall**, a concert hall | $1,000 to $8,000 | 650 seats, sold out |
+| **The Halfmoon Bowl**, under the open sky | $8,000 to $60,000 | nowhere further up |
+
+- **The number under the meter** shows how many are there. A stream starts with three viewers, and more come in while you play well. Playing well also makes you known, so the next stream finds more people.
+- **Pay** goes by how well you play. A poor show still pays the least of the range. A very short piece, a low speed and a song you played there just before pay less. Virtuoso pays a little more than Arcade.
+- **Moving on:** the report tells you when the next place wants you. **Playing at**, on the first screen, is where you choose among the places that are open. You can always go back.
+- **The listeners** work the other way around from most games: when you play well they go quiet and sit still, and when it goes wrong they start to talk. After the last note nobody moves for a moment, and then they applaud, longer and louder the better it was. **Volume of the audience** is in Settings.
+
+"Watch it first", "Wait for me" and scales have no audience and pay nothing. In the practice view you see and hear nothing of them but the applause, and it pays the same.
 
 ## Your performer and the shop
 
@@ -109,7 +128,8 @@ Press **V** to switch at any time, also in the middle of a song. The same button
 
 **Performer and shop**, under the view buttons on the first screen, is where you choose who plays on the stage, what they wear and what they play on. Choose a woman or a man, then skin and hair. That is free, and so are a plain t-shirt, an A-shirt, jeans, shorts and sneakers. Everything else costs **performance money**, which you earn by playing.
 
-- **Earning:** every 100 points that a song adds to your total pay $1. So a first try or a new best pays in full and a replay pays a quarter, Virtuoso pays double, and a lower speed pays less. The report says what you earned. If you played before there was a shop, you start with what those points are worth.
+- **Earning:** you are paid for every performance, by the place you play in, see above. The first one buys a plain striped t-shirt. Money and purchases from before there were places stay as they are.
+- **Prices** climb steeply, from $15 for that t-shirt to $950 for a suit jacket, $180,000 for the best piano and $120,000 for the tailcoat of the last outfit.
 - **Clothes:** hats, tops, bottoms and shoes that you can mix, from striped t-shirts and flip flops to Hawaiian shirts, dress shirts and suits. Most of them come in twelve colors, and buying one gives you all of its colors.
 - **Instruments:** everybody starts on the Plastio, a small keyboard with 61 keys. After it come the Yomomma, the Chickenwing, the Fusilli, the Steinerbach and the Balding, a concert grand with a candelabra whose flames grow with the fire. Each one adds a hair of warmth and room to the sound. The tone and the tuning are the same on all of them, and your own keyboard plays the same.
 - **Finishes:** black, white, walnut, mahogany, red or midnight blue, for the three grand pianos.
@@ -129,7 +149,7 @@ These levels in Settings are for the concert view:
 
 The game picks Low or Medium the first time. Notes are timed the same way at every level. If even Low runs slowly, the game points to the practice view.
 
-The light and shadows in the hall were worked out in Blender beforehand and are stored in pictures, once for the camera at the keys and once for the first screen. So the hall looks nearly the same at every level, and costs a weak chip very little. How the fire lights each spot is stored too, so the hall glows as the fire grows.
+The light and shadows in every place were worked out in Blender beforehand and are stored in pictures, the floor once for the camera at the keys and once for the first screen. So a place looks nearly the same at every level, and costs a weak chip very little. How the fire lights each spot is stored too, so it glows as the fire grows. The listeners are pictures as well, of eight people in a few poses each, and only the place you play in is in memory.
 
 ## Play with the real recording
 
@@ -149,7 +169,9 @@ The notes then follow the recording, also when it is slowed down. If it feels of
 | `scripts/app.gd` | Settings, MIDI input, song library, theme |
 | `scripts/menu.gd`, `settings.gd`, `line_up.gd` | Screens |
 | `scripts/game.gd` | The playing screen: clock, sound, what is written on top |
-| `scripts/stage.gd` | The hall: lights, camera, views and levels of detail. Stays loaded between screens |
+| `scripts/stage.gd` | The place you play in: lights, camera, views and levels of detail. Stays loaded between screens |
+| `scripts/career.gd`, `venues.gd`, `venue_bar.gd` | The places: what they pay, who comes and when the next one opens; the screen to choose; the lines on the report |
+| `scripts/audience.gd`, `crowd.gd`, `beams.gd` | How many listen and how closely, the listeners you see and hear, and the light in the haze |
 | `scripts/lane.gd`, `shapes.gd` | Lane, keys, pills, letters, sparks, and the meshes for them |
 | `scripts/fire.gd` | Flames along the lane, shards |
 | `scripts/pianist.gd` | Puts the hands of the performer on the notes |
@@ -169,7 +191,7 @@ The notes then follow the recording, also when it is slowed down. If it feels of
 | `scripts/scales.gd`, `training.gd` | Scale exercises and what counts as learned |
 | `scripts/mood.gd` | How well it is going, for the fire |
 | `scripts/view_tabs.gd` | The buttons that choose the view |
-| `shaders/`, `art/` | Glass, lacquer, coals and flame; the fire loops, and the hall and player from Blender with their light |
+| `shaders/`, `art/` | Glass, lacquer, coals and flame; the fire loops, and the places, players and listeners from Blender with their light |
 | `tests/` | `godot --headless --path . res://tests/tests.tscn` |
 
 Open the folder in Godot 4.8 to change the game. Export with the "Windows" preset.
@@ -179,5 +201,6 @@ Open the folder in Godot 4.8 to change the game. Export with the "Windows" prese
 - Piano sound: Salamander Grand Piano by Alexander Holm, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Reduced to one velocity layer, every third note, shortened and resampled.
 - Fonts: Besley and Libre Franklin (SIL Open Font License), accidentals from DejaVu Sans. See `fonts/LICENSES.txt`.
 - Music symbols: Bravura by Steinberg (SIL Open Font License).
-- The player at the piano is built from MakeHuman's base mesh, rig, skin, hair, clothes and shoes (CC0, http://www.makehumancommunity.org). The hats, the flip flops, the shorts, the tails and all prints were made for this game, and so were the hall, the instruments and the fire, most of it in Blender. The names on the instruments are jokes and belong to no maker.
+- The player at the piano is built from MakeHuman's base mesh, rig, skin, hair, clothes and shoes (CC0, http://www.makehumancommunity.org). The hats, the flip flops, the shorts, the tails and all prints were made for this game, and so were the places, the instruments and the fire, most of it in Blender. The listeners are MakeHuman people in its clothes, with plain shirts. The names on the instruments are jokes and belong to no maker.
+- The chatter of the listeners was spoken by eSpeak NG, many voices on top of each other, and the applause was calculated.
 - The starter songs are traditional or in the public domain, in simple arrangements made for this game.

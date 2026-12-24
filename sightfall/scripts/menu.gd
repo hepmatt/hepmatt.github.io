@@ -70,9 +70,11 @@ func _ready() -> void:
 
 ## In the corner over the stage, where the change shows at once.
 func _add_views() -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", App.glass(14))
+	panel.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 14)
+	panel.grow_horizontal = GROW_DIRECTION_BEGIN
 	var box := VBoxContainer.new()
-	box.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 24)
-	box.grow_horizontal = GROW_DIRECTION_BEGIN
 	box.custom_minimum_size.x = 300
 	box.add_theme_constant_override("separation", 8)
 	box.add_child(ViewTabs.new())
@@ -84,7 +86,8 @@ func _add_views() -> void:
 	for b in [place, look]:
 		b.size_flags_horizontal = SIZE_SHRINK_END
 		box.add_child(b)
-	add_child(box)
+	panel.add_child(box)
+	add_child(panel)
 	App.view_changed.connect(_explain_view)
 	_explain_view()
 
