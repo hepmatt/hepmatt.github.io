@@ -17,13 +17,16 @@ const SLATE := Color(0.045, 0.062, 0.068)
 const HALL := 1.5  # brightness of the light from Blender
 ## lamps: the light on the performer and the instrument against that in the
 ## hall, in which they come from Blender. haze: how soon things fade away in the
-## distance. front, behind: the light on the listeners. eye, at: where the camera stands and looks to while the place is
+## distance. sounds: which recordings of the listeners, none for a chat. phones:
+## the share of them who hold one up when it can't go better. front, behind:
+## the light on the listeners. eye, at: where the camera stands and looks to while the place is
 ## being chosen, from the performer's seat.
 const LOOKS := {
-	"bedroom": {"lamps": Vector3(0.69, 0.68, 0.73), "dark": Color(0.012, 0.018, 0.04), "haze": 0.0004, "beam": false, "eye": Vector3(2.33, 7.29, 15.19), "at": Vector3(-3.26, 2.33, -5.27)},
-	"bar": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.001, "beam": false, "front": Vector3(0.26, 0.15, 0.075), "behind": Vector3(0.42, 0.22, 0.10), "eye": Vector3(1.71, 6.98, 14.72), "at": Vector3(-4.19, 1.92, -5.27)},
-	"club": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.001, "beam": false, "front": Vector3(0.10, 0.07, 0.09), "behind": Vector3(0.28, 0.16, 0.75), "eye": Vector3(1.4, 6.2, 14.57), "at": Vector3(-4.65, 1.3, -5.89)},
-	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "eye": Vector3(1.6, 6.4, 13.5), "at": Vector3(-4.6, 2.2, -4.0)},
+	"bedroom": {"lamps": Vector3(0.69, 0.68, 0.73), "dark": Color(0.012, 0.018, 0.04), "haze": 0.0004, "sounds": "", "front": Vector3.ZERO, "behind": Vector3.ZERO, "beam": false, "eye": Vector3(2.33, 7.29, 15.19), "at": Vector3(-3.26, 2.33, -5.27)},
+	"bar": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.001, "beam": false, "sounds": "few", "front": Vector3(0.26, 0.15, 0.075), "behind": Vector3(0.42, 0.22, 0.10), "eye": Vector3(1.71, 6.98, 14.72), "at": Vector3(-4.19, 1.92, -5.27)},
+	"club": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.001, "beam": false, "sounds": "many", "phones": 0.22, "front": Vector3(0.10, 0.07, 0.09), "behind": Vector3(0.28, 0.16, 0.75), "eye": Vector3(1.4, 6.2, 14.57), "at": Vector3(-4.65, 1.3, -5.89)},
+	"bowl": {"lamps": Vector3.ONE, "dark": Color(0.006, 0.009, 0.022), "haze": 0.0003, "beam": false, "sounds": "far", "front": Vector3(0.20, 0.12, 0.065), "behind": Vector3(0.16, 0.20, 0.46), "eye": Vector3(2.79, 7.75, 16.43), "at": Vector3(-3.88, 2.33, -6.82)},
+	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "sounds": "many", "front": Vector3(0.20, 0.13, 0.08), "behind": Vector3(0.45, 0.34, 0.2), "eye": Vector3(1.61, 6.39, 13.48), "at": Vector3(-4.59, 2.2, -4.0)},
 }
 
 var lane := Lane.new()
@@ -60,6 +63,7 @@ var _frames := 0
 var _spent := 0.0
 var _heat := 0.12
 var _glints := Glints.new()
+var _beams := Beams.new()
 var _strain := 0.0
 var _view := Transform3D()
 var _song: Array = []
@@ -76,7 +80,9 @@ func _ready() -> void:
 	# outlive the renderer and the program crashes as it closes.
 	_band.add_child(pianist)
 	_band.add_child(crowd)
+	_band.add_child(_beams)
 	place = Career.at(App.scores)
+	crowd.sound_like(_look().sounds)
 	pianist.rotation.y = -1.05
 	pianist.add_child(_glints)
 	add_child(_camera)
@@ -188,6 +194,7 @@ func _build_set() -> void:
 	_band.add_child(_set)
 	var v: Dictionary = Career.VENUES[place]
 	crowd.fill(_set.get_meta("people", PackedFloat32Array()), maxf(0.3, Career.draw(App.scores, place) / float(v.crowd[1])), _look())
+	_beams.fill(_set.get_meta("beams", PackedFloat32Array()))
 
 
 func _art() -> String:
@@ -204,6 +211,7 @@ func move_to(i: int) -> void:
 	if i == place:
 		return
 	place = i
+	crowd.sound_like(_look().sounds)
 	if _set == null:
 		return
 	_band.remove_child(_set)
@@ -256,6 +264,7 @@ func _put_instrument(look: Dictionary) -> void:
 
 func show_menu() -> void:
 	_shot = MENU
+	crowd.listen(null)
 	mood = null
 	_perform([])
 	lane.hide_notes()
@@ -284,8 +293,10 @@ func show_look(notes: Array) -> void:
 		set_practice(false)
 
 
-func show_song(from: int, to: int, names: Array, colorful: bool, played: Mood, notes: Array) -> void:
+## listeners: only for a performance that counts.
+func show_song(from: int, to: int, names: Array, colorful: bool, played: Mood, notes: Array, listeners: Audience = null) -> void:
 	_shot = PLAY
+	crowd.listen(listeners)
 	mood = played
 	_perform(notes)
 	lane.build(from, to, names, colorful)
@@ -379,6 +390,7 @@ func _process(delta: float) -> void:
 	_heat = lerpf(_heat, heat, 1.0 - exp(-delta * 2.0))
 	_strain = lerpf(_strain, mood.strain if mood and on else 0.0, 1.0 - exp(-delta * 3.0))
 	_desk.position = Vector3(0, 4.5, lane.key_length() + 1.5)
+	crowd.hear(practice, delta)
 	if practice:
 		lane.show_heat(0.35, 0.0)
 	else:
@@ -426,4 +438,5 @@ func _light_hall(warm: Color, delta: float) -> void:
 		look.set_shader_parameter("view", _near_menu)
 		look.set_shader_parameter("flame", Vector3(flame.r, flame.g, flame.b))
 		look.set_shader_parameter("heat", _heat)
-	crowd.live(Vector3(flame.r, flame.g, flame.b), delta)
+	crowd.live(Vector3(flame.r, flame.g, flame.b), _heat, delta)
+	_beams.live(_heat, delta)

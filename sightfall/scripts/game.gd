@@ -83,9 +83,9 @@ func _ready() -> void:
 	_pick_view()
 	_name_chords()
 	Stage.clear_top = (_strip.offset_bottom if _strip else HEADER) / size.y
-	Stage.show_song(_low, _high, _spell_keys(), _fold, _mood, chart.notes + chart.rest)
 	if not App.demo and not waiting and not t:
 		_audience = Audience.new(Career.venue(App.scores), Career.draw(App.scores, Career.at(App.scores)))
+	Stage.show_song(_low, _high, _spell_keys(), _fold, _mood, chart.notes + chart.rest, _audience)
 	if not App.demo:
 		_meter = Meter.new(judge, _audience)
 		_meter.position = Vector2(20, (_strip.offset_bottom if _strip else HEADER) + 18)

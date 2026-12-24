@@ -48,6 +48,7 @@ func _ready() -> void:
 	var grid := _grid(col)
 	_slider(grid, "My volume", "own_volume", 0, 1, 0.05)
 	_slider(grid, "Volume of the song", "rest_volume", 0, 1, 0.05)
+	_slider(grid, "Volume of the audience", "crowd_volume", 0, 1, 0.05)
 	_slider(grid, "Space between notes", "spacing", 0.6, 2.0, 0.1)
 	_slider(grid, "Timing correction, higher if you read as late", "offset_ms", -200, 200, 5)
 	var back := App.button("Back to songs", App.open_screen.bind("menu"))

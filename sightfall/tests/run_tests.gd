@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "performer", "keeping_scores"]
+const TESTS := ["theory", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "performer", "keeping_scores"]
 
 var failed := 0
 var ran := 0
@@ -755,6 +755,51 @@ func test_career() -> void:
 	for i in 100:
 		live.update(0.2, 0.1, 0.5, 0.1)
 	check(live.here() == 500 and live.most == 500, "a sold ticket stays sold")
+
+
+## They talk while it goes badly, listen while it goes well, and clap at the end.
+func test_crowd() -> void:
+	var people := PackedFloat32Array()
+	for i in 20:
+		people.append_array([i % 3, -5.0 - i, 0.0, i * 0.5, i % 8, 0, 1.0, i / 20.0])
+	var crowd := Crowd.new()
+	add_child(crowd)
+	crowd.sound_like("few")
+	var light := {"front": Vector3.ONE, "behind": Vector3.ONE}
+	crowd.fill(people, 0.5, light)
+	var seen := func() -> int: return crowd._groups.slice(0, 3).reduce(func(sum, g): return sum + g.multimesh.instance_count, 0)
+	check(seen.call() == 11, "a half full place shows half of them: %d" % seen.call())
+	crowd.fill(people, 1.0, light)
+	check(seen.call() == 20 and crowd._groups.size() == 4 and crowd._groups[3].multimesh.instance_count == 6 * Crowd.SPOTS, "a full one everybody, and lights on the far hillside")
+	var live := Audience.new(Career.VENUES[1], 40)
+	crowd.listen(live)
+	var after := func(form: float, practice: bool) -> float:
+		for i in 80:
+			live.update(form, form, 0.5, 0.1)
+			crowd.hear(practice, 0.1)
+			crowd.live(Vector3.ZERO, form, 0.1)
+		return crowd._talk.volume_db if crowd._talk.playing else -99.0
+	var bad: float = after.call(0.2, false)
+	var good: float = after.call(1.0, false)
+	check(bad > -20.0 and good < bad - 20.0, "talk dies down when it goes well: %.0f dB, then %.0f dB" % [bad, good])
+	check(after.call(0.2, true) == -99.0, "and is never heard in practice view")
+	check(not crowd._hands.playing, "nobody claps while the song goes on")
+	crowd.applaud(1.0)
+	for i in 20:
+		crowd.hear(true, 0.1)
+	check(crowd._hands.playing and crowd.claps > 0.9, "then they do, in both views")
+	for i in 200:
+		crowd.hear(false, 0.1)
+	check(not crowd._hands.playing and crowd._talk.playing, "until they turn to each other again")
+	App.settings.crowd_volume = 0.0
+	crowd.hear(false, 0.1)
+	check(not crowd._talk.playing, "or not at all, if the setting says so")
+	App.settings.crowd_volume = 0.7
+	crowd.sound_like("")
+	crowd.fill(PackedFloat32Array(), 1.0, light)
+	crowd.hear(false, 0.1)
+	check(crowd._groups.is_empty() and not crowd._talk.playing, "in the bedroom there is only the chat")
+	crowd.free()
 
 
 ## Every place can be looked at, with the performer in it, and played when open.

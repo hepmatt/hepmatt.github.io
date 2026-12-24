@@ -3,13 +3,15 @@ render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, world_v
 // Listeners, drawn as upright pictures that turn to the camera. The picture has
 // eight people side by side and their poses below each other: listening,
 // talking to a neighbor, talking with a hand, hands apart, hands together, and
-// holding up a phone. Red is the light from the stage, green the light from
+// holding up a phone. Far away one picture holds a whole row, and below each
+// other are different rows. Red is the light from the stage, green the light from
 // behind along the outline, blue the fire, all as square roots.
 
 #include "shown.gdshaderinc"
 
 uniform sampler2D people : filter_linear_mipmap, repeat_disable;
 uniform float poses = 5.0;
+uniform float columns = 8.0;
 uniform vec3 front = vec3(0.5, 0.36, 0.22);
 uniform vec3 behind = vec3(0.4, 0.5, 0.7);
 uniform vec3 flame = vec3(0.1, 0.04, 0.01);
@@ -53,11 +55,16 @@ void vertex() {
 	over = smoothstep(0.0, 0.10, fract(turn));
 	float sway = sin(clock * (0.7 + 0.5 * me) + me * 40.0) * 0.012 * (1.0 - 0.85 * still);
 	float bob = 0.0;
-	if (chance(me * 7.7) < phones) {
+	if (columns < 2.0) {
+		old_pose = who;
+		new_pose = who;
+		who = 0.0;
+		bob = 0.012 * claps * sin(clock * 21.0 + me * 60.0);
+	} else if (chance(me * 7.7) < phones) {
 		old_pose = 5.0;
 		new_pose = 5.0;
 	}
-	if (chance(me * 3.3) < claps) {
+	if (columns > 2.0 && chance(me * 3.3) < claps) {
 		float beat = sin(clock * mix(19.0, 27.0, chance(me * 9.1)) + me * 60.0);
 		old_pose = 3.0;
 		new_pose = 4.0;
@@ -70,7 +77,7 @@ void vertex() {
 }
 
 vec4 cell(vec2 uv, float pose_) {
-	return texture(people, vec2((who + clamp(uv.x, 0.01, 0.99)) / 8.0, (pose_ + clamp(uv.y, 0.004, 0.996)) / poses));
+	return texture(people, vec2((who + clamp(uv.x, 0.002, 0.998)) / columns, (pose_ + clamp(uv.y, 0.004, 0.996)) / poses));
 }
 
 void fragment() {
