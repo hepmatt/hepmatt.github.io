@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bist7im5s2nsc"
-path.bptc="res://.godot/imported/wall_left_play.png-af8864423c8a7d6ffd4341f5f64b0c3c.bptc.ctex"
+uid="uid://bwde46q8a6s0o"
+path.bptc="res://.godot/imported/hall_floor_near_menu.png-2ee33149299190e039ffdad11f472dc9.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/set/wall_left_play.png"
-dest_files=["res://.godot/imported/wall_left_play.png-af8864423c8a7d6ffd4341f5f64b0c3c.bptc.ctex"]
+source_file="res://art/places/hall_floor_near_menu.png"
+dest_files=["res://.godot/imported/hall_floor_near_menu.png-2ee33149299190e039ffdad11f472dc9.bptc.ctex"]
 
 [params]
 

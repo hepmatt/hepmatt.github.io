@@ -14,8 +14,8 @@ const PEOPLE := {
 }
 const FEET := {"sit": -0.10, "stand": -0.10, "rows": 0.45}  # where the picture begins, in metres above the ground
 const SPOTS := 3  # small lights in every far row
-const WARM := 0.38  # how much of the fire's light reaches them, to keep them dark against it
-const TALK := -13.0  # decibels
+const WARM := 0.22  # how much of the fire's light reaches them, to keep them dark against it
+const TALK := -9.0  # decibels
 const CLAPS := -5.0
 const NUMBERS := 8  # to a person: seated, standing or a whole row, x, y, z, who, mirrored, brightness, rank
 

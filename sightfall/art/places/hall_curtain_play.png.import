@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://tdvn084edea2"
-path.bptc="res://.godot/imported/floor_left_play.png-036a9aea773a91f7ea95bf86306352f9.bptc.ctex"
+uid="uid://q1hcx1mv6i4l"
+path.bptc="res://.godot/imported/hall_curtain_play.png-0da6991a31c34866666faa2fdb4b1917.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/set/floor_left_play.png"
-dest_files=["res://.godot/imported/floor_left_play.png-036a9aea773a91f7ea95bf86306352f9.bptc.ctex"]
+source_file="res://art/places/hall_curtain_play.png"
+dest_files=["res://.godot/imported/hall_curtain_play.png-0da6991a31c34866666faa2fdb4b1917.bptc.ctex"]
 
 [params]
 

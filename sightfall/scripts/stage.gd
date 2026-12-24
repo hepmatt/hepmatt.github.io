@@ -25,8 +25,8 @@ const LOOKS := {
 	"bedroom": {"lamps": Vector3(0.69, 0.68, 0.73), "dark": Color(0.012, 0.018, 0.04), "haze": 0.0004, "sounds": "", "front": Vector3.ZERO, "behind": Vector3.ZERO, "beam": false, "eye": Vector3(2.33, 7.29, 15.19), "at": Vector3(-3.26, 2.33, -5.27)},
 	"bar": {"lamps": Vector3(0.78, 0.62, 0.55), "dark": DARK, "haze": 0.001, "beam": false, "sounds": "few", "front": Vector3(0.26, 0.15, 0.075), "behind": Vector3(0.42, 0.22, 0.10), "eye": Vector3(1.71, 6.98, 14.72), "at": Vector3(-7.6, 1.92, -5.27)},
 	"club": {"lamps": Vector3(0.65, 0.60, 0.59), "dark": DARK, "haze": 0.001, "beam": false, "sounds": "many", "phones": 0.22, "front": Vector3(0.05, 0.036, 0.05), "behind": Vector3(0.20, 0.12, 0.62), "eye": Vector3(1.4, 6.2, 14.57), "at": Vector3(-8.2, 1.3, -5.89)},
-	"bowl": {"lamps": Vector3.ONE, "dark": Color(0.006, 0.009, 0.022), "haze": 0.0003, "beam": false, "sounds": "far", "front": Vector3(0.20, 0.12, 0.065), "behind": Vector3(0.16, 0.20, 0.46), "eye": Vector3(2.79, 7.75, 16.43), "at": Vector3(-6.9, 2.8, -6.82)},
-	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "sounds": "many", "front": Vector3(0.20, 0.13, 0.08), "behind": Vector3(0.45, 0.34, 0.2), "eye": Vector3(1.61, 6.39, 13.48), "at": Vector3(-7.6, 2.2, -4.0)},
+	"bowl": {"lamps": Vector3.ONE, "dark": Color(0.006, 0.009, 0.022), "haze": 0.0003, "beam": false, "sounds": "far", "front": Vector3(0.05, 0.032, 0.022), "behind": Vector3(0.13, 0.17, 0.42), "eye": Vector3(2.79, 7.75, 16.43), "at": Vector3(-6.9, 2.8, -6.82)},
+	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "sounds": "many", "front": Vector3(0.045, 0.028, 0.018), "behind": Vector3(0.34, 0.23, 0.12), "eye": Vector3(1.61, 6.39, 13.48), "at": Vector3(-7.6, 2.2, -4.0)},
 }
 
 var lane := Lane.new()
@@ -52,6 +52,7 @@ var _fill := DirectionalLight3D.new()
 var _desk := OmniLight3D.new()
 var _lamps: Array = []
 var _set: Node3D
+var _share := -1.0  # how full the place is
 var _instrument: Instrument
 var _playing := ""  # the name of the instrument
 var _baked: Array = []  # the materials that carry light from Blender
@@ -192,9 +193,17 @@ func _build_world() -> void:
 func _build_set() -> void:
 	_set = load("res://art/places/%s.scn" % _art()).instantiate()
 	_band.add_child(_set)
-	var v: Dictionary = Career.VENUES[place]
-	crowd.fill(_set.get_meta("people", PackedFloat32Array()), maxf(0.3, Career.draw(App.scores, place) / float(v.crowd[1])), _look())
+	_share = -1.0
+	_let_in()
 	_beams.fill(_set.get_meta("beams", PackedFloat32Array()))
+
+
+## As many people as come today, see Career.draw(), but never an empty room.
+func _let_in() -> void:
+	var share := maxf(0.3, Career.draw(App.scores, place) / float(Career.VENUES[place].crowd[1]))
+	if _set and not is_equal_approx(share, _share):
+		_share = share
+		crowd.fill(_set.get_meta("people", PackedFloat32Array()), share, _look())
 
 
 func _art() -> String:
@@ -296,6 +305,7 @@ func show_look(notes: Array) -> void:
 ## listeners: only for a performance that counts.
 func show_song(from: int, to: int, names: Array, colorful: bool, played: Mood, notes: Array, listeners: Audience = null) -> void:
 	_shot = PLAY
+	_let_in()
 	crowd.listen(listeners)
 	mood = played
 	_perform(notes)
