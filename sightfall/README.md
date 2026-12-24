@@ -3,7 +3,11 @@
 Learn piano pieces from sheet music. Notes slide down the lane as glass pills with their letter on them, and a MIDI piano plays them.
 Built with Godot 4.8 (GDScript, no plugins).
 
+![Canon in D in Arcade, with the lane, the fire, the running score and a player in a Hawaiian shirt at a white baby grand](docs/arcade.jpg)
+
 ## Play it on Windows
+
+Download `sightfall-windows.zip` from the [latest release](https://github.com/hepmatt/hepmatt.github.io/releases/latest). This folder holds the source: open it in Godot 4.8 and export with the "Windows" preset to build it yourself.
 
 1. Unzip the whole folder and run `Sightfall.exe`. Nothing else needs installing.
 2. Plug the piano into the laptop by USB and switch it on. The menu says when it is found.
@@ -95,9 +99,13 @@ Turn on **Hide the letters** in Settings to play without the note names.
 
 **Concert view** is the full stage: the hall, the performer and the fire. **Practice view** strips all of that away and leaves the lane, the notes, the keys and the sheet music, seen from higher up so that they fill the screen. It is the calmest to learn with and the lightest on the computer.
 
+![The Minuet in G in the practice view: only the lane, the notes, the keys and the sheet music](docs/practice.jpg)
+
 Press **V** to switch at any time, also in the middle of a song. The same buttons are on the first screen, in Settings and in the pause menu.
 
 ## Your performer and the shop
+
+![The shop, with the white and gold Virtuoso outfit tried on at the grand piano with the candelabra](docs/shop.jpg)
 
 **Performer and shop**, under the view buttons on the first screen, is where you choose who plays on the stage, what they wear and what they play on. Choose a woman or a man, then skin and hair. That is free, and so are a plain t-shirt, an A-shirt, jeans, shorts and sneakers. Everything else costs **performance money**, which you earn by playing.
 

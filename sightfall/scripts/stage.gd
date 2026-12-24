@@ -15,11 +15,15 @@ const NARROW := 26.0  # field of view in practice view
 const DARK := Color(0.004, 0.006, 0.006)
 const SLATE := Color(0.045, 0.062, 0.068)
 const HALL := 1.5  # brightness of the light from Blender
-## lamps: the color of the light on the performer and the instrument, which
-## come from Blender in the light of the hall. eye, at: where the camera stands
-## and looks to while the place is being chosen, from the performer's seat.
+## lamps: the light on the performer and the instrument against that in the
+## hall, in which they come from Blender. haze: how soon things fade away in the
+## distance. front, behind: the light on the listeners. eye, at: where the camera stands and looks to while the place is
+## being chosen, from the performer's seat.
 const LOOKS := {
-	"hall": {"lamps": Vector3.ONE, "dark": DARK, "beam": true, "eye": Vector3(1.6, 6.4, 13.5), "at": Vector3(-4.6, 2.2, -4.0)},
+	"bedroom": {"lamps": Vector3(0.69, 0.68, 0.73), "dark": Color(0.012, 0.018, 0.04), "haze": 0.0004, "beam": false, "eye": Vector3(2.33, 7.29, 15.19), "at": Vector3(-3.26, 2.33, -5.27)},
+	"bar": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.001, "beam": false, "front": Vector3(0.26, 0.15, 0.075), "behind": Vector3(0.42, 0.22, 0.10), "eye": Vector3(1.71, 6.98, 14.72), "at": Vector3(-4.19, 1.92, -5.27)},
+	"club": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.001, "beam": false, "front": Vector3(0.10, 0.07, 0.09), "behind": Vector3(0.28, 0.16, 0.75), "eye": Vector3(1.4, 6.2, 14.57), "at": Vector3(-4.65, 1.3, -5.89)},
+	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "eye": Vector3(1.6, 6.4, 13.5), "at": Vector3(-4.6, 2.2, -4.0)},
 }
 
 var lane := Lane.new()
@@ -76,7 +80,7 @@ func _ready() -> void:
 	pianist.rotation.y = -1.05
 	pianist.add_child(_glints)
 	add_child(_camera)
-	_camera.far = 90.0
+	_camera.far = 400.0
 	lane.build(48, 71)
 	set_practice(App.settings.view == "Practice")
 	Synth.sound_like(Goods.find(App.settings.look.Instrument).voice)
@@ -109,6 +113,7 @@ func set_level(name_: String) -> void:
 	var low := level == "Low"
 	_world.background_color = SLATE if practice else _look().dark
 	_world.fog_enabled = not practice
+	_world.fog_density = _look().haze
 	view.scaling_3d_scale = 0.75 if low and not practice else 1.0
 	view.msaa_3d = Viewport.MSAA_4X if high else (Viewport.MSAA_DISABLED if low and not practice else Viewport.MSAA_2X)
 	_world.glow_enabled = not low and not practice
@@ -144,7 +149,6 @@ func _build_world() -> void:
 	_world.glow_hdr_threshold = 1.0
 	_world.fog_enabled = true
 	_world.fog_light_color = Color(0.02, 0.03, 0.03)
-	_world.fog_density = 0.008
 	_world.ssr_max_steps = 48
 	_world.volumetric_fog_density = 0.0028
 	_world.volumetric_fog_albedo = Color(0.8, 0.85, 0.85)
@@ -182,7 +186,8 @@ func _build_world() -> void:
 func _build_set() -> void:
 	_set = load("res://art/places/%s.scn" % _art()).instantiate()
 	_band.add_child(_set)
-	crowd.fill(_art())
+	var v: Dictionary = Career.VENUES[place]
+	crowd.fill(_set.get_meta("people", PackedFloat32Array()), maxf(0.3, Career.draw(App.scores, place) / float(v.crowd[1])), _look())
 
 
 func _art() -> String:
@@ -219,9 +224,15 @@ func dress(look: Dictionary = App.settings.look, only_colors := false) -> void:
 		pianist.seat(Wardrobe.dress(look))
 		_glints.wear(pianist.body, Goods.WORN.filter(func(slot): return Goods.find(look[slot]).has("gems")).map(func(slot): return pianist.body.get_node(slot)))
 		_put_instrument(look)
-	_baked = _set.get_children().map(func(part): return part.mesh.surface_get_material(0)) + _instrument.materials
+	_baked = [_set.get_node("Bench").mesh.surface_get_material(0)] + _instrument.materials
 	for part in pianist.body.get_children():
 		_baked.append(part.material_override)
+	for look_ in _baked:
+		look_.set_shader_parameter("lamps", HALL * _look().lamps)
+	for part in _set.get_children():
+		if part.name != "Bench":
+			_baked.append(part.mesh.surface_get_material(0))
+			_baked[-1].set_shader_parameter("lamps", HALL * Vector3.ONE)
 
 
 ## Another instrument, or the same in another finish.
@@ -398,7 +409,8 @@ func _light_stage(delta: float) -> void:
 	_glints.shine(_heat, delta)
 	_instrument.burn(_heat)
 	crowd.visible = _shot != LOOK
-	crowd.live(_heat, delta)
+	if _set.has_node("Front"):  # in the way of the camera that goes around
+		_set.get_node("Front").visible = _shot != LOOK
 
 
 ## The fire flickers over everything in the hall. Reflections belong to a place
@@ -413,5 +425,5 @@ func _light_hall(warm: Color, delta: float) -> void:
 	for look in _baked:
 		look.set_shader_parameter("view", _near_menu)
 		look.set_shader_parameter("flame", Vector3(flame.r, flame.g, flame.b))
-		look.set_shader_parameter("lamps", HALL * _look().lamps)
 		look.set_shader_parameter("heat", _heat)
+	crowd.live(Vector3(flame.r, flame.g, flame.b), delta)
