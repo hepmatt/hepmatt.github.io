@@ -8,8 +8,12 @@ func _init(night: Dictionary) -> void:
 	var v: Dictionary = Career.VENUES[night.venue]
 	add_theme_constant_override("separation", 3)
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
 	row.add_child(App.label("+%s" % Purse.dollars(night.pay), 21, App.GOLD, App.body_bold))
-	var where := App.label("  %s%s" % [v.where, ", less for " + " and ".join(night.why) if night.why else ""], 17, App.IVORY)
+	var why := " and ".join(night.why.slice(-2))
+	if night.why.size() > 2:
+		why = night.why[0] + ", " + why
+	var where := App.label(v.where + (", less for " + why if why else ""), 17, App.IVORY)
 	where.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(where)
 	row.add_child(App.label("%s: %s of %s" % [v.count, Scores.points(night.crowd), Scores.points(v.goal)], 17, App.IVORY if night.crowd < v.goal else App.GOLD))

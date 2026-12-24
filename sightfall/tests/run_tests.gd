@@ -735,7 +735,7 @@ func test_career() -> void:
 	var again := data.duplicate(true)
 	Career.perform(again, "Ode", 1.0, 100, 60.0, 1.0, 24, true)
 	var second := Career.perform(again, "Ode", 1.0, 100, 60.0, 1.0, 24, false)
-	check(second.pay == 50 and second.why == ["they just heard this one"], "the same song right after pays half")
+	check(second.pay == 50 and second.why == ["a song they just heard"], "the same song right after pays half")
 	Career.perform(again, "Saints", 1.0, 100, 60.0, 1.0, 24, false)
 	Career.perform(again, "Minuet", 1.0, 100, 60.0, 1.0, 24, false)
 	check(Career.perform(again, "Ode", 1.0, 100, 60.0, 1.0, 24, false).pay == 100, "and after others in full")
@@ -849,7 +849,7 @@ func test_places() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		check(Stage.place == i and Stage._set.has_node("Bench") and Stage._set.has_node("FloorNear"), "%s is there" % Career.VENUES[i].name)
-		check(Stage._set.scene_file_path.ends_with(Career.VENUES[i].art + ".scn") and (i == 0) == Stage._set.get_meta("people").is_empty(), "with its own walls and listeners")
+		check(Stage._set.scene_file_path.ends_with(Career.VENUES[i].art + ".scn") and (i == 0) == Stage._set.get_meta("people", []).is_empty(), "with its own walls and listeners")
 		check(screen._go.disabled == (i > 2), "it can be played only when it is open")
 		var r: Rect2 = screen.find_children("*", "PanelContainer", true, false)[0].get_global_rect()
 		check(r.position.y >= 0.0 and r.end.y <= get_viewport().get_visible_rect().size.y, "the panel fits on the screen")

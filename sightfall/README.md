@@ -3,7 +3,7 @@
 Learn piano pieces from sheet music. Notes slide down the lane as glass pills with their letter on them, and a MIDI piano plays them.
 Built with Godot 4.8 (GDScript, no plugins).
 
-![Canon in D in Arcade, with the lane, the fire, the running score and a player in a Hawaiian shirt at a white baby grand](docs/arcade.jpg)
+![Canon in D in Arcade, with the lane, the fire, the running score and a player in a Hawaiian shirt at a white baby grand in front of a full hillside](docs/arcade.jpg)
 
 ## Play it on Windows
 
@@ -105,6 +105,8 @@ Press **V** to switch at any time, also in the middle of a song. The same button
 
 ## Where you play
 
+![The Halfmoon Bowl at night: a hillside full of people and small lights, the moon above, and the performer on a stage under glowing arches](docs/places.jpg)
+
 You start in your bedroom, in front of a webcam. Five places lie ahead, each with a crowd and a pay of its own:
 
 | Place | Pays | The way out |
@@ -115,7 +117,7 @@ You start in your bedroom, in front of a webcam. Five places lie ahead, each wit
 | **Marigold Hall**, a concert hall | $1,000 to $8,000 | 650 seats, sold out |
 | **The Halfmoon Bowl**, under the open sky | $8,000 to $60,000 | nowhere further up |
 
-- **The number under the meter** shows how many are there. A stream starts with three viewers, and more come in while you play well. Playing well also makes you known, so the next stream finds more people.
+- **The number under the meter** shows how many are there. A stream starts with three viewers, and more come in while you play well. Playing well also makes you known, so the next stream finds more people. The room fills up with them, row by row.
 - **Pay** goes by how well you play. A poor show still pays the least of the range. A very short piece, a low speed and a song you played there just before pay less. Virtuoso pays a little more than Arcade.
 - **Moving on:** the report tells you when the next place wants you. **Playing at**, on the first screen, is where you choose among the places that are open. You can always go back.
 - **The listeners** work the other way around from most games: when you play well they go quiet and sit still, and when it goes wrong they start to talk. After the last note nobody moves for a moment, and then they applaud, longer and louder the better it was. **Volume of the audience** is in Settings.

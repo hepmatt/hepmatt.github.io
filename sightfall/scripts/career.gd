@@ -130,7 +130,7 @@ static func perform(data: Dictionary, song: String, level: float, speed: int, se
 		why.append("%d%% speed" % speed)
 	if not full and song in c.last:
 		part *= AGAIN
-		why.append("they just heard this one")
+		why.append("a song they just heard")
 	var reach := minf(1.0, STRANGER + KNOWN * float(c.fame[i])) if i == 0 else 0.35 + 0.65 * minf(1.0, draw(data, i) / float(v.crowd[1]))
 	var pay := maxi(1, roundi((v.pay[0] + (v.pay[1] - v.pay[0]) * good * level * reach) * part))
 	var out := {"venue": i, "pay": pay, "crowd": most, "why": why, "offer": -1}
