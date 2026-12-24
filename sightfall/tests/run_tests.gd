@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "performer", "keeping_scores"]
+const TESTS := ["theory", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "performer", "keeping_scores"]
 
 var failed := 0
 var ran := 0
@@ -458,6 +458,28 @@ func on_screen(eye: Transform3D, fov: float, at: Vector3) -> Vector2:
 	var screen := get_viewport().get_visible_rect().size
 	var t := tan(deg_to_rad(fov) / 2)
 	return Vector2(p.x / (-p.z * t * screen.x / screen.y), p.y / (-p.z * t))
+
+
+## Whatever is still outside the tree when the program closes can take it down.
+func test_leftovers() -> void:
+	App.song = song("Ode")
+	for view in ["Practice", "Concert"]:
+		App.settings.view = view
+		var hall: Node = load("res://scripts/stage.gd").new()
+		add_child(hall)
+		check((hall.get("_set") != null) == (view == "Concert"), "only the concert view loads the hall")
+		check(Node.get_orphan_node_ids().is_empty(), "nothing is left outside the stage in %s view" % view)
+		hall.queue_free()
+		await get_tree().process_frame
+	for file in DirAccess.get_files_at("res://scenes"):
+		var screen: Node = load("res://scenes/" + file).instantiate()
+		add_child(screen)
+		await get_tree().process_frame
+		check(Node.get_orphan_node_ids().is_empty(), "%s keeps nothing outside the tree" % file)
+		screen.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		check(Node.get_orphan_node_ids().is_empty(), "and leaves nothing behind")
 
 
 func test_views() -> void:

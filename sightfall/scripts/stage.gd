@@ -58,12 +58,16 @@ func _ready() -> void:
 	add_child(lane)
 	add_child(fire)
 	add_child(_band)
+	# In the tree from the start, also without a hall. Left outside, the stars
+	# outlive the renderer and the program crashes as it closes.
+	_band.add_child(pianist)
 	pianist.rotation.y = -1.05
 	pianist.add_child(_glints)
 	add_child(_camera)
 	_camera.far = 90.0
 	lane.build(48, 71)
 	set_practice(App.settings.view == "Practice")
+	Synth.sound_like(Goods.find(App.settings.look.Instrument).voice)
 	_view = _wanted()
 
 
@@ -166,7 +170,6 @@ func _build_world() -> void:
 func _build_set() -> void:
 	_set = load("res://art/set.scn").instantiate()
 	_band.add_child(_set)
-	_band.add_child(pianist)
 
 
 ## Shows the performer and the instrument as they are chosen, or as they are
