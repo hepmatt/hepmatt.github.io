@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "performer", "keeping_scores"]
+const TESTS := ["theory", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "performer", "keeping_scores"]
 
 var failed := 0
 var ran := 0
@@ -335,7 +335,7 @@ func test_keeping_scores() -> void:
 	var id := Scores.song_key(App.song)
 	var saved: Dictionary = App.read_json(App.scores_path)
 	check(Scores.percent(Scores.best(saved, id, "Arcade Easy", 100)) == 100, "and the best is on disk")
-	check(said[0].contains("Shop: +$") and Purse.money(saved) > 0 and absf(Purse.money(saved) - Scores.total(saved) / 100.0) < 2.0, "with the money: $%d" % Purse.money(saved))
+	check(said[0].contains("+$") and said[0].contains("the bedroom") and Purse.money(saved) > 10 and Purse.money(saved) < 60 and Career.best(saved, 0) >= 3, "with the money: $%d" % Purse.money(saved))
 	App.settings.wait = true
 	var game: Control = load("res://scenes/game.tscn").instantiate()
 	add_child(game)
@@ -661,25 +661,127 @@ func test_purse() -> void:
 	var new := {}
 	Purse.open(new)
 	check(Purse.money(new) == 0 and Purse.owned(new).is_empty(), "a new player starts with nothing")
-	var data := {"total": 45670}
+	var data := {"total": 45670, "money": 90, "owned": {"Yomomma": true}}
 	Purse.open(data)
-	check(Purse.money(data) == 456, "earlier points are worth money: %d" % Purse.money(data))
-	Purse.open(data)
-	check(Purse.money(data) == 456, "but only once")
-	check(Purse.pay(data, 1) == 1 and Purse.pay(data, 8000) == 80 and Purse.pay(data, 0) == 0 and Purse.money(data) == 537, "runs pay a dollar for a hundred points")
-	check(Purse.hurdle(data, "Fedora") == "$63 more to go" and not Purse.buy(data, "Fedora"), "too dear: " + Purse.hurdle(data, "Fedora"))
-	check(Purse.buy(data, "Dress shirt") and Purse.money(data) == 57 and Goods.owns(Purse.owned(data), "Dress shirt"), "bought")
-	check(not Purse.buy(data, "Dress shirt") and Purse.money(data) == 57 and not Purse.buy(data, "Jeans") and not Purse.buy(data, "Kazoo"), "nothing is paid for twice, or for nothing")
+	check(Purse.money(data) == 90 and Goods.owns(Purse.owned(data), "Yomomma"), "money and things from an earlier version stay")
+	Purse.pay(data, 80)
+	check(Purse.hurdle(data, "Fedora") == "$20 more to go" and not Purse.buy(data, "Fedora"), "too dear: " + Purse.hurdle(data, "Fedora"))
+	check(Purse.buy(data, "Dress shirt") and Purse.money(data) == 10 and Goods.owns(Purse.owned(data), "Dress shirt"), "bought")
+	check(not Purse.buy(data, "Dress shirt") and Purse.money(data) == 10 and not Purse.buy(data, "Jeans") and not Purse.buy(data, "Kazoo"), "nothing is paid for twice, or for nothing")
 	check(Scores.total(data) == 45670, "spending leaves the rank alone")
-	data.money = 99999
+	data.money = 199999
 	check(Purse.hurdle(data, "Virtuoso tailcoat") == "For the rank of Maestro I and up" and not Purse.buy(data, "Virtuoso tailcoat"), "money alone does not buy the last outfit")
 	data.total = 1000000
 	check(Purse.buy(data, "Virtuoso tailcoat"), "a Maestro can")
 	# As it comes back from the file.
 	data = JSON.parse_string(JSON.stringify(data))
 	Purse.open(data)
-	check(Purse.money(data) == 84999 and Goods.owns(Purse.owned(data), "Virtuoso tailcoat") and Purse.buy(data, "Cap"), "the same after saving")
+	check(Purse.money(data) == 79999 and Goods.owns(Purse.owned(data), "Virtuoso tailcoat") and Purse.buy(data, "Cap"), "the same after saving")
 	check(Purse.dollars(1240) == "$1,240", "prices are easy to read")
+
+
+func test_career() -> void:
+	var data := {}
+	Career.open(data)
+	check(Career.at(data) == 0 and Career.is_open(data, 0) and not Career.is_open(data, 1), "it starts in the bedroom")
+	Career.choose(data, 3)
+	check(Career.at(data) == 0, "nobody walks into a concert hall")
+	check(Career.quality(0.3) == 0.0 and Career.quality(0.97) == 1.0 and absf(Career.quality(0.725) - 0.5) < 0.01, "from half of the notes to nearly all")
+	# What they asked for: about $10 for a poor stream and $100 for a great one,
+	# and a first one that buys one cheap t-shirt and nothing else.
+	var racks := []
+	for slot in Goods.SLOTS:
+		racks += Goods.STOCK[slot].values().map(func(it): return it.price).filter(func(p): return p > 0)
+	racks.sort()
+	var first := Career.perform(data.duplicate(true), "Ode", 1.0, 100, 60.0, 1.0, 24, true)
+	check(first.pay >= racks[0] and first.pay < racks[0] + racks[1], "a great first stream pays $%d, and the two cheapest things cost $%d and $%d" % [first.pay, racks[0], racks[1]])
+	check(Goods.STOCK.Top["Striped t-shirt"].price == racks[0], "the cheapest is a t-shirt")
+	check(Career.perform(data.duplicate(true), "Ode", 1.0, 100, 60.0, 0.4, 5, true).pay == 10, "a bad stream pays $10 of sympathy")
+	data.career.fame[0] = 6.0
+	check(Career.perform(data.duplicate(true), "Ode", 1.0, 100, 60.0, 0.96, 200, true).pay == 100, "a great one with some fame pays $100")
+	var again := data.duplicate(true)
+	Career.perform(again, "Ode", 1.0, 100, 60.0, 1.0, 24, true)
+	var second := Career.perform(again, "Ode", 1.0, 100, 60.0, 1.0, 24, false)
+	check(second.pay == 50 and second.why == ["they just heard this one"], "the same song right after pays half")
+	Career.perform(again, "Saints", 1.0, 100, 60.0, 1.0, 24, false)
+	Career.perform(again, "Minuet", 1.0, 100, 60.0, 1.0, 24, false)
+	check(Career.perform(again, "Ode", 1.0, 100, 60.0, 1.0, 24, false).pay == 100, "and after others in full")
+	var short := Career.perform(data.duplicate(true), "Buns", 1.0, 80, 11.0, 1.0, 24, true)
+	check(short.pay == 48 and short.why.size() == 2, "a short and slow one pays less: $%d for %s" % [short.pay, short.why])
+	# Fame grows with every good performance, and only viewers open the way out.
+	data = {}
+	Career.open(data)
+	var before := 0
+	var shows := 0
+	while not Career.is_open(data, 1) and shows < 60:
+		var come := Career.draw(data, 0)
+		check(come > before * 0.95, "more come every time: %d" % come)
+		before = come
+		shows += 1
+		var night := Career.perform(data, "Song %d" % shows, 1.0, 100, 60.0, 0.93, come, true)
+		check((night.offer == 1) == (come >= 1000), "the bar calls with 1,000 viewers")
+	check(shows > 6 and shows < 16, "out of the bedroom after %d great streams" % shows)
+	check(Career.at(data) == 0, "moving on is the player's choice")
+	for i in range(1, Career.VENUES.size()):
+		var v: Dictionary = Career.VENUES[i]
+		Career.choose(data, i)
+		check(Career.at(data) == i and v.pay[0] < v.pay[1] and v.pay[1] > 2 * Career.VENUES[i - 1].pay[1], "%s pays much more" % v.name)
+		shows = 0
+		var offer := -1
+		while offer < 0 and shows < 40 and i + 1 < Career.VENUES.size():
+			shows += 1
+			var come := Career.draw(data, i)
+			check(come <= v.crowd[1], "no more people than fit")
+			offer = Career.perform(data, "Song %d" % shows, 1.0, 100, 90.0, 0.95, come, true).offer
+		check(offer == (i + 1 if i + 1 < Career.VENUES.size() else -1), "the next one after %d shows" % shows)
+	var poor := {}
+	Career.open(poor)
+	poor.career.open = 2
+	Career.choose(poor, 2)
+	check(Career.perform(poor, "Ode", 1.0, 100, 60.0, 0.6, 200, true).offer == -1, "a full room is not enough when it goes badly")
+	data = JSON.parse_string(JSON.stringify(data))
+	Career.open(data)
+	check(Career.at(data) == 4 and Career.is_open(data, 4) and Career.goal(data, 4) == "", "the same after saving")
+	# The counter while playing.
+	var live := Audience.new(Career.VENUES[0], 200)
+	check(live.here() == 3, "a stream starts with three viewers")
+	for i in 600:
+		live.update(0.98, 0.9, i / 600.0, 0.1)
+	check(live.most > 190 and live.most <= 200 and live.hush > 0.95, "playing well keeps them all: %d" % live.most)
+	for i in 100:
+		live.update(0.2, 0.1, 1.0, 0.1)
+	check(live.here() < 10 and live.most > 190 and live.hush < 0.1, "and slips lose them, but the peak counts")
+	live = Audience.new(Career.VENUES[3], 500)
+	for i in 100:
+		live.update(0.2, 0.1, 0.5, 0.1)
+	check(live.here() == 500 and live.most == 500, "a sold ticket stays sold")
+
+
+## Every place can be looked at, with the performer in it, and played when open.
+func test_places() -> void:
+	App.scores = {}
+	Career.open(App.scores)
+	App.scores.career.open = 2
+	App.set_view("Practice")
+	var screen: Control = load("res://scenes/venues.tscn").instantiate()
+	add_child(screen)
+	check(not Stage.practice and Stage._band.visible, "the places show with the practice view on")
+	for i in Career.VENUES.size():
+		screen._look_at(i)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		check(Stage.place == i and Stage._set.has_node("Bench") and Stage._set.has_node("FloorNear"), "%s is there" % Career.VENUES[i].name)
+		check(screen._go.disabled == (i > 2), "it can be played only when it is open")
+		var r: Rect2 = screen.find_children("*", "PanelContainer", true, false)[0].get_global_rect()
+		check(r.position.y >= 0.0 and r.end.y <= get_viewport().get_visible_rect().size.y, "the panel fits on the screen")
+	screen.free()
+	check(Stage.place == 0 and Stage.practice, "only looking changes nothing")
+	Career.choose(App.scores, 2)
+	Stage.move_to(2)
+	check(Stage.place == 2, "moving on")
+	App.scores = {}
+	Stage.move_to(0)
+	App.set_view("Concert")
 
 
 func test_wardrobe() -> void:
@@ -808,7 +910,7 @@ func test_performer() -> void:
 	screen._buy("Hibiscus shirt")
 	screen._buy("Hibiscus shirt")
 	screen._buy("Suit jacket")
-	check(Purse.money(App.scores) == 550 and App.settings.look.Top == "Hibiscus shirt", "bought and worn, and the rest is too dear")
+	check(Purse.money(App.scores) == 890 and App.settings.look.Top == "Hibiscus shirt", "bought and worn, and the rest is too dear")
 	var clear := 2.0 * panel.get_global_rect().end.x / get_viewport().get_visible_rect().size.x - 1.0
 	for i in 8:
 		Stage.turn = lerpf(-0.35, 1.4, i / 7.0)

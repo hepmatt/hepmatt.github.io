@@ -1,17 +1,13 @@
 class_name Purse
-## Performance money: what playing earns and the shop takes. It lies in the
-## same file as the scores, see Scores, and has nothing to do with real money.
+## Performance money: what performing earns, see Career, and the shop takes. It
+## lies in the same file as the scores and has nothing to do with real money.
 ## data gets {"money", "owned": {name: true}}. Spending never touches the total
 ## that decides the rank.
 
-const POINTS := 100  # that many points for a dollar
 
-
-## Opens the purse of somebody who has none yet. Whoever played before there was
-## a shop starts with what those points are worth.
 static func open(data: Dictionary) -> void:
 	if not (data.get("money") is float or data.get("money") is int):
-		data["money"] = Scores.total(data) / POINTS
+		data["money"] = 0
 	if not data.get("owned") is Dictionary:
 		data["owned"] = {}
 
@@ -24,11 +20,8 @@ static func owned(data: Dictionary) -> Dictionary:
 	return data.get("owned", {})
 
 
-## Pays for a run that added so many points. Returns the dollars.
-static func pay(data: Dictionary, points: int) -> int:
-	var dollars := ceili(points / float(POINTS))
-	data["money"] = money(data) + dollars
-	return dollars
+static func pay(data: Dictionary, dollars_: int) -> void:
+	data["money"] = money(data) + dollars_
 
 
 ## What stands between the player and a thing, or "" when it can be bought.

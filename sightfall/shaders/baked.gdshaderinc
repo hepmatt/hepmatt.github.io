@@ -6,7 +6,7 @@
 
 uniform float view = 0.0; // 0 at the keys, 1 at the menu
 uniform vec3 flame = vec3(1.0, 0.42, 0.13);
-uniform float lamps = 1.0;
+uniform vec3 lamps = vec3(1.0);
 uniform vec3 tint = vec3(1.0);
 
 #include "shown.gdshaderinc"

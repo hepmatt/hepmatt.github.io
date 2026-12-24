@@ -11,6 +11,8 @@ const START := 0.75
 
 var heat := 0.0
 var strain := 0.0
+var form: float:
+	get: return _form
 
 var _heat := 0.0
 var _form := START

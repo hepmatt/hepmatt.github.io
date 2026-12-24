@@ -2,6 +2,9 @@ class_name Goods
 extends RefCounted
 ## Everything the shop has: what it costs, and how it looks. A new color or
 ## print is one line here. A new cut needs a mesh from Blender for each person.
+## Prices climb by about a third from one thing to the next, so that each place
+## in Career pays for its own part of the shop: the bedroom for t-shirts, the
+## bar for dress shirts, the club for jackets, the hall and the bowl for grands.
 
 ## The kinds of things, one of each in use. The first four are worn.
 const SLOTS := ["Hat", "Top", "Bottom", "Shoes", "Instrument", "Finish"]
@@ -24,55 +27,56 @@ const LEAF := Vector3(0.05, 0.24, 0.09)
 const CORAL := Vector3(0.70, 0.13, 0.09)
 
 ## slot: name: {cut, price, color: the one it comes in, print, size: of the print
-## in metres, ink, ink_2, trim, gloss, step: the rank it asks for, see Scores.STEPS}
+## in metres, ink, ink_2, trim, gloss, under: the cut of the white thing under
+## it, step: the rank it asks for, see Scores.STEPS}
 const STOCK := {
 	"Top": {
 		"Plain t-shirt": {"cut": "tee", "price": 0, "color": "Red"},
 		"A-shirt": {"cut": "ashirt", "price": 0, "color": "White"},
-		"Striped t-shirt": {"cut": "tee", "price": 60, "color": "White", "print": "stripes", "size": Vector2(0.08, 0.05), "ink": Vector3(0.030, 0.055, 0.150)},
-		"Polka dot t-shirt": {"cut": "tee", "price": 80, "color": "Navy", "print": "dots", "size": Vector2(0.09, 0.09), "ink": PALE},
-		"Music t-shirt": {"cut": "tee", "price": 110, "color": "Mustard", "print": "notes", "size": Vector2(0.24, 0.24), "ink": INK},
-		"Tie-dye t-shirt": {"cut": "tee", "price": 160, "color": "White", "print": "tiedye", "size": Vector2(0.80, 0.80), "ink": Vector3(0.55, 0.08, 0.30), "ink_2": Vector3(0.05, 0.30, 0.55)},
-		"Keyboard t-shirt": {"cut": "tee", "price": 220, "color": "Charcoal", "print": "keys", "size": Vector2(0.24, 1.0), "ink": PALE, "ink_2": INK},
-		"Sweatshirt": {"cut": "sweat", "price": 240, "color": "Green"},
-		"Argyle sweater": {"cut": "sweat", "price": 380, "color": "Navy", "print": "argyle", "size": Vector2(0.16, 0.16), "ink": Vector3(0.42, 0.030, 0.035), "ink_2": PALE},
-		"Hibiscus shirt": {"cut": "hawaii", "price": 450, "color": "Navy", "print": "hibiscus", "size": Vector2(0.34, 0.34), "ink": CORAL, "ink_2": LEAF},
-		"Sunset palm shirt": {"cut": "hawaii", "price": 550, "color": "Plum", "print": "palms", "size": Vector2(0.34, 0.34), "ink": Vector3(0.75, 0.30, 0.05), "ink_2": INK},
-		"Flame shirt": {"cut": "hawaii", "price": 700, "color": "Charcoal", "print": "flames", "size": Vector2(0.42, 0.84), "ink": Vector3(0.62, 0.06, 0.015), "ink_2": Vector3(0.80, 0.42, 0.04)},
-		"Dress shirt": {"cut": "shirt", "price": 480, "color": "White"},
-		"Pinstripe shirt": {"cut": "shirt", "price": 580, "color": "White", "print": "pinstripe", "size": Vector2(0.08, 0.08), "ink": Vector3(0.05, 0.12, 0.34)},
-		"Checked shirt": {"cut": "shirt", "price": 620, "color": "White", "print": "checked", "size": Vector2(0.05, 0.05), "ink": Vector3(0.10, 0.24, 0.50)},
-		"Suit jacket": {"cut": "suit", "price": 1500, "color": "Charcoal"},
-		"Pinstripe jacket": {"cut": "suit", "price": 2000, "color": "Navy", "print": "pinstripe", "size": Vector2(0.10, 0.10), "ink": Vector3(0.40, 0.42, 0.46)},
-		"Brocade jacket": {"cut": "suit", "price": 3200, "color": "Plum", "print": "brocade", "size": Vector2(0.20, 0.20), "ink": GOLD, "ink_2": GOLD, "gloss": 0.12},
-		"Virtuoso tailcoat": {"cut": "tailcoat", "price": 15000, "gems": true, "step": 12},
+		"Striped t-shirt": {"cut": "tee", "price": 15, "color": "White", "print": "stripes", "size": Vector2(0.08, 0.05), "ink": Vector3(0.030, 0.055, 0.150)},
+		"Polka dot t-shirt": {"cut": "tee", "price": 26, "color": "Navy", "print": "dots", "size": Vector2(0.09, 0.09), "ink": PALE},
+		"Music t-shirt": {"cut": "tee", "price": 32, "color": "Mustard", "print": "notes", "size": Vector2(0.24, 0.24), "ink": INK},
+		"Tie-dye t-shirt": {"cut": "tee", "price": 40, "color": "White", "print": "tiedye", "size": Vector2(0.80, 0.80), "ink": Vector3(0.55, 0.08, 0.30), "ink_2": Vector3(0.05, 0.30, 0.55)},
+		"Keyboard t-shirt": {"cut": "tee", "price": 50, "color": "Charcoal", "print": "keys", "size": Vector2(0.24, 1.0), "ink": PALE, "ink_2": INK},
+		"Sweatshirt": {"cut": "sweat", "under": "tee", "price": 60, "color": "Green"},
+		"Argyle sweater": {"cut": "sweat", "under": "tee", "price": 85, "color": "Navy", "print": "argyle", "size": Vector2(0.16, 0.16), "ink": Vector3(0.42, 0.030, 0.035), "ink_2": PALE},
+		"Hibiscus shirt": {"cut": "hawaii", "price": 110, "color": "Navy", "print": "hibiscus", "size": Vector2(0.34, 0.34), "ink": CORAL, "ink_2": LEAF},
+		"Sunset palm shirt": {"cut": "hawaii", "price": 140, "color": "Plum", "print": "palms", "size": Vector2(0.34, 0.34), "ink": Vector3(0.75, 0.30, 0.05), "ink_2": INK},
+		"Flame shirt": {"cut": "hawaii", "price": 180, "color": "Charcoal", "print": "flames", "size": Vector2(0.42, 0.84), "ink": Vector3(0.62, 0.06, 0.015), "ink_2": Vector3(0.80, 0.42, 0.04)},
+		"Dress shirt": {"cut": "shirt", "price": 160, "color": "White"},
+		"Pinstripe shirt": {"cut": "shirt", "price": 220, "color": "White", "print": "pinstripe", "size": Vector2(0.08, 0.08), "ink": Vector3(0.05, 0.12, 0.34)},
+		"Checked shirt": {"cut": "shirt", "price": 280, "color": "White", "print": "checked", "size": Vector2(0.05, 0.05), "ink": Vector3(0.10, 0.24, 0.50)},
+		"Suit jacket": {"cut": "suit", "price": 950, "color": "Charcoal"},
+		"Pinstripe jacket": {"cut": "suit", "price": 1900, "color": "Navy", "print": "pinstripe", "size": Vector2(0.10, 0.10), "ink": Vector3(0.40, 0.42, 0.46)},
+		"Brocade jacket": {"cut": "suit", "price": 7500, "color": "Plum", "print": "brocade", "size": Vector2(0.20, 0.20), "ink": GOLD, "ink_2": GOLD, "gloss": 0.12},
+		"Virtuoso tailcoat": {"cut": "tailcoat", "price": 120000, "gems": true, "step": 12},
 	},
 	"Bottom": {
 		"Jeans": {"cut": "jeans", "price": 0, "color": "Denim"},
 		"Gym shorts": {"cut": "shorts", "price": 0, "color": "Navy", "gloss": 0.12},
-		"Board shorts": {"cut": "shorts", "price": 120, "color": "Sky", "print": "hibiscus", "size": Vector2(0.30, 0.30), "ink": PALE, "ink_2": Vector3(0.05, 0.16, 0.34)},
-		"Palm shorts": {"cut": "shorts", "price": 160, "color": "Mustard", "print": "palms", "size": Vector2(0.26, 0.26), "ink": CORAL, "ink_2": Vector3(0.03, 0.10, 0.08)},
-		"Flame shorts": {"cut": "shorts", "price": 240, "color": "Charcoal", "print": "flames", "size": Vector2(0.30, 0.52), "ink": Vector3(0.62, 0.06, 0.015), "ink_2": Vector3(0.80, 0.42, 0.04)},
-		"Dress trousers": {"cut": "trousers", "price": 650, "color": "Charcoal"},
-		"Plaid trousers": {"cut": "trousers", "price": 850, "color": "Green", "print": "plaid", "size": Vector2(0.13, 0.13), "ink": Vector3(0.36, 0.030, 0.035), "ink_2": Vector3(0.60, 0.42, 0.08)},
-		"Pinstripe trousers": {"cut": "trousers", "price": 1000, "color": "Navy", "print": "pinstripe", "size": Vector2(0.10, 0.10), "ink": Vector3(0.40, 0.42, 0.46)},
-		"Virtuoso trousers": {"cut": "trousers", "price": 6000, "gems": true, "step": 12},
+		"Board shorts": {"cut": "shorts", "price": 34, "color": "Sky", "print": "hibiscus", "size": Vector2(0.30, 0.30), "ink": PALE, "ink_2": Vector3(0.05, 0.16, 0.34)},
+		"Palm shorts": {"cut": "shorts", "price": 44, "color": "Mustard", "print": "palms", "size": Vector2(0.26, 0.26), "ink": CORAL, "ink_2": Vector3(0.03, 0.10, 0.08)},
+		"Flame shorts": {"cut": "shorts", "price": 58, "color": "Charcoal", "print": "flames", "size": Vector2(0.30, 0.52), "ink": Vector3(0.62, 0.06, 0.015), "ink_2": Vector3(0.80, 0.42, 0.04)},
+		"Dress trousers": {"cut": "trousers", "price": 210, "color": "Charcoal"},
+		"Plaid trousers": {"cut": "trousers", "price": 320, "color": "Green", "print": "plaid", "size": Vector2(0.13, 0.13), "ink": Vector3(0.36, 0.030, 0.035), "ink_2": Vector3(0.60, 0.42, 0.08)},
+		"Pinstripe trousers": {"cut": "trousers", "price": 480, "color": "Navy", "print": "pinstripe", "size": Vector2(0.10, 0.10), "ink": Vector3(0.40, 0.42, 0.46)},
+		"Virtuoso trousers": {"cut": "trousers", "price": 40000, "gems": true, "step": 12},
 	},
 	"Shoes": {
 		"Sneakers": {"cut": "sneakers", "price": 0, "color": "White"},
-		"Flip flops": {"cut": "flipflops", "price": 50, "color": "Sand", "trim": Vector3(0.030, 0.055, 0.150)},
-		"Loafers": {"cut": "loafers", "price": 420, "color": "Brown", "gloss": 0.30},
-		"Dress shoes": {"cut": "dress", "price": 750, "color": "Charcoal", "gloss": 0.55},
-		"Virtuoso shoes": {"cut": "dress", "price": 4000, "gems": true, "step": 12},
+		"Flip flops": {"cut": "flipflops", "price": 30, "color": "Sand", "trim": Vector3(0.030, 0.055, 0.150)},
+		"Loafers": {"cut": "loafers", "price": 240, "color": "Brown", "gloss": 0.30},
+		"Dress shoes": {"cut": "dress", "price": 650, "color": "Charcoal", "gloss": 0.55},
+		"Virtuoso shoes": {"cut": "dress", "price": 25000, "gems": true, "step": 12},
 	},
 	"Hat": {
-		"Beanie": {"cut": "beanie", "price": 70, "color": "Red", "print": "knit", "size": Vector2(0.10, 0.10), "trim": Vector3(0.10, 0.10, 0.11)},
-		"Cap": {"cut": "cap", "price": 100, "color": "Navy", "trim": Vector3(0.42, 0.030, 0.035)},
-		"Straw hat": {"cut": "straw", "price": 260, "color": "Mustard", "print": "straw", "size": Vector2(0.05, 0.05), "trim": Vector3(0.42, 0.030, 0.035)},
-		"Fedora": {"cut": "fedora", "price": 600, "color": "Charcoal", "trim": Vector3(0.20, 0.20, 0.21)},
-		"Cowboy hat": {"cut": "cowboy", "price": 900, "color": "Brown", "trim": Vector3(0.05, 0.025, 0.014)},
-		"Top hat": {"cut": "topper", "price": 1800, "color": "Charcoal", "trim": Vector3(0.10, 0.10, 0.11), "gloss": 0.25},
-		"Virtuoso top hat": {"cut": "topper", "price": 7000, "gems": true, "step": 12},
+		"Beanie": {"cut": "beanie", "price": 28, "color": "Red", "print": "knit", "size": Vector2(0.10, 0.10), "trim": Vector3(0.10, 0.10, 0.11)},
+		"Cap": {"cut": "cap", "price": 36, "color": "Navy", "trim": Vector3(0.42, 0.030, 0.035)},
+		"Straw hat": {"cut": "straw", "price": 65, "color": "Mustard", "print": "straw", "size": Vector2(0.05, 0.05), "trim": Vector3(0.42, 0.030, 0.035)},
+		"Fedora": {"cut": "fedora", "price": 190, "color": "Charcoal", "trim": Vector3(0.20, 0.20, 0.21)},
+		"Cowboy hat": {"cut": "cowboy", "price": 420, "color": "Brown", "trim": Vector3(0.05, 0.025, 0.014)},
+		"Top hat": {"cut": "topper", "price": 1400, "color": "Charcoal", "trim": Vector3(0.10, 0.10, 0.11), "gloss": 0.25},
+		"Virtuoso top hat": {"cut": "topper", "price": 60000, "gems": true, "step": 12},
 	},
 	## parts: what art/play has of it. keys: the lowest and the highest. plate: where
 	## the name is, in metres along the keys, towards the strings and up, how it
@@ -83,23 +87,23 @@ const STOCK := {
 			"plate": {"at": Vector3(0.33, 0.181, 0.7742), "tilt": 79.0, "size": 0.025}},
 		"Yomomma": {"price": 900, "what": "A slim stage piano with all 88 keys", "parts": ["yomomma"], "lacquer": false, "keys": [21, 108], "voice": 1,
 			"plate": {"at": Vector3(-0.21, 0.262, 0.7712), "tilt": 85.0, "size": 0.032}},
-		"Chickenwing": {"price": 2800, "what": "An old upright that has seen things", "parts": ["chickenwing"], "lacquer": false, "keys": [21, 108], "voice": 2, "tall": true,
+		"Chickenwing": {"price": 4500, "what": "An old upright that has seen things", "parts": ["chickenwing"], "lacquer": false, "keys": [21, 108], "voice": 2, "tall": true,
 			"plate": {"at": Vector3(0, 0.1600, 0.818), "tilt": 5.0, "size": 0.048}},
-		"Fusilli": {"price": 7000, "what": "A baby grand on twisted legs", "parts": ["fusilli"], "lacquer": true, "keys": [21, 108], "voice": 3,
+		"Fusilli": {"price": 18000, "what": "A baby grand on twisted legs", "parts": ["fusilli"], "lacquer": true, "keys": [21, 108], "voice": 3,
 			"plate": {"at": Vector3(0, 0.1645, 0.815), "tilt": 4.0, "size": 0.052}},
-		"Steinerbach": {"price": 16000, "what": "The concert grand", "parts": ["steinerbach"], "lacquer": true, "keys": [21, 108], "voice": 4,
+		"Steinerbach": {"price": 75000, "what": "The concert grand", "parts": ["steinerbach"], "lacquer": true, "keys": [21, 108], "voice": 4,
 			"plate": {"at": Vector3(0, 0.1645, 0.815), "tilt": 4.0, "size": 0.052}},
-		"Balding": {"price": 28000, "what": "The concert grand, with a candelabra", "parts": ["steinerbach", "candelabra"], "lacquer": true, "keys": [21, 108], "voice": 5,
+		"Balding": {"price": 180000, "what": "The concert grand, with a candelabra", "parts": ["steinerbach", "candelabra"], "lacquer": true, "keys": [21, 108], "voice": 5,
 			"plate": {"at": Vector3(0, 0.1645, 0.815), "tilt": 4.0, "size": 0.052}},
 	},
 	## The dark and the pale fibres of the wood. Paint has the same for both.
 	"Finish": {
 		"Black": {"price": 0, "fibres": []},
-		"White": {"price": 900, "fibres": [Vector3(0.68, 0.67, 0.63), Vector3(0.68, 0.67, 0.63)]},
-		"Walnut": {"price": 1200, "fibres": [Vector3(0.016, 0.007, 0.004), Vector3(0.150, 0.066, 0.029)]},
-		"Mahogany": {"price": 1200, "fibres": [Vector3(0.034, 0.004, 0.002), Vector3(0.200, 0.034, 0.014)]},
-		"Red": {"price": 1600, "fibres": [Vector3(0.27, 0.006, 0.008), Vector3(0.27, 0.006, 0.008)]},
-		"Midnight blue": {"price": 1600, "fibres": [Vector3(0.004, 0.011, 0.050), Vector3(0.004, 0.011, 0.050)]},
+		"White": {"price": 3000, "fibres": [Vector3(0.68, 0.67, 0.63), Vector3(0.68, 0.67, 0.63)]},
+		"Walnut": {"price": 6000, "fibres": [Vector3(0.016, 0.007, 0.004), Vector3(0.150, 0.066, 0.029)]},
+		"Mahogany": {"price": 9000, "fibres": [Vector3(0.034, 0.004, 0.002), Vector3(0.200, 0.034, 0.014)]},
+		"Red": {"price": 14000, "fibres": [Vector3(0.27, 0.006, 0.008), Vector3(0.27, 0.006, 0.008)]},
+		"Midnight blue": {"price": 22000, "fibres": [Vector3(0.004, 0.011, 0.050), Vector3(0.004, 0.011, 0.050)]},
 	},
 }
 

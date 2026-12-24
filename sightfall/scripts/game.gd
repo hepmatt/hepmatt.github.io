@@ -5,6 +5,8 @@ extends Control
 const LEAD_IN := 3.0
 const HEADER := 58.0
 const QUALITY := ["Perfect", "Good", "OK"]
+const HELD_BREATH := 1.0  # seconds between the last note and the applause
+const APPLAUSE := 1.6  # seconds before the report covers it
 
 var judge: Judge
 var chart := {}
@@ -40,7 +42,9 @@ var _fold := false  # a key counts in any octave
 var _prompt := false
 var _misses_in_a_row := 0
 var _missed_at := -9.0
+var _offer := -1  # the number of a place that wants the player from now on
 var _meter: Meter
+var _audience: Audience  # only for a performance that counts
 var _switch: Button
 var _heard: Array = []  # song notes sounding because the player hit them
 
@@ -80,8 +84,10 @@ func _ready() -> void:
 	_name_chords()
 	Stage.clear_top = (_strip.offset_bottom if _strip else HEADER) / size.y
 	Stage.show_song(_low, _high, _spell_keys(), _fold, _mood, chart.notes + chart.rest)
+	if not App.demo and not waiting and not t:
+		_audience = Audience.new(Career.venue(App.scores), Career.draw(App.scores, Career.at(App.scores)))
 	if not App.demo:
-		_meter = Meter.new(judge)
+		_meter = Meter.new(judge, _audience)
 		_meter.position = Vector2(20, (_strip.offset_bottom if _strip else HEADER) + 18)
 		_word_y = _meter.position.y + _meter.size.y + 34
 		add_child(_meter)
@@ -216,6 +222,8 @@ func _pick_view() -> void:
 func _process(delta: float) -> void:
 	if not over and not get_tree().paused:
 		_advance(delta)
+	if _audience and not over:
+		_audience.update(_mood.form, _mood.heat, now / maxf(chart.length, 1.0), delta)
 	_word_age += delta
 	_switch.text = ("Running slowly? " if Stage.slow and not Stage.practice else "") + App.other_view() + " view (V)"
 	_guide_stage(delta)
@@ -267,8 +275,8 @@ func _advance(delta: float) -> void:
 	_play_rest()
 	if App.demo:
 		_play_demo()
-	if judge.finished() and now > chart.length + 0.8:
-		_finish()
+	if judge.finished():
+		_end(now - chart.length)
 
 
 ## Keeps the notes in step with the recording, which is the true clock.
@@ -400,6 +408,19 @@ func _set_paused(on: bool) -> void:
 		_overlay = null
 
 
+## After the last note nobody moves for a moment. Then they applaud, and then
+## the report comes up over it.
+func _end(since: float) -> void:
+	if _audience == null:
+		if since > 0.8:
+			_finish()
+		return
+	if since > HELD_BREATH * rate and _audience.claps == 0.0:
+		Stage.crowd.applaud(Career.quality(judge.accuracy()))
+	if since > (HELD_BREATH + APPLAUSE) * rate:
+		_finish()
+
+
 func _finish() -> void:
 	over = true
 	_recording.stop()
@@ -439,7 +460,8 @@ func _keep_score(report: Dictionary, head: Control, list: Control) -> String:
 	var from := Scores.total(App.scores)
 	var how := Scores.way("Arcade" if _fold else "Virtuoso", App.settings.diff, App.settings.hand)
 	var beat := Scores.add(App.scores, Scores.song_key(App.song), how, roundi(rate * 100), report)
-	var earned := Purse.pay(App.scores, beat.worth)
+	var night := Career.perform(App.scores, Scores.song_key(App.song), Career.LEVEL["Arcade" if _fold else "Virtuoso"][App.settings.diff], roundi(rate * 100), chart.length, report.accuracy, _audience.most, beat.full)
+	Purse.pay(App.scores, night.pay)
 	App.save_scores()
 	var old: Dictionary = beat.before
 	var text := "First score saved"
@@ -457,7 +479,11 @@ func _keep_score(report: Dictionary, head: Control, list: Control) -> String:
 	list.add_child(bar)
 	bar.reached.connect(_celebrate)
 	bar.gain(beat.worth, beat.full)
-	return "Shop: +%s, you have %s" % [Purse.dollars(earned), Purse.dollars(Purse.money(App.scores))]
+	list.add_child(VenueBar.new(night))
+	if night.offer >= 0:
+		_celebrate()
+		_offer = night.offer
+	return "Shop: you have %s" % Purse.dollars(Purse.money(App.scores))
 
 
 ## The fire shoots up, sparks fly from every key and a chord rolls upwards.
@@ -554,7 +580,13 @@ func _add_ways_out(list: VBoxContainer, first: Button, shop := "") -> void:
 		spend = App.button(shop, _leave.bind("performer"))
 		for c in ["font_color", "font_hover_color", "font_focus_color"]:
 			spend.add_theme_color_override(c, App.GOLD)
-	for b in [first, again, back, spend]:
+	var move: Button = null
+	if _offer >= 0:
+		move = App.paint(App.button("Go to %s" % Career.VENUES[_offer].name, func():
+			Career.choose(App.scores, _offer)
+			App.save_scores()
+			_leave("venues")), App.GOLD, App.INK)
+	for b in [move, first, again, back, spend]:
 		if b:
 			b.size_flags_horizontal = SIZE_EXPAND_FILL
 			row.add_child(b)

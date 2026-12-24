@@ -40,8 +40,9 @@ var settings := {"keyboard": 88, "own_sound": true, "mute": "In Arcade", "all_ke
 	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "graphics": "", "view": "Concert",
 	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}, "look": Wardrobe.DEFAULT}
 var settings_path := "user://settings.json"
-## Best results, the rank, money and what it bought, see Scores and Purse. They stay with the Windows user, so a new version
-## of the program finds them again.
+## Best results, the rank, money and what it bought, and the places to perform,
+## see Scores, Purse and Career. They stay with the Windows user, so a new
+## version of the program finds them again.
 var scores := {}
 var scores_path := "user://scores.json"
 var body := FontVariation.new()
@@ -99,6 +100,7 @@ func _ready() -> void:
 	if results is Dictionary:
 		scores = results
 	Purse.open(scores)
+	Career.open(scores)
 	settings.look = Wardrobe.tidy(settings.look, Purse.owned(scores))
 	get_tree().root.theme = _make_theme()
 	if _needs_restart() and "--restarted" not in OS.get_cmdline_user_args():

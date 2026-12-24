@@ -80,8 +80,10 @@ func _add_views() -> void:
 	_view_what.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	box.add_child(_view_what)
 	var look := App.button("Performer and shop: %s" % Purse.dollars(Purse.money(App.scores)), App.open_screen.bind("performer"))
-	look.size_flags_horizontal = SIZE_SHRINK_END
-	box.add_child(look)
+	var place := App.button("Playing at: %s" % Career.venue(App.scores).name, App.open_screen.bind("venues"))
+	for b in [place, look]:
+		b.size_flags_horizontal = SIZE_SHRINK_END
+		box.add_child(b)
 	add_child(box)
 	App.view_changed.connect(_explain_view)
 	_explain_view()

@@ -25,6 +25,10 @@ const SKINS := {"Fair": Vector3(1.12, 1.10, 1.08), "Tan": Vector3(0.86, 0.74, 0.
 const HAIR_COLORS := {"Black": Vector3(0.018, 0.016, 0.017), "Dark brown": Vector3(0.060, 0.032, 0.020), "Brown": Vector3(0.15, 0.075, 0.038),
 	"Auburn": Vector3(0.24, 0.060, 0.024), "Blonde": Vector3(0.56, 0.36, 0.16), "Silver": Vector3(0.46, 0.47, 0.49), "Violet": Vector3(0.20, 0.05, 0.36)}
 const ART := "res://art/look/"
+## What is worn over what.
+const OVER := {"Bottom": ["Top"], "Shoes": ["Bottom"]}
+const DEPTH := 0.02  # metres
+const UNDER := "Under"  # the t-shirt that shows in the neck of a sweatshirt
 
 
 ## A complete choice out of whatever was saved, by any version. Only what is
@@ -56,17 +60,24 @@ static func dress(look: Dictionary) -> Skeleton3D:
 	var who: String = PEOPLE[look.who]
 	var skeleton: Skeleton3D = load(ART + who + ".scn").instantiate()
 	var skin := skeleton.create_skin_from_rest_transforms()
-	var hidden := PackedByteArray()
-	var edge := Vector3(0, 0, 9)
+	var worn := {}
 	for slot in Goods.WORN:
-		if look[slot] == "":
+		if look[slot]:
+			worn[slot] = load(ART + who + "_" + Goods.find(look[slot]).cut + ".res")
+	var under: String = Goods.find(look.Top).get("under", "")
+	if under:
+		worn[UNDER] = load(ART + who + "_" + under + ".res")
+		_add(skeleton, skin, UNDER, _under(worn[UNDER], [_asks(worn.Top, under)]), _cloth(who + "_" + under, {"cut": under}))
+		skeleton.get_node(UNDER).material_override.set_shader_parameter("cloth", Goods.COLORS.White)
+	var edge := Vector3(0, 0, 9)
+	for slot in worn:
+		if slot == UNDER:
 			continue
-		var cut: String = who + "_" + Goods.find(look[slot]).cut
-		var mesh: Mesh = load(ART + cut + ".res")
-		_add(skeleton, skin, slot, mesh, _cloth(cut, Goods.find(look[slot])))
-		hidden = _either(hidden, mesh.get_meta("hides", PackedByteArray()))
-		edge = mesh.get_meta("edge", edge)
-	_add(skeleton, skin, "Body", _uncovered(load(ART + who + "_skin.res"), hidden),
+		var piece := Goods.find(look[slot])
+		var over: Array = OVER.get(slot, []).map(func(o): return _asks(worn[o], piece.cut))
+		_add(skeleton, skin, slot, _under(worn[slot], over), _cloth(who + "_" + piece.cut, piece))
+		edge = worn[slot].get_meta("edge", edge)
+	_add(skeleton, skin, "Body", _under(load(ART + who + "_skin.res"), worn.values().map(_asks.bind(""))),
 		_material(preload("res://shaders/person.gdshader"), {"base": who + "_skin_color", "light": who + "_skin_light"}))
 	var hair: String = HAIR[look.who][look.hair[look.who]]
 	var strands := _material(preload("res://shaders/strands.gdshader"), {"strands": "hair_" + hair})
@@ -120,33 +131,42 @@ static func tint(skeleton: Skeleton3D, look: Dictionary) -> void:
 			skeleton.get_node(slot).material_override.set_shader_parameter("cloth", Goods.color(look, look[slot]))
 
 
-# --- Skin under the clothes ---------------------------------------------------
+# --- Under the clothes --------------------------------------------------------
 
-## Every garment knows which corners of the skin it covers, one bit for each.
-static func _either(a: PackedByteArray, b: PackedByteArray) -> PackedByteArray:
-	if a.is_empty() or b.is_empty():
-		return b if a.is_empty() else a
-	var both := a.duplicate()  # a may still belong to a garment
-	for i in both.size():
-		both[i] |= b[i]
-	return both
+## What a garment asks of something under it, the skin or another cut: how far
+## and where to each corner has to give way over all the movements of playing,
+## in 127ths of DEPTH, and one bit for each corner that is out of sight for good.
+static func _asks(garment: Mesh, under: String) -> Array:
+	return garment.get_meta("under", {}).get(under, [])
 
 
-## The skin without the triangles that nobody can see. Left in, they would show
-## through wherever a sleeve comes close.
-static func _uncovered(mesh: Mesh, hidden: PackedByteArray) -> Mesh:
-	if hidden.is_empty():
+## The same surface, tucked under what is worn over it, and without the
+## triangles that nobody can see. Else it would show through wherever the cloth
+## comes close.
+static func _under(mesh: Mesh, asked: Array) -> Mesh:
+	asked = asked.filter(func(a): return not a.is_empty())
+	if asked.is_empty():
 		return mesh
 	var arrays := mesh.surface_get_arrays(0)
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var seen := PackedByteArray()
+	seen.resize(at.size())
+	seen.fill(1)
+	for i in at.size():
+		var most := Vector3()
+		for a in asked:
+			var way := Vector3(a[0].decode_s8(i * 3), a[0].decode_s8(i * 3 + 1), a[0].decode_s8(i * 3 + 2))
+			if way.length_squared() > most.length_squared():
+				most = way
+			if a[1][i >> 3] >> (i & 7) & 1:
+				seen[i] = 0
+		at[i] += most * (DEPTH / 127.0)
 	var all: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var kept := PackedInt32Array()
 	for i in range(0, all.size(), 3):
-		var out := false
-		for k in 3:
-			var at := all[i + k]
-			out = out or hidden[at >> 3] >> (at & 7) & 1 == 0
-		if out:
+		if seen[all[i]] or seen[all[i + 1]] or seen[all[i + 2]]:
 			kept.append_array([all[i], all[i + 1], all[i + 2]])
+	arrays[Mesh.ARRAY_VERTEX] = at
 	arrays[Mesh.ARRAY_INDEX] = kept
 	var rest := ArrayMesh.new()
 	rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

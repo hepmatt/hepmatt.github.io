@@ -1,22 +1,32 @@
 extends Node3D
-## The hall everything happens in. It stays loaded between screens, so moving
-## from the menu to a song is a camera move and not a cut.
+## The place everything happens in, one of those in Career. It stays loaded
+## between screens, so moving from the menu to a song is a camera move and not a
+## cut.
 ##
-## The hall, the instruments and the performer come from Blender with their light
+## The places, the instruments and the performer come from Blender with their light
 ## already worked out, see shaders/baked.gdshaderinc. Lights here only reach the
 ## lane and the keys. In practice view none of that is drawn.
 
 const PLAY := "play"
 const MENU := "menu"
 const LOOK := "look"
+const PLACE := "place"
 const NARROW := 26.0  # field of view in practice view
 const DARK := Color(0.004, 0.006, 0.006)
 const SLATE := Color(0.045, 0.062, 0.068)
 const HALL := 1.5  # brightness of the light from Blender
+## lamps: the color of the light on the performer and the instrument, which
+## come from Blender in the light of the hall. eye, at: where the camera stands
+## and looks to while the place is being chosen, from the performer's seat.
+const LOOKS := {
+	"hall": {"lamps": Vector3.ONE, "dark": DARK, "beam": true, "eye": Vector3(1.6, 6.4, 13.5), "at": Vector3(-4.6, 2.2, -4.0)},
+}
 
 var lane := Lane.new()
 var fire := Fire.new()
 var pianist := Pianist.new()
+var crowd := Crowd.new()
+var place := 0  # the number in Career.VENUES
 var now := 0.0  # where the song is, for the pianist
 var mood: Mood
 var level := "Low"
@@ -61,6 +71,8 @@ func _ready() -> void:
 	# In the tree from the start, also without a hall. Left outside, the stars
 	# outlive the renderer and the program crashes as it closes.
 	_band.add_child(pianist)
+	_band.add_child(crowd)
+	place = Career.at(App.scores)
 	pianist.rotation.y = -1.05
 	pianist.add_child(_glints)
 	add_child(_camera)
@@ -95,7 +107,7 @@ func set_level(name_: String) -> void:
 	var rich := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	var high := level == "High"
 	var low := level == "Low"
-	_world.background_color = SLATE if practice else DARK
+	_world.background_color = SLATE if practice else _look().dark
 	_world.fog_enabled = not practice
 	view.scaling_3d_scale = 0.75 if low and not practice else 1.0
 	view.msaa_3d = Viewport.MSAA_4X if high else (Viewport.MSAA_DISABLED if low and not practice else Viewport.MSAA_2X)
@@ -103,7 +115,7 @@ func set_level(name_: String) -> void:
 	_world.ssr_enabled = high and rich and not practice
 	_world.ssao_enabled = high and rich and not practice
 	_world.volumetric_fog_enabled = high and rich and not practice
-	_beam.visible = high and rich and not practice
+	_beam.visible = high and rich and not practice and _look().beam
 	fire.thin({"Low": 0.75, "Medium": 0.62, "High": 0.6}[level])
 	for i in _lamps.size():
 		_lamps[i].visible = not practice and (not low or i < 2)
@@ -168,8 +180,32 @@ func _build_world() -> void:
 		_lamps.append(o)
 
 func _build_set() -> void:
-	_set = load("res://art/set.scn").instantiate()
+	_set = load("res://art/places/%s.scn" % _art()).instantiate()
 	_band.add_child(_set)
+	crowd.fill(_art())
+
+
+func _art() -> String:
+	var art: String = Career.VENUES[place].art
+	return art if ResourceLoader.exists("res://art/places/%s.scn" % art) else "hall"
+
+
+func _look() -> Dictionary:
+	return LOOKS[_art()]
+
+
+## Another place. Only one is in memory at a time.
+func move_to(i: int) -> void:
+	if i == place:
+		return
+	place = i
+	if _set == null:
+		return
+	_band.remove_child(_set)
+	_set.free()
+	_build_set()
+	dress()
+	set_level(level)
 
 
 ## Shows the performer and the instrument as they are chosen, or as they are
@@ -214,6 +250,16 @@ func show_menu() -> void:
 	lane.hide_notes()
 
 
+## The camera stands back to show the place itself.
+func show_place() -> void:
+	_shot = PLACE
+	mood = null
+	_perform([])
+	lane.hide_notes()
+	if practice:
+		set_practice(false)
+
+
 ## The camera goes around the performer, who plays the given notes without a
 ## sound. Practice view has no performer, so the hall is there for as long as
 ## this lasts.
@@ -249,6 +295,8 @@ func _wanted() -> Transform3D:
 		return _wanted_around()
 	if _shot == MENU:
 		return Transform3D(Basis(), _band.position + Vector3(-1.2, 4.6, 10.2)).looking_at(_band.position + Vector3(-6.2, 1.5, -0.6))
+	if _shot == PLACE:
+		return Transform3D(Basis(), _band.position + _look().eye).looking_at(_band.position + _look().at)
 	var eye := Vector3(2.3 * k, 7.0 * k, 7.5 * k + lane.key_length())
 	return Transform3D(Basis(Vector3.RIGHT, -0.337), eye)
 
@@ -349,6 +397,8 @@ func _light_stage(delta: float) -> void:
 	pianist.move(now if _shot == PLAY else fmod(_clock, _length) if _shot == LOOK else _clock, _heat, delta)
 	_glints.shine(_heat, delta)
 	_instrument.burn(_heat)
+	crowd.visible = _shot != LOOK
+	crowd.live(_heat, delta)
 
 
 ## The fire flickers over everything in the hall. Reflections belong to a place
@@ -363,5 +413,5 @@ func _light_hall(warm: Color, delta: float) -> void:
 	for look in _baked:
 		look.set_shader_parameter("view", _near_menu)
 		look.set_shader_parameter("flame", Vector3(flame.r, flame.g, flame.b))
-		look.set_shader_parameter("lamps", HALL)
+		look.set_shader_parameter("lamps", HALL * _look().lamps)
 		look.set_shader_parameter("heat", _heat)
