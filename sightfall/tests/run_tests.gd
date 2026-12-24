@@ -849,6 +849,7 @@ func test_places() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		check(Stage.place == i and Stage._set.has_node("Bench") and Stage._set.has_node("FloorNear"), "%s is there" % Career.VENUES[i].name)
+		check(Stage._set.scene_file_path.ends_with(Career.VENUES[i].art + ".scn") and (i == 0) == Stage._set.get_meta("people").is_empty(), "with its own walls and listeners")
 		check(screen._go.disabled == (i > 2), "it can be played only when it is open")
 		var r: Rect2 = screen.find_children("*", "PanelContainer", true, false)[0].get_global_rect()
 		check(r.position.y >= 0.0 and r.end.y <= get_viewport().get_visible_rect().size.y, "the panel fits on the screen")

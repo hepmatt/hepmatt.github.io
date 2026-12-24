@@ -197,7 +197,7 @@ func live(flame: Vector3, heat: float, delta: float) -> void:
 	_calm = lerpf(_calm, moved, 1.0 - exp(-delta * 0.5))
 	if _spots:
 		_spots.set_shader_parameter("clock", _clock)
-		_spots.set_shader_parameter("lit", lerpf(0.10, 1.0, _calm))
+		_spots.set_shader_parameter("lit", lerpf(0.3, 1.0, _calm))
 	for look in _looks:
 		look.set_shader_parameter("clock", _clock)
 		look.set_shader_parameter("talk", 0.72 * (1.0 - hush))
