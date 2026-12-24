@@ -38,9 +38,9 @@ const PC_KEYS := {KEY_A: 0, KEY_W: 1, KEY_S: 2, KEY_E: 3, KEY_D: 4, KEY_F: 5, KE
 
 var settings := {"keyboard": 88, "own_sound": true, "mute": "In Arcade", "all_keys": false, "own_volume": 0.9, "rest_volume": 0.45, "spacing": 1.0,
 	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "graphics": "", "view": "Concert",
-	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}}
+	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}, "look": Wardrobe.DEFAULT}
 var settings_path := "user://settings.json"
-## Best results, see Scores. They stay with the Windows user, so a new version
+## Best results, the rank, money and what it bought, see Scores and Purse. They stay with the Windows user, so a new version
 ## of the program finds them again.
 var scores := {}
 var scores_path := "user://scores.json"
@@ -98,6 +98,8 @@ func _ready() -> void:
 	var results = read_json(scores_path)
 	if results is Dictionary:
 		scores = results
+	Purse.open(scores)
+	settings.look = Wardrobe.tidy(settings.look, Purse.owned(scores))
 	get_tree().root.theme = _make_theme()
 	if _needs_restart() and "--restarted" not in OS.get_cmdline_user_args():
 		_restart()
@@ -428,6 +430,14 @@ func paint(b: Button, bg: Color, fg: Color) -> Button:
 		b.add_theme_color_override(c, fg)
 	b.add_theme_color_override("font_disabled_color", Color(IVORY, 0.4))
 	return b
+
+
+## A button that shows nothing but a color, framed when it is the chosen one.
+func swatch(b: Button, color: Color, chosen: bool) -> void:
+	for state in ["normal", "hover", "pressed"]:
+		var look := box(color, GOLD if chosen else Color(1, 1, 1, 0.6 if state == "hover" else 0.22), 12, 3 if chosen else 1)
+		look.set_corner_radius_all(6)
+		b.add_theme_stylebox_override(state, look)
 
 
 ## The dark panes that everything on top of the hall is written on.

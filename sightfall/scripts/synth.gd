@@ -11,6 +11,8 @@ var _samples := {}
 var _player := AudioStreamPlayer.new()
 var _voices: Array = []
 var _pedal := false
+var _room := AudioEffectReverb.new()
+var _warmth := AudioEffectLowShelfFilter.new()
 
 
 func _ready() -> void:
@@ -20,8 +22,29 @@ func _ready() -> void:
 	var poly := AudioStreamPolyphonic.new()
 	poly.polyphony = 96
 	_player.stream = poly
+	var bus := AudioServer.bus_count
+	AudioServer.add_bus(bus)
+	AudioServer.set_bus_name(bus, "Piano")
+	AudioServer.add_bus_effect(bus, _warmth)
+	AudioServer.add_bus_effect(bus, _room)
+	_warmth.cutoff_hz = 260.0
+	_room.damping = 0.6
+	_room.hipass = 0.15
+	sound_like(0)
+	_player.bus = "Piano"
 	add_child(_player)
 	_player.play()
+
+
+## A better instrument has a hair more warmth and room, from 0 for the first to
+## 5 for the last. The tone and the tuning are the same on all of them.
+func sound_like(step: int) -> void:
+	var bus := AudioServer.get_bus_index("Piano")
+	AudioServer.set_bus_effect_enabled(bus, 0, step > 0)
+	AudioServer.set_bus_effect_enabled(bus, 1, step > 0)
+	_warmth.gain = 1.0 + 0.04 * step
+	_room.room_size = 0.25 + 0.10 * step
+	_room.wet = 0.018 * step
 
 
 func note_on(midi: int, velocity: float, owner_name: String, volume: float, cents := 0.0) -> void:

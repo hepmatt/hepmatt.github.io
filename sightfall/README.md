@@ -3,7 +3,7 @@
 Learn piano pieces from sheet music. Notes slide down the lane as glass pills with their letter on them, and a MIDI piano plays them.
 Built with Godot 4.8 (GDScript, no plugins).
 
-![Canon in D in Arcade, with the lane, the fire, the running score and the player at the piano](docs/arcade.jpg)
+![Canon in D in Arcade, with the lane, the fire, the running score and a player in a Hawaiian shirt at a white baby grand](docs/arcade.jpg)
 
 ## Play it on Windows
 
@@ -13,9 +13,11 @@ Download `sightfall-windows.zip` from the [latest release](https://github.com/he
 2. Plug the piano into the laptop by USB and switch it on. The menu says when it is found.
 3. Close other music programs first. Windows usually lets only one program use a MIDI device.
 
+**Updating:** replace only `Sightfall.exe` in the folder you already have, and keep the `Songs` folder. Nothing else changes.
+
 Without a piano, the letter keys A to L play the white keys, for a quick look.
 
-Songs you add go in the `Songs` folder beside `Sightfall.exe`. Copy the whole Sightfall folder to move your songs to another computer. Settings, learned scales, scores and your rank stay with the Windows user, so a new version finds them again. To take scores to another computer, copy `scores.json` from `%APPDATA%\Sightfall`.
+Songs you add go in the `Songs` folder beside `Sightfall.exe`. Copy the whole Sightfall folder to move your songs to another computer. Settings, learned scales, scores, your rank, your money and what you bought stay with the Windows user, so a new version finds them again. To take scores and money to another computer, copy `scores.json` from `%APPDATA%\Sightfall`.
 
 ## Two ways to play
 
@@ -37,18 +39,21 @@ Songs you add go in the `Songs` folder beside `Sightfall.exe`. Copy the whole Si
 
 In Arcade your own keys are muted, so you only hear the song. When you hit a note, it sounds as it does in the song. The game reminds you to turn the piano's own volume down. **Mute my own playing** in Settings changes this to always or never.
 
-## Add a song
+## Add your own song
 
-Choose **Add sheet music**, or drop a file on the window.
+1. Get the sheet as a file. MusicXML or MIDI is read exactly. A PDF works if it is clean, printed notation.
+2. Choose **Add sheet music** on the first screen and pick the file, or drop the file on the window. A PDF takes a few seconds per page.
+3. The song appears under **My songs**. If the game names bars whose rhythm may be wrong, compare those with the sheet.
+4. If the hands are the wrong way round, choose **Swap hands**.
+
+**What a PDF needs.** The PDF reader was made and tested with piano notation printed from Ultimate Guitar, and with nothing else. Expect mistakes with sheets from other places. It can't read photos or scans of paper, pictures taken with a phone, handwriting or guitar tab. It adds up the rhythm of every bar and lists the bars that do not fit, but it can't notice a wrong pitch in a bar that adds up. So if you can get the same song as MusicXML or MIDI, use that.
 
 | File | What happens |
 | --- | --- |
-| PDF printed from Ultimate Guitar (piano notation) | The notes are read from the pictures. This takes a few seconds per page. |
 | MusicXML (.musicxml, .xml, .mxl) | Read exactly. The best choice when you can get it. |
 | MIDI (.mid) | Read exactly, hands split by track or by pitch. |
+| PDF printed from Ultimate Guitar (piano notation) | The notes are read from the pictures, with the limits above. |
 | Chords over lyrics (.txt, or a PDF with real text) | Chords only, with no written rhythm. |
-
-The PDF reader was built on clean computer-made notation. It does not read photos, handwriting or guitar tab. After reading, it adds up the rhythm of every bar and lists the bars that do not fit. A wrong pitch in a bar that adds up is not caught, so compare with the sheet if something sounds off.
 
 ## The sheet music
 
@@ -92,11 +97,27 @@ Turn on **Hide the letters** in Settings to play without the note names.
 
 ## Two views
 
-**Concert view** is the full stage: the hall, the grand piano with its player, and the fire. **Practice view** strips all of that away and leaves the lane, the notes, the keys and the sheet music, seen from higher up so that they fill the screen. It is the calmest to learn with and the lightest on the computer.
+**Concert view** is the full stage: the hall, the performer and the fire. **Practice view** strips all of that away and leaves the lane, the notes, the keys and the sheet music, seen from higher up so that they fill the screen. It is the calmest to learn with and the lightest on the computer.
 
 Press **V** to switch at any time, also in the middle of a song. The same buttons are on the first screen, in Settings and in the pause menu.
 
 ![The Minuet in G in the practice view: only the lane, the notes, the keys and the sheet music](docs/practice.jpg)
+
+## Your performer and the shop
+
+![The shop, with the white and gold Virtuoso outfit tried on at the grand piano with the candelabra](docs/shop.jpg)
+
+**Performer and shop**, under the view buttons on the first screen, is where you choose who plays on the stage, what they wear and what they play on. Choose a woman or a man, then skin and hair. That is free, and so are a plain t-shirt, an A-shirt, jeans, shorts and sneakers. Everything else costs **performance money**, which you earn by playing.
+
+- **Earning:** every 100 points that a song adds to your total pay $1. So a first try or a new best pays in full and a replay pays a quarter, Virtuoso pays double, and a lower speed pays less. The report says what you earned. If you played before there was a shop, you start with what those points are worth.
+- **Clothes:** hats, tops, bottoms and shoes that you can mix, from striped t-shirts and flip flops to Hawaiian shirts, dress shirts and suits. Most of them come in twelve colors, and buying one gives you all of its colors.
+- **Instruments:** everybody starts on the Plastio, a small keyboard with 61 keys. After it come the Yomomma, the Chickenwing, the Fusilli, the Steinerbach and the Balding, a concert grand with a candelabra whose flames grow with the fire. Each one adds a hair of warmth and room to the sound. The tone and the tuning are the same on all of them, and your own keyboard plays the same.
+- **Finishes:** black, white, walnut, mahogany, red or midnight blue, for the three grand pianos.
+- **The Virtuoso outfit:** white and gold, with tails and a top hat, covered in sequins and stones that light up as the fire grows. It takes a lot of money and the rank of Maestro.
+
+Anything can be tried on before you buy. The performer plays the selected song meanwhile. Drag the picture to turn it, and press **Full fire** to see how it looks when you play your best.
+
+Spending never lowers your rank. The money has nothing to do with real money. None of this changes how the game plays, and it costs a small laptop next to nothing. The practice view shows no performer.
 
 ## Detail
 
@@ -112,7 +133,14 @@ The light and shadows in the hall were worked out in Blender beforehand and are 
 
 ## Play with the real recording
 
-Pick a song, choose the recording (MP3, OGG or WAV), then tap Space or a piano key on the first beat of each bar. The notes then follow the recording, also when it is slowed down.
+The game can play your own audio file along with the notes. It works for songs you added yourself.
+
+1. Get the song as an MP3, OGG or WAV file that you own. **M4A files, which is what Apple sells, do not work.** Turn one into an MP3 first, for example in iTunes for Windows with File, Convert, Create MP3 Version. Songs from a streaming subscription, such as Apple Music or Spotify, are locked and can't be used.
+2. Select the song under **My songs**, choose **Add a recording** and pick the file.
+3. The screen **Line up the recording** opens. Choose **Start the recording**, then tap Space or any piano key on the first beat of every bar. The big number is the bar to tap next, and bar 1 is the first bar on the sheet, so wait through an intro that the sheet doesn't have. Eight bars are enough if the tempo is steady. Tap the whole song if it drifts.
+4. Choose **Save**. Back on the first screen, make sure that **Play my recording along with the notes** is on and that **Wait for me** is off. A recording can't stop and wait, so it stays silent while **Wait for me** is on.
+
+The notes then follow the recording, also when it is slowed down. If it feels off, choose **Line up recording** and tap again.
 
 ## Code map
 
@@ -124,7 +152,10 @@ Pick a song, choose the recording (MP3, OGG or WAV), then tap Space or a piano k
 | `scripts/stage.gd` | The hall: lights, camera, views and levels of detail. Stays loaded between screens |
 | `scripts/lane.gd`, `shapes.gd` | Lane, keys, pills, letters, sparks, and the meshes for them |
 | `scripts/fire.gd` | Flames along the lane, shards |
-| `scripts/pianist.gd` | Puts the hands of the player at the grand piano on the notes |
+| `scripts/pianist.gd` | Puts the hands of the performer on the notes |
+| `scripts/goods.gd`, `purse.gd` | What the shop has and costs, and the money |
+| `scripts/performer.gd` | The screen to choose, try on and buy |
+| `scripts/wardrobe.gd`, `instrument.gd`, `glints.gd` | Dress the performer, build the instrument, and the stars on the stones |
 | `scripts/meter.gd`, `report.gd`, `report_view.gd` | Running score, and the report at the end |
 | `scripts/scores.gd`, `rank_bar.gd`, `score_board.gd` | Best scores and the rank: the rules, the bar, the table |
 | `scripts/judge.gd` | Which key press counts for which note |
@@ -148,5 +179,5 @@ Open the folder in Godot 4.8 to change the game. Export with the "Windows" prese
 - Piano sound: Salamander Grand Piano by Alexander Holm, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Reduced to one velocity layer, every third note, shortened and resampled.
 - Fonts: Besley and Libre Franklin (SIL Open Font License), accidentals from DejaVu Sans. See `fonts/LICENSES.txt`.
 - Music symbols: Bravura by Steinberg (SIL Open Font License).
-- The player at the piano is built from MakeHuman's base mesh, rig, skin, hair, suit and shoes (CC0, http://www.makehumancommunity.org). The hall, the grand piano, the other instruments and the fire were made for this game, the hall and piano in Blender.
+- The player at the piano is built from MakeHuman's base mesh, rig, skin, hair, clothes and shoes (CC0, http://www.makehumancommunity.org). The hats, the flip flops, the shorts, the tails and all prints were made for this game, and so were the hall, the instruments and the fire, most of it in Blender. The names on the instruments are jokes and belong to no maker.
 - The starter songs are traditional or in the public domain, in simple arrangements made for this game.

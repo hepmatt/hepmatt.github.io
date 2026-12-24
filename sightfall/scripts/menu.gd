@@ -62,7 +62,7 @@ func _ready() -> void:
 	cols.add_child(_build_song())
 	_add_views()
 	_dialog(_sheets, "Add sheet music", ["*.pdf,*.musicxml,*.mxl,*.xml,*.mid,*.midi,*.txt;Sheet music"], _import)
-	_dialog(_audio, "Choose your recording", ["*.mp3,*.ogg,*.wav;Audio files"], func(p): _attach(p[0]))
+	_dialog(_audio, "Choose your recording", ["*.mp3,*.ogg,*.wav,*.m4a;Audio files"], func(p): _attach(p[0]))
 	_sheets.file_mode = FileDialog.FILE_MODE_OPEN_FILES
 	get_window().files_dropped.connect(_dropped)
 	_refresh()
@@ -79,6 +79,9 @@ func _add_views() -> void:
 	_view_what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_view_what.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	box.add_child(_view_what)
+	var look := App.button("Performer and shop: %s" % Purse.dollars(Purse.money(App.scores)), App.open_screen.bind("performer"))
+	look.size_flags_horizontal = SIZE_SHRINK_END
+	box.add_child(look)
 	add_child(box)
 	App.view_changed.connect(_explain_view)
 	_explain_view()
@@ -392,7 +395,7 @@ func _start(watch: bool) -> void:
 func _dropped(paths: PackedStringArray) -> void:
 	var sheets := PackedStringArray()
 	for p in paths:
-		if p.get_extension().to_lower() in Recording.EXT:
+		if p.get_extension().to_lower() in Recording.EXT + Recording.APPLE:
 			_attach(p)
 		else:
 			sheets.append(p)

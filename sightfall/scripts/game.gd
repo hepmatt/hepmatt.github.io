@@ -414,8 +414,9 @@ func _finish() -> void:
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(title)
 	list.add_child(head)
+	var shop := ""
 	if not App.training and not judge.wait and judge.hits() > 0:
-		_keep_score(report, head, list)
+		shop = _keep_score(report, head, list)
 	if App.training:
 		for l in _training_result():
 			list.add_child(App.label(l, 19, App.GOLD))
@@ -426,17 +427,19 @@ func _finish() -> void:
 	list.add_child(advice)
 	if report.delay:
 		list.add_child(_correction(report))
-	_add_ways_out(list, null)
+	_add_ways_out(list, null, shop)
 	_switch.visible = false
 	if _meter:
 		_meter.visible = false
 
 
-## Saves the run, says how it compares and moves the rank on.
-func _keep_score(report: Dictionary, head: Control, list: Control) -> void:
+## Saves the run, says how it compares, moves the rank on and pays. Returns what
+## the way to the shop says.
+func _keep_score(report: Dictionary, head: Control, list: Control) -> String:
 	var from := Scores.total(App.scores)
 	var how := Scores.way("Arcade" if _fold else "Virtuoso", App.settings.diff, App.settings.hand)
 	var beat := Scores.add(App.scores, Scores.song_key(App.song), how, roundi(rate * 100), report)
+	var earned := Purse.pay(App.scores, beat.worth)
 	App.save_scores()
 	var old: Dictionary = beat.before
 	var text := "First score saved"
@@ -454,6 +457,7 @@ func _keep_score(report: Dictionary, head: Control, list: Control) -> void:
 	list.add_child(bar)
 	bar.reached.connect(_celebrate)
 	bar.gain(beat.worth, beat.full)
+	return "Shop: +%s, you have %s" % [Purse.dollars(earned), Purse.dollars(Purse.money(App.scores))]
 
 
 ## The fire shoots up, sparks fly from every key and a chord rolls upwards.
@@ -538,14 +542,19 @@ func _open_overlay(wide: float) -> VBoxContainer:
 	return list
 
 
-func _add_ways_out(list: VBoxContainer, first: Button) -> void:
+func _add_ways_out(list: VBoxContainer, first: Button, shop := "") -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	var again := App.button("Play it now" if App.demo else "Start again", func():
 		App.demo = false
 		_leave("game"))
 	var back := App.button("Back to scales" if App.training else "Back to songs", _leave.bind("training" if App.training else "menu"))
-	for b in [first, again, back]:
+	var spend: Button = null
+	if shop:
+		spend = App.button(shop, _leave.bind("performer"))
+		for c in ["font_color", "font_hover_color", "font_focus_color"]:
+			spend.add_theme_color_override(c, App.GOLD)
+	for b in [first, again, back, spend]:
 		if b:
 			b.size_flags_horizontal = SIZE_EXPAND_FILL
 			row.add_child(b)

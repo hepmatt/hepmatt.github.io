@@ -1,5 +1,8 @@
 extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
+## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
+
+const TESTS := ["theory", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "performer", "keeping_scores"]
 
 var failed := 0
 var ran := 0
@@ -16,27 +19,10 @@ func _ready() -> void:
 	App.settings_path = "user://test_settings.json"
 	App.scores_path = "user://test_scores.json"
 	App.scores = {}
-	test_theory()
-	test_repeats()
-	test_musicxml()
-	test_midi()
-	test_builtin_songs()
-	test_difficulties()
-	test_arcade()
-	test_keyboard_size()
-	test_judge()
-	test_report()
-	test_scores()
-	test_chord_sheets()
-	test_recording()
-	test_mood()
-	test_scales()
-	test_engraver()
-	test_library()
-	await test_midi_input()
-	await test_arcade_play()
-	await test_views()
-	await test_keeping_scores()
+	var wanted := OS.get_cmdline_user_args()
+	for name_ in TESTS:
+		if wanted.is_empty() or name_ in wanted:
+			await call("test_" + name_)
 	print("%d checks, %d failed" % [ran, failed])
 	get_tree().quit(1 if failed else 0)
 
@@ -341,7 +327,7 @@ func test_keeping_scores() -> void:
 		for n in game.judge.notes:
 			game.judge.press(n.m, n.t + late)
 		game._finish()
-		said.append(" ".join(game._overlay.find_children("*", "Label", true, false).map(func(l): return l.text)))
+		said.append(" ".join(game._overlay.find_children("*", "Label", true, false).map(func(l): return l.text)) + " ".join(game._overlay.find_children("*", "Button", true, false).map(func(b): return b.text)))
 		game.queue_free()
 		await get_tree().process_frame
 	Synth.silence()
@@ -349,6 +335,7 @@ func test_keeping_scores() -> void:
 	var id := Scores.song_key(App.song)
 	var saved: Dictionary = App.read_json(App.scores_path)
 	check(Scores.percent(Scores.best(saved, id, "Arcade Easy", 100)) == 100, "and the best is on disk")
+	check(said[0].contains("Shop: +$") and Purse.money(saved) > 0 and absf(Purse.money(saved) - Scores.total(saved) / 100.0) < 2.0, "with the money: $%d" % Purse.money(saved))
 	App.settings.wait = true
 	var game: Control = load("res://scenes/game.tscn").instantiate()
 	add_child(game)
@@ -418,6 +405,7 @@ func test_library() -> void:
 	tone.save_to_wav("user://tone.wav")
 	check(Recording.attach(s, "user://tone.wav") == "" and Recording.stream(s) != null, "attaches a recording")
 	check(Recording.attach(s, "user://my_tune.txt") != "", "refuses a recording that is not audio")
+	check(Recording.attach(s, "user://song.m4a").contains("MP3"), "says what to do with a song from Apple")
 	s["taps"] = [[0, 0.5], [1, 1.5]]
 	App.save_song(s)
 	var again := song("my tune")
@@ -624,3 +612,195 @@ func test_engraver() -> void:
 	sheet.swing = false
 	w = Engraver.write(range(3).map(func(i): return note.call(i / 3.0, 1.0 / 3, 67, "G")), sheet)
 	check(w.chords.all(func(c): return c.three and c.flags == 1) and w.beams.size() == 1, "a triplet")
+
+
+func test_goods() -> void:
+	var names_ := []
+	for slot in Goods.SLOTS:
+		var rack := Goods.by_price(slot)
+		names_ += rack
+		check(rack.size() == Goods.STOCK[slot].size() and Goods.STOCK[slot][rack[0]].price <= Goods.STOCK[slot][rack[-1]].price, "%s hang from cheap to dear" % slot)
+		check(slot == "Hat" or Goods.STOCK[slot][rack[0]].price == 0, "everybody has something for %s" % slot)
+		for name_ in rack:
+			var it := Goods.find(name_)
+			check(not it.has("color") or Goods.COLORS.has(it.color), "%s has a known color" % name_)
+			check(slot not in Goods.WORN or it.has("color") != it.has("gems"), "%s has one color to choose, or gems" % name_)
+	var once := {}
+	for name_ in names_:
+		once[name_] = true
+	check(once.size() == names_.size(), "no two things share a name")
+	check(Goods.find("Kazoo").is_empty() and not Goods.owns({}, "Kazoo"), "what isn't sold isn't owned")
+	check(Goods.by_price("Instrument") == ["Plastio", "Yomomma", "Chickenwing", "Fusilli", "Steinerbach", "Balding"], "the instruments go up in order")
+	for slot in Goods.VIRTUOSO:
+		check(Goods.STOCK[slot][Goods.VIRTUOSO[slot]].has("gems") and Goods.by_price(slot)[-1] == Goods.VIRTUOSO[slot], "nothing beats the Virtuoso outfit on %s" % slot)
+
+
+func test_purse() -> void:
+	var new := {}
+	Purse.open(new)
+	check(Purse.money(new) == 0 and Purse.owned(new).is_empty(), "a new player starts with nothing")
+	var data := {"total": 45670}
+	Purse.open(data)
+	check(Purse.money(data) == 456, "earlier points are worth money: %d" % Purse.money(data))
+	Purse.open(data)
+	check(Purse.money(data) == 456, "but only once")
+	check(Purse.pay(data, 1) == 1 and Purse.pay(data, 8000) == 80 and Purse.pay(data, 0) == 0 and Purse.money(data) == 537, "runs pay a dollar for a hundred points")
+	check(Purse.hurdle(data, "Fedora") == "$63 more to go" and not Purse.buy(data, "Fedora"), "too dear: " + Purse.hurdle(data, "Fedora"))
+	check(Purse.buy(data, "Dress shirt") and Purse.money(data) == 57 and Goods.owns(Purse.owned(data), "Dress shirt"), "bought")
+	check(not Purse.buy(data, "Dress shirt") and Purse.money(data) == 57 and not Purse.buy(data, "Jeans") and not Purse.buy(data, "Kazoo"), "nothing is paid for twice, or for nothing")
+	check(Scores.total(data) == 45670, "spending leaves the rank alone")
+	data.money = 99999
+	check(Purse.hurdle(data, "Virtuoso tailcoat") == "For the rank of Maestro I and up" and not Purse.buy(data, "Virtuoso tailcoat"), "money alone does not buy the last outfit")
+	data.total = 1000000
+	check(Purse.buy(data, "Virtuoso tailcoat"), "a Maestro can")
+	# As it comes back from the file.
+	data = JSON.parse_string(JSON.stringify(data))
+	Purse.open(data)
+	check(Purse.money(data) == 84999 and Goods.owns(Purse.owned(data), "Virtuoso tailcoat") and Purse.buy(data, "Cap"), "the same after saving")
+	check(Purse.dollars(1240) == "$1,240", "prices are easy to read")
+
+
+func test_wardrobe() -> void:
+	check(Wardrobe.tidy({}, {}) == Wardrobe.DEFAULT, "nothing saved gives the first look")
+	var saved := {"who": "Man", "skin": 7, "Finish": "Plaid", "hair": {"Man": "Bob", "Woman": "Bob"}, "color": {"Jeans": "Red", "Cap": "Beige", "Kazoo": "Red"}, "clothes": "Concert suit",
+		"Hat": "Cap", "Top": "Suit jacket", "Bottom": "Gym shorts", "Shoes": "", "Instrument": "Fusilli"}
+	var odd := Wardrobe.tidy(saved, {"Cap": true})
+	check(odd.who == "Man" and odd.Hat == "Cap" and odd.Bottom == "Gym shorts" and odd.hair.Woman == "Bob" and odd.color == {"Jeans": "Red"}, "keeps what it knows")
+	check(odd.skin == "Tan" and odd.Finish == "Black" and odd.hair.Man == "Short" and odd.Shoes == "Sneakers" and not odd.has("clothes"), "and replaces what it doesn't")
+	check(odd.Top == "Plain t-shirt" and odd.Instrument == "Plastio", "what isn't owned stays in the shop")
+	var there := func(body: Skeleton3D) -> bool:
+		var whole := true
+		for part in body.get_children():
+			whole = whole and part.mesh and part.mesh.get_faces().size() > 0
+			var pictures: Array = {"Body": ["base", "light"], "Hair": ["strands"]}.get(str(part.name), ["light"])
+			for picture in pictures:
+				whole = whole and part.material_override.get_shader_parameter(picture) is Texture2D
+		return whole
+	for who in Wardrobe.PEOPLE:
+		var look := Wardrobe.tidy({"who": who}, {})
+		for hair in Wardrobe.HAIR[who]:
+			look.hair[who] = hair
+			var body := Wardrobe.dress(look)
+			check(body.get_child_count() == 5 and there.call(body), "%s, %s is all there" % [who, hair])
+			body.free()
+		for slot in Goods.WORN:
+			var usual: String = look[slot]
+			for name_ in Goods.STOCK[slot]:
+				look[slot] = name_
+				var body := Wardrobe.dress(look)
+				var it := Goods.find(name_)
+				var material: ShaderMaterial = body.get_node(slot).material_override
+				check(there.call(body) and (not it.has("print") or material.get_shader_parameter("print") is Texture2D) and (not it.has("gems") or material.get_shader_parameter("gems") is Texture2D), "%s, %s is all there" % [who, name_])
+				body.free()
+			look[slot] = usual
+		var skin_seen := func(bottom: String) -> int:
+			look.Bottom = bottom
+			var body := Wardrobe.dress(look)
+			var n: int = body.get_node("Body").mesh.get_faces().size()
+			body.free()
+			return n
+		var bare: int = skin_seen.call("Gym shorts")
+		check(skin_seen.call("Jeans") < bare and skin_seen.call("Gym shorts") == bare, "%s: long trousers hide the legs, and only while they are worn" % who)
+		# Both ends of the reach, with bent arms and the hands over their keys.
+		var player := Pianist.new()
+		add_child(player)
+		player.seat(Wardrobe.dress(look))
+		var over := func(low: int, high: int) -> void:
+			player.follow([{"t": 1.0, "d": 0.5, "m": 36, "h": 1}, {"t": 1.0, "d": 0.5, "m": 84, "h": 0}])
+			for i in 40:
+				player.move(i * 0.025, 0.4, 0.025)
+			for h in 2:
+				var hand: Dictionary = player._hands[h]
+				var joint := func(bone: String) -> Vector3: return player.body.get_bone_global_pose(player._bones[bone + hand.s]).origin
+				var bend: float = joint.call("upperarm01").distance_to(joint.call("wrist")) / (hand.upper.length() + hand.lower.length())
+				check(bend < 0.96, "%s: the arm stays bent" % who)
+				check(absf(joint.call("finger3-3").x - Pianist.key_x([low, high][h])) < 0.05, "%s: the hand is over key %d" % [who, [low, high][h]])
+		over.call(36, 84)
+		player.keys = Vector2i(48, 72)
+		over.call(48, 72)
+		player.free()
+
+
+func test_instruments() -> void:
+	for name_ in Goods.STOCK.Instrument:
+		var it := Goods.find(name_)
+		for finish in ["Black", "Walnut"]:
+			var one := Instrument.new(name_, finish)
+			var whole: bool = one.materials.size() >= it.parts.size()
+			for part in one.get_children():
+				if part is MeshInstance3D:
+					whole = whole and part.mesh is ArrayMesh
+			for m in one.materials:
+				whole = whole and (m.shader.resource_path.ends_with("points.gdshader") or m.get_shader_parameter("play") is Texture2D and m.get_shader_parameter("menu") is Texture2D)
+			check(whole and one._plate.text == name_, "the %s is all there" % name_)
+			check((one.materials[0].get_shader_parameter("coat") is Texture2D) == (it.lacquer and finish == "Walnut"), "only a grand comes in walnut: %s, %s" % [name_, finish])
+			one.free()
+		for place in ["play", "menu"]:
+			check(Instrument.picture(it.parts[0] + "_floor_" + place).get_width() == 1024, "the %s throws its shadow" % name_)
+	var bus := AudioServer.get_bus_index("Piano")
+	for step in 6:
+		Synth.sound_like(step)
+		check(AudioServer.get_bus_effect(bus, 1).wet < 0.12 and AudioServer.get_bus_effect(bus, 1).dry == 1.0 and AudioServer.get_bus_effect(bus, 0).gain <= 1.21, "step %d is only a hair warmer" % step)
+	Synth.sound_like(0)
+
+
+func test_performer() -> void:
+	App.settings.look = Wardrobe.tidy({}, {})
+	App.scores = {"total": 0, "money": 1000, "owned": {}}
+	App.set_view("Practice")
+	App.song = song("Ode")
+	var screen: Control = load("res://scenes/performer.tscn").instantiate()
+	add_child(screen)
+	check(not Stage.practice and Stage._band.visible, "choosing a look shows the hall, also with the practice view on")
+	check(screen._rows.get_child_count() == 4, "who plays comes first")
+	var before: Skeleton3D = Stage.pianist.body
+	screen._pick(screen._tried, "who", "Man", false, [screen._rows, 0, 1])
+	await get_tree().process_frame
+	check(Stage.pianist.body != before and not is_instance_valid(before), "another performer takes the seat")
+	var panel: Control = screen.find_children("*", "PanelContainer", true, false)[0]
+	var fits := func() -> bool:
+		var r := panel.get_global_rect()
+		return r.position.y >= 0.0 and r.end.y <= get_viewport().get_visible_rect().size.y
+	for rack in screen.RACKS:
+		screen._enter(rack)
+		for name_ in Goods.STOCK[rack]:
+			screen._try(name_, 0)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			check(fits.call(), "the panel fits on the screen with %s" % name_)
+		check(screen._rows.get_child_count() == Goods.STOCK[rack].size() + (1 if rack == "Hat" else 0), "every one of %s hangs there" % rack)
+	check(screen._tried.Top == "Virtuoso tailcoat" and Stage.pianist.body.get_node("Top").material_override.get_shader_parameter("gems") and Stage._playing == "Balding", "anything can be tried on")
+	check(App.settings.look.Top == "A-shirt" and App.settings.look.Instrument == "Plastio" and Purse.money(App.scores) == 1000, "for free, but it isn't kept")
+	screen._enter("Instrument")
+	screen._try("Balding", 0)
+	screen._enter("Finish")
+	screen._try("Walnut", 0)
+	var body: ShaderMaterial = Stage._instrument.materials[0]
+	check(body.get_shader_parameter("coat") is Texture2D and body.get_shader_parameter("pale") == Goods.find("Walnut").fibres[1], "the piano is walnut")
+	screen._enter("Top")
+	screen._try("Hibiscus shirt", 0)
+	before = Stage.pianist.body
+	screen._pick(screen._tried.color, "Hibiscus shirt", "Green", true, [screen._tag, 0, 5])
+	await get_tree().process_frame
+	check(Stage.pianist.body == before and before.get_node("Top").material_override.get_shader_parameter("cloth") == Goods.COLORS.Green, "a new color keeps the performer")
+	screen._buy("Hibiscus shirt")
+	screen._buy("Hibiscus shirt")
+	screen._buy("Suit jacket")
+	check(Purse.money(App.scores) == 550 and App.settings.look.Top == "Hibiscus shirt", "bought and worn, and the rest is too dear")
+	var clear := 2.0 * panel.get_global_rect().end.x / get_viewport().get_visible_rect().size.x - 1.0
+	for i in 8:
+		Stage.turn = lerpf(-0.35, 1.4, i / 7.0)
+		for bone in ["head", "wrist_R", "root"]:
+			var player: Pianist = Stage.pianist
+			var spot := on_screen(Stage._wanted(), 50.0, player.global_transform * player.body.get_bone_global_pose(player._bones[bone]).origin)
+			check(spot.x > clear and spot.x < 0.95 and absf(spot.y) < 0.9, "the %s is beside the panel from side %d" % [bone, i])
+	screen.free()
+	check(Stage.practice and not Stage._band.visible, "leaving goes back to the practice view")
+	check(Stage._playing == "Plastio" and Stage.pianist.keys == Vector2i(36, 96) and not Stage.pianist.body.has_node("Hat"), "what was only tried on goes back")
+	var saved := Wardrobe.tidy(App.read_json(App.settings_path).look, Purse.owned(App.read_json(App.scores_path)))
+	check(saved.who == "Man" and saved.color == {"Hibiscus shirt": "Green"} and saved.Top == "Hibiscus shirt" and saved.Finish == "Black", "the look is saved")
+	App.settings.look = Wardrobe.tidy({}, {})
+	App.scores = {}
+	App.set_view("Concert")
+	Stage.dress()
+	check(Stage._instrument.materials[0].get_shader_parameter("coat") == null, "back to the first instrument")

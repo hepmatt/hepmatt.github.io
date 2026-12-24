@@ -4,6 +4,7 @@ class_name Recording
 ## Between taps time runs evenly, so a band that speeds up is followed.
 
 const EXT := ["mp3", "ogg", "wav"]
+const APPLE := ["m4a", "m4p", "aac"]
 
 
 static func path(song: Dictionary) -> String:
@@ -34,6 +35,8 @@ static func load_file(p: String) -> AudioStream:
 ## Copies an audio file next to a song. Returns an error text, or "".
 static func attach(song: Dictionary, from: String) -> String:
 	var ext := from.get_extension().to_lower()
+	if ext in APPLE:
+		return "Songs from Apple come as M4A files, which can't be used here. Turn it into an MP3 first, for example in iTunes with File, Convert, Create MP3 Version."
 	if ext not in EXT:
 		return "Use an MP3, OGG or WAV file for the recording."
 	if load_file(from) == null:

@@ -1,0 +1,153 @@
+class_name Wardrobe
+extends RefCounted
+## The performer's body, hair and clothes, put together from what is chosen.
+## What there is to wear, see Goods.
+##
+## The body and every garment are a mesh and a picture of the light on it, both
+## from Blender. Only what is worn is loaded. Colors and prints are put on by
+## the shaders, so they cost nothing.
+
+const DEFAULT := {
+	"who": "Woman", "skin": "Tan", "hair_color": "Brown",
+	"hair": {"Woman": "Ponytail", "Man": "Short"},
+	"Hat": "", "Top": "Plain t-shirt", "Bottom": "Jeans", "Shoes": "Sneakers",
+	"Instrument": "Plastio", "Finish": "Black",
+	"color": {},
+}
+const PEOPLE := {"Woman": "woman", "Man": "man"}
+const HAIR := {
+	"Woman": {"Ponytail": "ponytail01", "Bob": "bob02", "Braid": "braid01", "Long": "long01", "Crop": "afro01"},
+	"Man": {"Short": "short02", "Side part": "short03", "Slicked back": "short04", "Crop": "afro01"},
+}
+## Amounts of light that come back, not screen colors.
+const SKINS := {"Fair": Vector3(1.12, 1.10, 1.08), "Tan": Vector3(0.86, 0.74, 0.62), "Olive": Vector3(0.66, 0.52, 0.38),
+	"Brown": Vector3(0.40, 0.27, 0.19), "Deep": Vector3(0.19, 0.115, 0.08)}
+const HAIR_COLORS := {"Black": Vector3(0.018, 0.016, 0.017), "Dark brown": Vector3(0.060, 0.032, 0.020), "Brown": Vector3(0.15, 0.075, 0.038),
+	"Auburn": Vector3(0.24, 0.060, 0.024), "Blonde": Vector3(0.56, 0.36, 0.16), "Silver": Vector3(0.46, 0.47, 0.49), "Violet": Vector3(0.20, 0.05, 0.36)}
+const ART := "res://art/look/"
+
+
+## A complete choice out of whatever was saved, by any version. Only what is
+## owned can be worn.
+static func tidy(saved: Dictionary, owned: Dictionary) -> Dictionary:
+	var look: Dictionary = DEFAULT.duplicate(true)
+	for pair in [["who", PEOPLE], ["skin", SKINS], ["hair_color", HAIR_COLORS]]:
+		_keep(look, saved, pair[0], pair[1])
+	for who in HAIR:
+		_keep(look.hair, saved.get("hair"), who, HAIR[who])
+	for slot in Goods.SLOTS:
+		var name_ = saved.get(slot)
+		if name_ is String and (name_ == "" and slot == "Hat" or Goods.has(slot, name_) and Goods.owns(owned, name_)):
+			look[slot] = name_
+	if saved.get("color") is Dictionary:
+		for name_ in saved.color:
+			if Goods.find(name_):
+				_keep(look.color, saved.color, name_, Goods.COLORS)
+	return look
+
+
+static func _keep(into: Dictionary, saved, key: String, known: Dictionary) -> void:
+	if saved is Dictionary and saved.get(key) is String and known.has(saved[key]):
+		into[key] = saved[key]
+
+
+## A body for Pianist.seat, dressed and with its hair done.
+static func dress(look: Dictionary) -> Skeleton3D:
+	var who: String = PEOPLE[look.who]
+	var skeleton: Skeleton3D = load(ART + who + ".scn").instantiate()
+	var skin := skeleton.create_skin_from_rest_transforms()
+	var hidden := PackedByteArray()
+	var edge := Vector3(0, 0, 9)
+	for slot in Goods.WORN:
+		if look[slot] == "":
+			continue
+		var cut: String = who + "_" + Goods.find(look[slot]).cut
+		var mesh: Mesh = load(ART + cut + ".res")
+		_add(skeleton, skin, slot, mesh, _cloth(cut, Goods.find(look[slot])))
+		hidden = _either(hidden, mesh.get_meta("hides", PackedByteArray()))
+		edge = mesh.get_meta("edge", edge)
+	_add(skeleton, skin, "Body", _uncovered(load(ART + who + "_skin.res"), hidden),
+		_material(preload("res://shaders/person.gdshader"), {"base": who + "_skin_color", "light": who + "_skin_light"}))
+	var hair: String = HAIR[look.who][look.hair[look.who]]
+	var strands := _material(preload("res://shaders/strands.gdshader"), {"strands": "hair_" + hair})
+	strands.set_shader_parameter("edge", edge)
+	_add(skeleton, skin, "Hair", load(ART + who + "_hair_" + hair + ".res"), strands)
+	tint(skeleton, look)
+	return skeleton
+
+
+static func _material(shader: Shader, pictures: Dictionary) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	for p in pictures:
+		material.set_shader_parameter(p, load(ART + pictures[p] + ".png"))
+	return material
+
+
+static func _add(skeleton: Skeleton3D, skin: Skin, name_: String, mesh: Mesh, material: ShaderMaterial) -> void:
+	var part := MeshInstance3D.new()
+	part.name = name_
+	part.mesh = mesh
+	part.material_override = material
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	part.skin = skin
+	skeleton.add_child(part)
+	part.skeleton = NodePath("..")
+
+
+static func _cloth(cut: String, piece: Dictionary) -> ShaderMaterial:
+	if piece.has("gems"):
+		return _material(preload("res://shaders/gems.gdshader"), {"light": cut + "_light", "gems": cut + "_gems", "sequins": "sequins"})
+	var pictures := {"light": cut + "_light"}
+	if piece.cut in Goods.TWO_TONE:
+		pictures.base = cut + "_base"
+	if piece.has("print"):
+		pictures.print = "print_" + piece.print
+	var material := _material(preload("res://shaders/cloth.gdshader"), pictures)
+	for p in ["ink", "ink_2", "trim", "gloss"]:
+		if piece.has(p):
+			material.set_shader_parameter(p, piece[p])
+	if piece.has("size"):
+		material.set_shader_parameter("repeats", Vector2.ONE / piece.size)
+	return material
+
+
+static func tint(skeleton: Skeleton3D, look: Dictionary) -> void:
+	skeleton.get_node("Body").material_override.set_shader_parameter("skin", SKINS[look.skin])
+	skeleton.get_node("Hair").material_override.set_shader_parameter("color", HAIR_COLORS[look.hair_color])
+	for slot in Goods.WORN:
+		if look[slot]:
+			skeleton.get_node(slot).material_override.set_shader_parameter("cloth", Goods.color(look, look[slot]))
+
+
+# --- Skin under the clothes ---------------------------------------------------
+
+## Every garment knows which corners of the skin it covers, one bit for each.
+static func _either(a: PackedByteArray, b: PackedByteArray) -> PackedByteArray:
+	if a.is_empty() or b.is_empty():
+		return b if a.is_empty() else a
+	var both := a.duplicate()  # a may still belong to a garment
+	for i in both.size():
+		both[i] |= b[i]
+	return both
+
+
+## The skin without the triangles that nobody can see. Left in, they would show
+## through wherever a sleeve comes close.
+static func _uncovered(mesh: Mesh, hidden: PackedByteArray) -> Mesh:
+	if hidden.is_empty():
+		return mesh
+	var arrays := mesh.surface_get_arrays(0)
+	var all: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var kept := PackedInt32Array()
+	for i in range(0, all.size(), 3):
+		var out := false
+		for k in 3:
+			var at := all[i + k]
+			out = out or hidden[at >> 3] >> (at & 7) & 1 == 0
+		if out:
+			kept.append_array([all[i], all[i + 1], all[i + 2]])
+	arrays[Mesh.ARRAY_INDEX] = kept
+	var rest := ArrayMesh.new()
+	rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return rest

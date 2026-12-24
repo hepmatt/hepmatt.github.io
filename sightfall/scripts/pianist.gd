@@ -1,6 +1,6 @@
 class_name Pianist
 extends Node3D
-## The player at the grand piano. The hands go where the song is and the
+## The player at the instrument. The hands go where the song is and the
 ## fingers press what is sounding, all worked out here from the notes, with no
 ## recorded animation. Sizes are metres, with the keyboard's front at z = 0.
 
@@ -9,29 +9,34 @@ const TOUCH := -0.055  # how far in the fingertips land
 const WHITE := 1.225 / 52
 const AHEAD := 0.45  # seconds the hands look ahead
 
-var _skeleton: Skeleton3D
+var body: Skeleton3D
+var keys := Vector2i(21, 108)  # the lowest and the highest of the instrument
+
 var _bones := {}
 var _hands: Array = []  # left, then right
 var _notes: Array = []  # {t, d, x, h}, in order
 var _at := 0
-var _last := -99.0
+var _last := 0.0
 var _clock := 0.0
 var _lean := 0.0
 
 
-func _ready() -> void:
-	_skeleton = preload("res://art/pianist.scn").instantiate()
-	add_child(_skeleton)
-	for i in _skeleton.get_bone_count():
-		_bones[_skeleton.get_bone_name(i)] = i
-	for s in ["_L", "_R"]:
-		_hands.append(_measure(s))
-	follow([])
-	move(0.0, 0.0, 0.0)
+## Puts another player on the bench. Every body brings its own skeleton, with
+## the same names, so the reach is measured again.
+func seat(skeleton: Skeleton3D) -> void:
+	if body:
+		body.queue_free()
+	body = skeleton
+	add_child(body)
+	_bones.clear()
+	for i in body.get_bone_count():
+		_bones[body.get_bone_name(i)] = i
+	_hands = ["_L", "_R"].map(_measure)
+	move(_last, 0.0, 0.0)
 
 
 func _spot(bone: String) -> Vector3:
-	return _skeleton.get_bone_global_rest(_bones[bone]).origin
+	return body.get_bone_global_rest(_bones[bone]).origin
 
 
 ## What the hand looks like at rest, so that it can be turned to the keys.
@@ -57,13 +62,23 @@ static func key_x(midi: int) -> float:
 	return -0.6125 + (whites + (0.0 if Theory.is_black(midi) else 0.5)) * WHITE
 
 
+## A short keyboard has no key for some notes. They are played in the nearest
+## octave that it has.
+func _on_keys(midi: int) -> int:
+	while midi < keys.x:
+		midi += 12
+	while midi > keys.y:
+		midi -= 12
+	return midi
+
+
 ## The notes to play along with: everything in the song, as written.
 func follow(notes: Array) -> void:
 	var spots := {}
 	_notes = notes.map(func(n):
 		var m: int = n.get("o", n.m)
 		if not spots.has(m):
-			spots[m] = key_x(m)
+			spots[m] = key_x(_on_keys(m))
 		return {"t": n.t, "d": n.d, "x": spots[m], "h": 1 - int(n.get("side", n.h))})
 	_notes.sort_custom(func(a, b): return a.t < b.t)
 	_at = 0
@@ -71,6 +86,8 @@ func follow(notes: Array) -> void:
 
 
 func move(now: float, heat: float, delta: float) -> void:
+	if _hands.is_empty():
+		return
 	_clock += delta
 	if now < _last - 0.5:
 		_at = 0
@@ -111,7 +128,9 @@ func _aim(now: float, delta: float) -> void:
 		var hand: Dictionary = _hands[h]
 		var goal: float = sum[h] / weight[h] if weight[h] > 0.0 else hand.x
 		# The arms do not cross, and they do not reach past the last key.
-		goal = clampf(goal, -0.60, 0.30) if h == 0 else clampf(goal, -0.22, 0.60)
+		var low := key_x(keys.x) + 0.01
+		var high := key_x(keys.y) - 0.01
+		goal = clampf(goal, low, 0.30) if h == 0 else clampf(goal, -0.22, high)
 		if h == 1:
 			goal = maxf(goal, _hands[0].x + 0.13)
 		hand.x = lerpf(hand.x, goal, 1.0 - exp(-delta * 11.0))
@@ -120,7 +139,7 @@ func _aim(now: float, delta: float) -> void:
 
 
 func _turn(bone: String, angles: Vector3) -> void:
-	_skeleton.set_bone_pose_rotation(_bones[bone], Quaternion.from_euler(angles))
+	body.set_bone_pose_rotation(_bones[bone], Quaternion.from_euler(angles))
 
 
 ## Breathing, leaning into the music, and eyes that go with the hands.
@@ -144,8 +163,8 @@ func _place(hand: Dictionary, now: float, delta: float) -> void:
 	var up := across.cross(front)
 	var grip: Basis = Basis(across, up, -front) * hand.own
 	var wrist: Vector3 = Vector3(hand.x, KEY_TOP + hand.lift, TOUCH) - front * hand.reach + up * hand.drop
-	var start := _skeleton.get_bone_global_pose(_bones["shoulder01" + s])
-	var shoulder: Vector3 = start * _skeleton.get_bone_rest(_bones["upperarm01" + s]).origin
+	var start := body.get_bone_global_pose(_bones["shoulder01" + s])
+	var shoulder: Vector3 = start * body.get_bone_rest(_bones["upperarm01" + s]).origin
 	var a: float = hand.upper.length()
 	var b: float = hand.lower.length()
 	var way: Vector3 = wrist - shoulder
@@ -161,12 +180,12 @@ func _place(hand: Dictionary, now: float, delta: float) -> void:
 	var palm := grip.get_rotation_quaternion()
 	var twist := lower.slerp(palm, 0.45)
 	var above := start.basis.get_rotation_quaternion()
-	_skeleton.set_bone_pose_rotation(_bones["upperarm01" + s], above.inverse() * upper)
-	_skeleton.set_bone_pose_rotation(_bones["lowerarm01" + s], upper.inverse() * lower)
-	_skeleton.set_bone_pose_rotation(_bones["lowerarm02" + s], lower.inverse() * twist)
-	_skeleton.set_bone_pose_rotation(_bones["wrist" + s], twist.inverse() * palm)
+	body.set_bone_pose_rotation(_bones["upperarm01" + s], above.inverse() * upper)
+	body.set_bone_pose_rotation(_bones["lowerarm01" + s], upper.inverse() * lower)
+	body.set_bone_pose_rotation(_bones["lowerarm02" + s], lower.inverse() * twist)
+	body.set_bone_pose_rotation(_bones["wrist" + s], twist.inverse() * palm)
 	for i in 5:
 		var down: bool = hand.until[i] > now
 		hand.press[i] = lerpf(hand.press[i], 1.0 if down else 0.0, 1.0 - exp(-delta * (40.0 if down else 14.0)))
 		var angle: float = (-0.10 if i else -0.03) + hand.press[i] * (0.24 if i else 0.10)
-		_skeleton.set_bone_pose_rotation(_bones["finger%d-1%s" % [i + 1, s]], Quaternion(hand.curl, angle))
+		body.set_bone_pose_rotation(_bones["finger%d-1%s" % [i + 1, s]], Quaternion(hand.curl, angle))

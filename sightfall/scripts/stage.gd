@@ -2,12 +2,13 @@ extends Node3D
 ## The hall everything happens in. It stays loaded between screens, so moving
 ## from the menu to a song is a camera move and not a cut.
 ##
-## The hall, the grand piano and the pianist come from Blender with their light
+## The hall, the instruments and the performer come from Blender with their light
 ## already worked out, see shaders/baked.gdshaderinc. Lights here only reach the
 ## lane and the keys. In practice view none of that is drawn.
 
 const PLAY := "play"
 const MENU := "menu"
+const LOOK := "look"
 const NARROW := 26.0  # field of view in practice view
 const DARK := Color(0.004, 0.006, 0.006)
 const SLATE := Color(0.045, 0.062, 0.068)
@@ -22,6 +23,10 @@ var level := "Low"
 var practice := false  # only what is needed to read and play
 var clear_top := 0.08  # share of the screen that the header and the sheet cover
 var slow := false  # even the coarsest picture is too much for this computer
+var turn := 0.4  # from which side the performer is seen while choosing a look
+var blaze := 0.35  # how high the fire burns while choosing
+var back := false  # the camera stands back, to have the whole instrument in sight
+var _back := 0.0
 
 var _camera := Camera3D.new()
 var _world := Environment.new()
@@ -30,6 +35,8 @@ var _fill := DirectionalLight3D.new()
 var _desk := OmniLight3D.new()
 var _lamps: Array = []
 var _set: Node3D
+var _instrument: Instrument
+var _playing := ""  # the name of the instrument
 var _baked: Array = []  # the materials that carry light from Blender
 var _near_menu := 1.0
 var _band := Node3D.new()
@@ -38,9 +45,11 @@ var _clock := 0.0
 var _frames := 0
 var _spent := 0.0
 var _heat := 0.12
+var _glints := Glints.new()
 var _strain := 0.0
 var _view := Transform3D()
 var _song: Array = []
+var _length := 0.0
 
 
 func _ready() -> void:
@@ -50,6 +59,7 @@ func _ready() -> void:
 	add_child(fire)
 	add_child(_band)
 	pianist.rotation.y = -1.05
+	pianist.add_child(_glints)
 	add_child(_camera)
 	_camera.far = 90.0
 	lane.build(48, 71)
@@ -65,6 +75,7 @@ func set_practice(on: bool) -> void:
 	slow = false
 	if not on and _set == null:
 		_build_set()
+		dress()
 		pianist.follow(_song)
 	_band.visible = not on
 	fire.visible = not on
@@ -156,8 +167,39 @@ func _build_set() -> void:
 	_set = load("res://art/set.scn").instantiate()
 	_band.add_child(_set)
 	_band.add_child(pianist)
-	for part in _set.get_children() + pianist.find_children("*", "MeshInstance3D", true, false):
-		_baked.append(part.mesh.surface_get_material(0))
+
+
+## Shows the performer and the instrument as they are chosen, or as they are
+## tried on in the shop. With only a new color nothing has to be loaded.
+func dress(look: Dictionary = App.settings.look, only_colors := false) -> void:
+	if _set == null:
+		return
+	if only_colors:
+		Wardrobe.tint(pianist.body, look)
+	else:
+		pianist.seat(Wardrobe.dress(look))
+		_glints.wear(pianist.body, Goods.WORN.filter(func(slot): return Goods.find(look[slot]).has("gems")).map(func(slot): return pianist.body.get_node(slot)))
+		_put_instrument(look)
+	_baked = _set.get_children().map(func(part): return part.mesh.surface_get_material(0)) + _instrument.materials
+	for part in pianist.body.get_children():
+		_baked.append(part.material_override)
+
+
+## Another instrument, or the same in another finish.
+func _put_instrument(look: Dictionary) -> void:
+	var it := Goods.find(look.Instrument)
+	if _instrument:
+		_instrument.queue_free()
+	_instrument = Instrument.new(look.Instrument, look.Finish)
+	_band.add_child(_instrument)
+	Instrument.lacquer(_set.get_node("Bench").mesh.surface_get_material(0), "bench", look.Finish if it.lacquer else "Black")
+	for place in ["play", "menu"]:
+		_set.get_node("FloorNear").mesh.surface_get_material(0).set_shader_parameter("shade_" + place, Instrument.picture(it.parts[0] + "_floor_" + place))
+	pianist.keys = Vector2i(it.keys[0], it.keys[1])
+	if _playing != look.Instrument:
+		_playing = look.Instrument
+		Synth.sound_like(it.voice)
+		pianist.follow(_song)
 
 
 # --- Screens ----------------------------------------------------------------
@@ -167,6 +209,19 @@ func show_menu() -> void:
 	mood = null
 	_perform([])
 	lane.hide_notes()
+
+
+## The camera goes around the performer, who plays the given notes without a
+## sound. Practice view has no performer, so the hall is there for as long as
+## this lasts.
+func show_look(notes: Array) -> void:
+	_shot = LOOK
+	mood = null
+	_perform(notes)
+	_length = notes.reduce(func(most, n): return maxf(most, n.t + n.d), 0.0) + 1.5
+	lane.hide_notes()
+	if practice:
+		set_practice(false)
 
 
 func show_song(from: int, to: int, names: Array, colorful: bool, played: Mood, notes: Array) -> void:
@@ -187,10 +242,20 @@ func _wanted() -> Transform3D:
 	var k := pow(lane.width / 9.2, 0.72)
 	if practice:
 		return _wanted_over_keys()
+	if _shot == LOOK:
+		return _wanted_around()
 	if _shot == MENU:
 		return Transform3D(Basis(), _band.position + Vector3(-1.2, 4.6, 10.2)).looking_at(_band.position + Vector3(-6.2, 1.5, -0.6))
 	var eye := Vector3(2.3 * k, 7.0 * k, 7.5 * k + lane.key_length())
 	return Transform3D(Basis(Vector3.RIGHT, -0.337), eye)
+
+
+## Beside the panel with the choices, which covers the left of the screen.
+func _wanted_around() -> Transform3D:
+	var middle := _band.position + _band.scale.x * (pianist.transform * Vector3(0.12 * _back, 0.80, 0.30 - 0.25 * _back))
+	var away := _band.scale.x * Vector3(0.0, 0.42, 2.25).rotated(Vector3.UP, turn) * (1.0 + 0.35 * _back)
+	var view := Transform3D(Basis(), middle + away).looking_at(middle)
+	return view.translated_local(Vector3(-0.42 * _band.scale.x * (1.0 + 0.35 * _back), 0, 0))
 
 
 ## In practice view the lane fills the free part of the screen, from the sheet
@@ -248,7 +313,7 @@ func _process(delta: float) -> void:
 	var on: bool = App.settings.background
 	if mood:
 		mood.update(delta)
-	var heat := mood.heat if mood and on else 0.35 if _shot == MENU else 0.1
+	var heat := mood.heat if mood and on else 0.1 if _shot == PLAY else blaze if _shot == LOOK else 0.35
 	_heat = lerpf(_heat, heat, 1.0 - exp(-delta * 2.0))
 	_strain = lerpf(_strain, mood.strain if mood and on else 0.0, 1.0 - exp(-delta * 3.0))
 	_desk.position = Vector3(0, 4.5, lane.key_length() + 1.5)
@@ -256,6 +321,7 @@ func _process(delta: float) -> void:
 		lane.show_heat(0.35, 0.0)
 	else:
 		_light_stage(delta)
+	_back = lerpf(_back, 1.0 if back else 0.0, 1.0 - exp(-delta * 3.0))
 	var goal := _wanted()
 	_view = _view.interpolate_with(goal, 1.0 - exp(-delta * 2.6))
 	_camera.transform = _view
@@ -277,13 +343,15 @@ func _light_stage(delta: float) -> void:
 	_band.scale = Vector3.ONE * 3.1 * k
 	if _beam.visible:
 		_beam.look_at_from_position(_band.position + _band.scale.x * Vector3(2.6, 6.6, 4.6), _band.position + _band.scale.x * Vector3(0.55, 0.5, -0.35))
-	pianist.move(now if _shot == PLAY else _clock, _heat, delta)
+	pianist.move(now if _shot == PLAY else fmod(_clock, _length) if _shot == LOOK else _clock, _heat, delta)
+	_glints.shine(_heat, delta)
+	_instrument.burn(_heat)
 
 
 ## The fire flickers over everything in the hall. Reflections belong to a place
 ## of the camera, so they change over while it moves.
 func _light_hall(warm: Color, delta: float) -> void:
-	var goal := 1.0 if _shot == MENU else 0.0
+	var goal := 0.0 if _shot == PLAY else 1.0
 	_near_menu = lerpf(_near_menu, goal, 1.0 - exp(-delta * 2.6))
 	if absf(_near_menu - goal) < 0.01:
 		_near_menu = goal
@@ -293,3 +361,4 @@ func _light_hall(warm: Color, delta: float) -> void:
 		look.set_shader_parameter("view", _near_menu)
 		look.set_shader_parameter("flame", Vector3(flame.r, flame.g, flame.b))
 		look.set_shader_parameter("lamps", HALL)
+		look.set_shader_parameter("heat", _heat)
