@@ -78,6 +78,7 @@ func _show() -> void:
 	_title.text = v.name
 	_what.text = v.what
 	var facts := ["Pays %s to %s, depending on how well you play." % [Purse.dollars(v.pay[0]), Purse.dollars(v.pay[1])]]
+	facts.append("You can slow a song down here, or let it wait for you." if _seen == 0 else "Every song is live: full speed, and nobody waits for you.")
 	if not Career.is_open(App.scores, _seen):
 		facts.append("They call when they hear how well it went %s." % Career.VENUES[_seen - 1].where)
 	elif Career.goal(App.scores, _seen):

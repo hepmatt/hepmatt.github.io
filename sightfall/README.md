@@ -17,7 +17,19 @@ Download `sightfall-windows.zip` from the [latest release](https://github.com/he
 
 Without a piano, the letter keys A to L play the white keys, for a quick look.
 
-Songs you add go in the `Songs` folder beside `Sightfall.exe`. Copy the whole Sightfall folder to move your songs to another computer. Settings, learned scales, scores, your rank, your money, the places you reached and what you bought stay with the Windows user, so a new version finds them again. To take scores and money to another computer, copy `scores.json` from `%APPDATA%\Sightfall`.
+Songs you add go in the `Songs` folder beside `Sightfall.exe`. Copy the whole Sightfall folder to move your songs to another computer. Settings and all players with their scores, money, places and clothes stay with the Windows user, so a new version finds them again. To take the players to another computer, copy the folder `players` from `%APPDATA%\Sightfall`.
+
+## Who's playing?
+
+Several people can play on one computer, each with their own performer, clothes, instruments, money, scores, rank, places and learned scales. The game also remembers for each of them how they like to play: mode, level, hand, speed, and whether the letters are hidden. The songs, the size of the keyboard, the volumes and the graphics are the same for everybody.
+
+The first start asks for your name. **Playing as**, at the top right of the first screen, leads to the players: choose one, add one, rename or remove one. With more than one player the game asks at every start who is playing, and the last one is already selected.
+
+- **From before there were players:** everything you had belongs to the first player. The old files stay where they were, as `scores.json` and `settings_before_players.json`.
+- **A PIN** of four digits keeps others from playing on your money. It is a lock on a diary, not on a bank: somebody who opens the files on the computer can get around it. That is also the way out when you forget yours. Close the game, open your file in `%APPDATA%\Sightfall\players` with Notepad, and change `"pin":{...}` to `"pin":{}`.
+- **Remove** puts the player into the recycle bin. Put the file back into the same folder and the player is there again.
+
+There are no accounts on the internet, and nothing leaves the computer.
 
 ## Two ways to play
 
@@ -122,6 +134,7 @@ You start in your bedroom, in front of a webcam. Five places lie ahead, each wit
 - **How many are there** stands under the meter, and beside a red LIVE sign while you stream. A stream starts with three viewers, and more come in while you play well. Playing well also makes you known, so the next stream finds more people. The room fills up with them, row by row.
 - **Pay** goes by how well you play. A poor show still pays the least of the range. A very short piece, a low speed and a song you played there just before pay less. Virtuoso pays a little more than Arcade.
 - **Moving on:** the report tells you when the next place wants you. **Playing at**, on the first screen, is where you choose among the places that are open. You can always go back.
+- **Live is live.** Everywhere but in your bedroom a song plays at full speed, and nobody waits for you. In the bedroom you can slow it down or turn on **Wait for me** as before. **Practice at home**, on the song panel, takes you there, and your speed is still set the way you left it. Scales are practice, so they keep their own speed wherever you are.
 - **The listeners** work the other way around from most games: when you play well they go quiet and sit still, and when it goes wrong they start to talk. **Volume of the audience** is in Settings.
 
 After the last note nobody moves for a moment. Then they say what they think, going by the accuracy in the report:
@@ -142,6 +155,16 @@ The fireworks grow with the accuracy. **Enter** skips them.
 ![Fireworks over the packed hillside of the Halfmoon Bowl, with the performer in white and gold at the grand piano](docs/fireworks.jpg)
 
 "Watch it first", "Wait for me" and scales have no audience and pay nothing. In the practice view you see and hear nothing of them until the last note, and it pays the same. The stream still reacts, and the bowl still has its fireworks.
+
+## Developer mode
+
+For seeing every place and every reaction without earning it first. **Ctrl+Shift+D** switches it on and off, and it is always off when the game starts. **F1** opens and closes its menu.
+
+- Every place is open, with few people, half a house or a full one.
+- **Watch a clip** plays a piece of a song by itself, with sound, in the place you chose. Two clips are from the middle of a song: they listen in, or they lose interest. Four are endings: perfect, good, average and poor. **Esc** ends a clip.
+- You can also close the menu and play there yourself.
+
+It works on a copy. Money, scores, rank, fame, clothes and learned scales are as they were when you turn it off, and nothing of what happened is written down.
 
 ## Your performer and the shop
 
@@ -189,6 +212,8 @@ The notes then follow the recording, also when it is slowed down. If it feels of
 | --- | --- |
 | `scripts/app.gd` | Settings, MIDI input, song library, theme |
 | `scripts/menu.gd`, `settings.gd`, `line_up.gd` | Screens |
+| `scripts/start.gd`, `roster.gd`, `players.gd` | Who plays: the first moment, everybody's file, and the screen to choose |
+| `scripts/dev_mode.gd` | Developer mode: the menu, the clips, and the copy it works on |
 | `scripts/game.gd` | The playing screen: clock, sound, what is written on top |
 | `scripts/stage.gd` | The place you play in: lights, camera, views and levels of detail. Stays loaded between screens |
 | `scripts/career.gd`, `venues.gd`, `venue_bar.gd` | The places: what they pay, who comes and when the next one opens; the screen to choose; the lines on the report |

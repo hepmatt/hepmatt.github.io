@@ -70,6 +70,11 @@ static func venue(data: Dictionary) -> Dictionary:
 	return VENUES[at(data)]
 
 
+## Anywhere but at home a song is played live: at full speed, and nobody waits.
+static func is_live(data: Dictionary) -> bool:
+	return at(data) > 0
+
+
 static func is_open(data: Dictionary, i: int) -> bool:
 	return i <= int(_of(data).open)
 

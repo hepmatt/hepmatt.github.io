@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "performer", "keeping_scores"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "performer", "keeping_scores", "live", "dev_mode", "clips", "players"]
 
 var failed := 0
 var ran := 0
@@ -18,13 +18,26 @@ func check(ok: bool, what: String) -> void:
 func _ready() -> void:
 	App.settings_path = "user://test_settings.json"
 	App.scores_path = "user://test_scores.json"
-	App.scores = {}
+	App.players_dir = "user://test_players"
+	forget_players()
+	App.load_player(Roster.add(App.players_dir, "Test"))
+	App.signed_in = true
 	var wanted := OS.get_cmdline_user_args()
 	for name_ in TESTS:
 		if wanted.is_empty() or name_ in wanted:
 			await call("test_" + name_)
 	print("%d checks, %d failed" % [ran, failed])
 	get_tree().quit(1 if failed else 0)
+
+
+func forget_players() -> void:
+	for f in DirAccess.get_files_at(App.players_dir) if DirAccess.dir_exists_absolute(App.players_dir) else PackedStringArray():
+		DirAccess.remove_absolute(App.players_dir.path_join(f))
+
+
+## The one who plays, as on the disk.
+func on_disk() -> Dictionary:
+	return Roster.all(App.players_dir).filter(func(p): return p.id == App.player.id)[0]
 
 
 func song(title: String) -> Dictionary:
@@ -357,7 +370,7 @@ func test_keeping_scores() -> void:
 	Synth.silence()
 	check(said[0].contains("First score saved") and said[1].contains("New best score! Before: "), "the report says so: " + said[1])
 	var id := Scores.song_key(App.song)
-	var saved: Dictionary = App.read_json(App.scores_path)
+	var saved: Dictionary = on_disk().scores
 	check(Scores.percent(Scores.best(saved, id, "Arcade Easy", 100)) == 100, "and the best is on disk")
 	check(said[0].contains("+$") and said[0].contains("the bedroom") and Purse.money(saved) > 10 and Purse.money(saved) < 60 and Career.best(saved, 0) >= 3, "with the money: $%d" % Purse.money(saved))
 	# The longest report: a new rank, a new place, a steady delay and three weak notes.
@@ -389,7 +402,7 @@ func test_keeping_scores() -> void:
 	check(panel.size.y > full.size.y and place.position.y > -1.0 and place.end.y < full.size.y + 1.0, "and the longest report fits on the screen: %s, scaled by %.2f" % [place, panel.scale.y])
 	full.queue_free()
 	Synth.silence()
-	App.scores = App.read_json(App.scores_path)
+	App.scores = on_disk().scores
 	App.song = song("Hot Cross")
 	App.settings.merge({"mode": "Arcade", "diff": "Easy"}, true)
 	var before := Scores.runs(App.scores)
@@ -529,6 +542,8 @@ func test_leftovers() -> void:
 		hall.queue_free()
 		await get_tree().process_frame
 	for file in DirAccess.get_files_at("res://scenes"):
+		if file == "start.tscn":
+			continue  # it is gone at once, and would take the tests along
 		var screen: Node = load("res://scenes/" + file).instantiate()
 		add_child(screen)
 		await get_tree().process_frame
@@ -1139,10 +1154,246 @@ func test_performer() -> void:
 	screen.free()
 	check(Stage.practice and not Stage._band.visible, "leaving goes back to the practice view")
 	check(Stage._playing == "Plastio" and Stage.pianist.keys == Vector2i(36, 96) and not Stage.pianist.body.has_node("Hat"), "what was only tried on goes back")
-	var saved := Wardrobe.tidy(App.read_json(App.settings_path).look, Purse.owned(App.read_json(App.scores_path)))
+	var saved := Wardrobe.tidy(on_disk().settings.look, Purse.owned(on_disk().scores))
 	check(saved.who == "Man" and saved.color == {"Hibiscus shirt": "Green"} and saved.Top == "Hibiscus shirt" and saved.Finish == "Black", "the look is saved")
 	App.settings.look = Wardrobe.tidy({}, {})
 	App.scores = {}
 	App.set_view("Concert")
 	Stage.dress()
 	check(Stage._instrument.materials[0].get_shader_parameter("coat") == null, "back to the first instrument")
+
+
+func words(screen: Node) -> String:
+	return "\n".join(screen.find_children("*", "Label", true, false).filter(func(l): return l.is_visible_in_tree()).map(func(l): return l.text))
+
+
+func buttons(screen: Node) -> Array:
+	return screen.find_children("*", "Button", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return b.text)
+
+
+## Outside the bedroom there is one speed, and nobody waits.
+func test_live() -> void:
+	App.scores = {}
+	Career.open(App.scores)
+	App.scores.career.open = 4
+	App.song = song("Ode")
+	App.demo = false
+	App.settings.merge({"mode": "Arcade", "diff": "Easy", "tempo": 0.5, "wait": true, "recording": false}, true)
+	for place in 5:
+		Career.choose(App.scores, place)
+		var game: Control = load("res://scenes/game.tscn").instantiate()
+		add_child(game)
+		game.set_process(false)
+		check(game.rate == (0.5 if place == 0 else 1.0) and game.judge.wait == (place == 0), "%s: speed %.1f, waits: %s" % [Career.VENUES[place].name, game.rate, game.judge.wait])
+		game.free()
+		var menu: Control = load("res://scenes/menu.tscn").instantiate()
+		add_child(menu)
+		await get_tree().process_frame
+		check(menu._tempo.is_visible_in_tree() == (place == 0) and menu._wait.is_visible_in_tree() == (place == 0), "the choice is there only at home")
+		check(("Practice at home" in buttons(menu)) == (place > 0) and words(menu).contains("Full speed") == (place > 0), "and elsewhere the way back to it")
+		menu.free()
+	check(App.settings.tempo == 0.5 and App.settings.wait, "what was chosen for home stays")
+	var two := [note(1, 60), note(2, 62)]
+	for n in two:
+		n.s = "C"
+	var j := Judge.new(two)
+	j.press(60, 1.0)
+	j.update(9)
+	check(Report.read(j, [{"t": 0.0, "n": 1}], [], Theory.key_names([]), true).live and not Report.read(j, [{"t": 0.0, "n": 1}], []).get("live"), "the report knows the difference")
+	Synth.silence()
+	App.settings.merge({"tempo": 1.0, "wait": false}, true)
+	App.scores = {}
+
+
+## Everything is open and nothing is kept.
+func test_dev_mode() -> void:
+	App.scores = {"total": 1234, "money": 77, "owned": {"Hibiscus shirt": true}}
+	Career.open(App.scores)
+	App.settings.learned = {"C Major": 1}
+	App.settings.look = Wardrobe.tidy({"Top": "Hibiscus shirt"}, App.scores.owned)
+	App.settings.view = "Concert"
+	App.save_settings()
+	var before := on_disk()
+	var real: Dictionary = App.scores
+	App.set_dev(true)
+	check(App.dev != null and App.dev.is_open() and App.scores != real and range(5).all(func(i): return Career.is_open(App.scores, i)), "every place is open")
+	check(range(5).all(func(i): return Career.draw(App.scores, i) >= Career.VENUES[i].goal * 0.9), "and sold out")
+	App.dev._many = "Few"
+	App.dev._gather()
+	check(Career.draw(App.scores, 4) < 5000, "or nearly empty")
+	Purse.pay(App.scores, 5000)
+	Purse.buy(App.scores, "Suit jacket")
+	App.scores.total = 999999
+	App.settings.look.Top = "Suit jacket"
+	App.settings.learned["D Major"] = 1
+	App.settings.keyboard = 61
+	App.save_scores()
+	App.save_settings()
+	check(on_disk() == before, "nothing of it reaches the player's file")
+	check(int(App.read_json(App.settings_path).keyboard) == 61, "but the computer's settings are kept")
+	App.set_dev(false)
+	check(App.dev == null and App.scores == real and App.scores.total == 1234 and Purse.money(App.scores) == 77 and App.settings.look.Top == "Hibiscus shirt" and App.settings.learned == {"C Major": 1}, "afterwards all is as it was")
+	App.save_settings()
+	check(on_disk() == before, "on the disk as well")
+	App.settings.keyboard = 88
+	await get_tree().process_frame
+
+
+## The clips play themselves, land where they say, and leave no trace.
+func test_clips() -> void:
+	App.scores = {"total": 1234, "money": 77}
+	Career.open(App.scores)
+	App.save_settings()
+	var before := on_disk()
+	App.set_dev(true)
+	App.dev.toggle()
+	App.song = song(DevMode.SONG)
+	var kept_song := App.song
+	var verdicts := {"Perfect, 100%": 0, "Good, 82%": 0, "Average, 65%": 1, "Poor, 30%": 2}
+	for place in 5:
+		Career.choose(App.scores, place)
+		Stage.move_to(place)
+		for kind in DevMode.CLIPS:
+			for name_ in DevMode.CLIPS[kind]:
+				App.clip = DevMode.CLIPS[kind][name_]
+				var game: Control = load("res://scenes/game.tscn").instantiate()
+				add_child(game)
+				game.set_process(false)
+				var hush: float = game._audience.hush
+				check(not game._prompt and game.rate == 1.0 and not game.judge.wait and game.now > 5.0, "a clip starts by itself")
+				var until: float = game.chart.length + 2.0 if App.clip.ends else game.now + game.CLIP - 0.2
+				while game.now < until:
+					game._mood.update(0.05)
+					game._process(0.05)
+				var where: String = "%s, %s" % [Career.VENUES[place].name, name_]
+				if App.clip.ends:
+					check(game._audience.verdict == verdicts[name_] and absf(game.judge.hit_rate() * 100 - name_.split(" ")[1].to_int()) < 2.0, "%s: verdict %d at %.2f" % [where, game._audience.verdict, game.judge.hit_rate()])
+					check((game._finale == true) == (place == 4 and verdicts[name_] == 0), "%s: fireworks only after a good one" % where)
+				else:
+					check(game._audience.verdict < 0 and game.now < game.chart.length - 3.0, "%s: stops before the end" % where)
+					check(game._audience.hush > hush + 0.3 if App.clip.now else game._audience.hush < hush - 0.3, "%s: %.2f, then %.2f" % [where, hush, game._audience.hush])
+				game.free()
+				Synth.silence()
+	App.clip = {}
+	App.set_dev(false)
+	check(App.scores.total == 1234 and Purse.money(App.scores) == 77 and on_disk() == before, "nothing is earned")
+	check(App.song == kept_song, "the song stays selected")
+	check(Stage.place == 0, "and the player is at home again")
+	App.scores = {}
+	await get_tree().process_frame
+
+
+## Everybody has a file of their own, and the first one gets what was there.
+func test_players() -> void:
+	forget_players()
+	App.scores = {}
+	App.write_json(App.scores_path, {"total": 40000, "money": 640, "owned": {"Hibiscus shirt": true}, "songs": {"Ode|": {"Arcade Easy": {"100": {"score": 9000, "accuracy": 0.9, "streak": 20, "notes": 57, "runs": 3}}}}, "career": {"at": 1, "open": 1, "fame": [9.0, 1.0], "best": [1200, 10], "last": []}})
+	App.write_json(App.settings_path, {"keyboard": 61, "mode": "Virtuoso", "diff": "Hard", "hand": 1, "tempo": 0.8, "look": Wardrobe.DEFAULT.merged({"who": "Man", "Top": "Hibiscus shirt"}, true), "learned": {"C Major": 2}, "view": "Concert"})
+	var old := FileAccess.get_file_as_string(App.scores_path)
+	App._read_players()
+	check(Roster.all(App.players_dir).size() == 1 and App.player.name == "" and not App.signed_in, "what was there belongs to the first player, who is asked for a name")
+	check(App.scores.total == 40000 and Purse.money(App.scores) == 640 and Career.at(App.scores) == 1 and App.settings.look.who == "Man" and App.settings.look.Top == "Hibiscus shirt" and App.settings.learned == {"C Major": 2.0} and App.settings.mode == "Virtuoso" and App.settings.hand == 1 and App.settings.tempo == 0.8, "with nothing missing")
+	check(App.settings.keyboard == 61, "and the computer's settings")
+	var screen: Control = load("res://scenes/players.tscn").instantiate()
+	add_child(screen)
+	check(words(screen).contains("What's your name?") and words(screen).contains("Student I, $640") and buttons(screen) == ["Start"], "the first screen says so: " + words(screen))
+	screen._all[0].name = "Ann"
+	screen._keep()
+	App.sign_in(screen._all[0])
+	screen.free()
+	App._read_players()
+	check(App.signed_in and App.player.name == "Ann" and App.scores.total == 40000, "one player with a name is not asked again")
+	check(FileAccess.get_file_as_string(App.scores_path) == old and App.read_json("user://test_settings_before_players.json").look.Top == "Hibiscus shirt", "the old files are still there")
+	check(not App.read_json(App.settings_path).has("look") and App.read_json(App.settings_path).player == App.player.id, "the computer's settings are only that")
+	# Somebody else.
+	var ben := Roster.add(App.players_dir, "Ben")
+	App.sign_in(ben)
+	check(Purse.money(App.scores) == 0 and Scores.total(App.scores) == 0 and Career.at(App.scores) == 0 and not Career.is_open(App.scores, 1) and App.settings.look == Wardrobe.tidy({}, {}) and App.settings.learned == {} and App.settings.mode == "Arcade" and App.settings.tempo == 1.0, "a new player begins from nothing")
+	check(App.settings.keyboard == 61, "on the same keyboard")
+	Purse.pay(App.scores, 25)
+	App.scores.total = 500
+	App.settings.look.who = "Woman"
+	App.settings.learned["G Major"] = 1
+	App.settings.diff = "Medium"
+	App.save_settings()
+	var all := Roster.all(App.players_dir)
+	check(all.map(func(p): return p.name) == ["Ann", "Ben"] and all.map(func(p): return int(p.scores.money)) == [640, 25] and all[0].settings.look.who == "Man" and all[0].settings.learned.keys() == ["C Major"], "both keep to their own")
+	App._read_players()
+	check(not App.signed_in and App.player.name == "Ben", "two are asked who plays, the last one first")
+	App.sign_in(all[0])
+	check(Purse.money(App.scores) == 640 and App.settings.look.Top == "Hibiscus shirt" and App.settings.diff == "Hard", "and back")
+	# The PIN.
+	check(["1234", "0000"].all(Roster.is_pin) and not ["", "123", "12345", "12a4", "+123"].any(Roster.is_pin), "four digits")
+	screen = load("res://scenes/players.tscn").instantiate()
+	add_child(screen)
+	check(screen._who == 0 and buttons(screen).has("Play as Ann") and buttons(screen).has("Remove") and buttons(screen).has("Back to songs"), "the list: %s" % [buttons(screen)])
+	screen._ask_pin()
+	screen._field.text = "12a4"
+	screen._below.find_children("*", "Button", true, false)[0].pressed.emit()
+	await get_tree().process_frame
+	check(on_disk().pin.is_empty() and words(screen).contains("four digits"), "no letters in a PIN")
+	screen._field.text = "4821"
+	screen._field.text_submitted.emit("4821")
+	await get_tree().process_frame
+	check(Roster.opens(on_disk(), "4821") and not Roster.opens(on_disk(), "4822") and not Roster.opens(on_disk(), "") and not JSON.stringify(on_disk()).contains("4821"), "the PIN is kept, but not as it was typed")
+	screen._select(1)
+	await get_tree().process_frame
+	check(screen._field == null and Stage.pianist.body != null, "Ben has none")
+	screen._ask_name()
+	screen._field.text = " ann "
+	screen._field.text_submitted.emit("")
+	await get_tree().process_frame
+	check(words(screen).contains("already"), "two can't have the same name")
+	screen._field.text = "Benny"
+	screen._field.text_submitted.emit("")
+	await get_tree().process_frame
+	check(buttons(screen).has("Play as Benny") and Roster.all(App.players_dir)[1].name == "Benny", "a new name")
+	App.sign_in(screen._all[1])
+	screen._select(0)
+	await get_tree().process_frame
+	check(screen._field != null and screen._field.secret, "now Ann's PIN is asked for")
+	var done := [0]
+	for typed in ["", "1111", "4821"]:
+		screen._field.text = typed
+		screen._with_pin(func(): done[0] += 1)
+		await get_tree().process_frame
+		check(done[0] == (1 if typed == "4821" else 0), "with \"%s\": %s" % [typed, screen._say.text])
+	# On the way out.
+	App.signed_in = false
+	var key := InputEventKey.new()
+	key.keycode = KEY_D
+	key.ctrl_pressed = true
+	key.shift_pressed = true
+	key.pressed = true
+	App._input(key)
+	check(App.dev == null, "developer mode is no way around the PIN")
+	App.signed_in = true
+	for i in 9:
+		Roster.add(App.players_dir, "Player with a long n%d" % i)
+	screen.free()
+	screen = load("res://scenes/players.tscn").instantiate()
+	add_child(screen)
+	await get_tree().process_frame
+	var panel: Control = screen.find_children("*", "PanelContainer", true, false)[0]
+	check(panel.get_global_rect().end.y <= get_viewport().get_visible_rect().size.y and panel.size.x < 560, "a long list fits: %s" % panel.get_global_rect())
+	screen.free()
+	# A file that can't be read is left alone.
+	forget_players()
+	var f := FileAccess.open(App.players_dir.path_join("1.json"), FileAccess.WRITE)
+	f.store_string("{\"name\": \"An")
+	f.close()
+	App._read_players()
+	check(App.player.id == "2" and App.scores.total == 40000 and FileAccess.get_file_as_string(App.players_dir.path_join("1.json")) == "{\"name\": \"An", "a broken file is not written over")
+	forget_players()
+	for p in [App.scores_path, App.settings_path, "user://test_settings_before_players.json"]:
+		DirAccess.remove_absolute(p)
+	App._read_players()
+	check(App.player.name == "" and Scores.total(App.scores) == 0 and not App.signed_in, "a new computer asks for a name")
+	screen = load("res://scenes/players.tscn").instantiate()
+	add_child(screen)
+	check(not words(screen).contains("stays"), "and does not speak of the past")
+	check(Node.get_orphan_node_ids().is_empty(), "nothing is left outside the tree")
+	screen.free()
+	App.signed_in = true
+	Stage.move_to(0)
+	Stage.dress()

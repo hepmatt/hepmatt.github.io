@@ -10,6 +10,9 @@ const APPLAUSE := 1.6  # seconds before the report covers it
 const SILENCE := 3.6  # the same when nobody claps, so that it can be felt
 const FINALE := 13.0  # and when there are fireworks
 const WIDE := 880  # the report
+const CLIP := 15.0  # seconds that a clip of the playing lasts
+const RUN_UP := 6.0  # seconds before the last note where a clip of the ending begins
+const CLIP_END := 9.5  # how long it stays after it
 
 var judge: Judge
 var chart := {}
@@ -44,6 +47,9 @@ var _wrong_keys: Array = []  # {"t", "m"} for the report
 var _key_names: Array = []  # what is written on the twelve keys
 var _fold := false  # a key counts in any octave
 var _prompt := false
+var _clip := {}  # what plays itself, see DevMode
+var _clip_at := 0  # the note it has come to
+var _clip_from := 0.0
 var _misses_in_a_row := 0
 var _missed_at := -9.0
 var _offer := -1  # the number of a place that wants the player from now on
@@ -60,10 +66,14 @@ func _ready() -> void:
 	if t:
 		var keys: Array = App.KEYBOARDS[App.settings.keyboard]
 		chart = Scales.chart(t.root, t.type, t.pattern, App.settings.hand, keys[0], keys[1])
+	elif App.clip:
+		_clip = App.clip
+		chart = App.arrange(App.song, "Medium", 2, "Arcade")
 	else:
 		chart = App.arrange(App.song, App.settings.diff, App.settings.hand, App.settings.mode)
-	rate = t.speed if t else App.settings.tempo
-	var waiting: bool = App.settings.wait and not App.demo
+	var live: bool = _clip or (not t and Career.is_live(App.scores))
+	rate = t.speed if t else 1.0 if live else App.settings.tempo
+	var waiting: bool = App.settings.wait and not App.demo and not live
 	_fold = chart.get("fold", false)
 	App.muted = App.settings.mute == "Always" or (App.settings.mute == "In Arcade" and _fold)
 	# In Arcade every key is taken as the letter it is, in any octave, so the
@@ -103,7 +113,7 @@ func _ready() -> void:
 		_reactions.top = _strip.offset_bottom if _strip else HEADER
 		add_child(_reactions)
 	add_child(_recording)
-	if App.settings.recording and not waiting and not App.training:
+	if App.settings.recording and not waiting and not App.training and not _clip:
 		_recording.stream = Recording.stream(App.song)
 		_sync = Recording.sync(App.song, chart)
 		if _recording.stream:
@@ -111,7 +121,38 @@ func _ready() -> void:
 			_recording.pitch_scale = rate
 			_recording.bus = Recording.bus(rate)
 	_add_view_switch()
-	_ask_volume()
+	if _clip:
+		_begin_clip()
+	else:
+		_ask_volume()
+
+
+## Everything before the clip counts as played, without a sound.
+func _begin_clip() -> void:
+	_clip_from = maxf(0.0, chart.length - RUN_UP if _clip.ends else chart.length * 0.5 - CLIP / 2)
+	now = _clip_from
+	judge.set_block_signals(true)
+	_play_clip(_clip.before)
+	judge.update(now)
+	judge.set_block_signals(false)
+	for n in judge.notes:
+		if n.state == Judge.HIT:
+			_mood.hit(n, 1.0)
+		elif n.state == Judge.MISSED:
+			_mood.miss(n)
+	for i in 80:
+		_mood.update(0.1)
+		_audience.update(_mood.form, _mood.heat, now / chart.length, 0.1)
+
+
+## Hits this share of the notes, spread evenly, and leaves out the others.
+func _play_clip(share: float) -> void:
+	while _clip_at < judge.notes.size() and judge.notes[_clip_at].t <= now:
+		var n: Dictionary = judge.notes[_clip_at]
+		judge.update(n.t)
+		if ceili((_clip_at + 1) * share - 0.001) > ceili(_clip_at * share - 0.001):
+			judge.press(n.m, n.t)
+		_clip_at += 1
 
 
 ## Small and in the header, for a mouse. The V key does the same.
@@ -266,6 +307,11 @@ func _advance(delta: float) -> void:
 	now += delta * rate
 	if _recording.stream:
 		_follow_recording()
+	if _clip:
+		_play_clip(_clip.now)
+		if not _clip.ends and now > _clip_from + CLIP:
+			_finish()
+			return
 	var held := judge.update(now - _lag())
 	if judge.wait:
 		now = minf(now, held + _lag())
@@ -352,10 +398,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if _finale and not over:
 		if e.is_action_pressed("ui_cancel") or e.is_action_pressed("ui_accept"):
-			_finish()
 			get_viewport().set_input_as_handled()
+			_finish()
 		return
-	if e.is_action_pressed("ui_cancel") and not over:
+	if _clip:
+		if e.is_action_pressed("ui_cancel") and not over:
+			get_viewport().set_input_as_handled()
+			_finish()
+	elif e.is_action_pressed("ui_cancel") and not over:
 		_set_paused(not get_tree().paused)
 		get_viewport().set_input_as_handled()
 	elif e is InputEventKey and not get_tree().paused and not over and not App.demo:
@@ -404,6 +454,12 @@ func _say(text: String, color: Color) -> void:
 
 # --- Pause and results ------------------------------------------------------
 
+## Something else covers the screen.
+func hold() -> void:
+	if not (over or _prompt or _finale or _clip or get_tree().paused):
+		_set_paused(true)
+
+
 func _set_paused(on: bool) -> void:
 	get_tree().paused = on
 	if on:
@@ -427,7 +483,7 @@ func _end(since: float) -> void:
 			_hear_verdict()
 		return
 	var silent: bool = _audience.verdict == Audience.POOR and _audience.venue.get("poor", "boo") != "boo"
-	if since > (HELD_BREATH + (FINALE if _finale else SILENCE if silent else APPLAUSE)) * rate:
+	if since > (HELD_BREATH + (FINALE if _finale else CLIP_END if _clip else SILENCE if silent else APPLAUSE)) * rate:
 		_finish()
 
 
@@ -452,10 +508,13 @@ func _exit_tree() -> void:
 func _finish() -> void:
 	over = true
 	_recording.stop()
+	if _clip:
+		App.dev.clip_over()
+		return
 	if App.demo:
 		_show_overlay("That's how it goes", ["Your turn when you're ready."], false)
 		return
-	var report := Report.read(judge, chart.bars, _wrong_keys, _key_names)
+	var report := Report.read(judge, chart.bars, _wrong_keys, _key_names, _audience != null and Career.is_live(App.scores))
 	var list := _open_overlay(WIDE)
 	if _reactions:
 		_reactions.covered = WIDE
@@ -644,7 +703,7 @@ func _draw() -> void:
 		if not over:
 			var seen := smoothstep(3.0, 4.5, (now - chart.length) / rate)
 			draw_rect(Rect2(size.x / 2 - 118, size.y - 48, 236, 32), Color(0.016, 0.026, 0.022, 0.62 * seen))
-			_text(Vector2(0, size.y - 26), "Enter shows your report", 17, Color(App.IVORY, 0.9 * seen), App.body, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+			_text(Vector2(0, size.y - 26), "Enter ends the clip" if _clip else "Enter shows your report", 17, Color(App.IVORY, 0.9 * seen), App.body, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		return
 	_draw_header()
 	if _word_age < 0.7:
@@ -668,8 +727,10 @@ func _draw_header() -> void:
 		mode += ", %d%% speed" % roundi(rate * 100)
 	if App.demo:
 		mode += ", demo"
+	if _clip:
+		mode = "A clip, Esc ends it"
 	_text(Vector2(size.x * 0.45, 36), mode, 17, App.DIM)
-	if App.demo:
+	if App.demo or _clip:
 		return
 	_text(Vector2(size.x - 210, 37), "%d wrong" % judge.wrong if judge.wait else Scores.points(judge.score) + " points", 21, App.IVORY, App.body_bold, HORIZONTAL_ALIGNMENT_RIGHT, 190)
 

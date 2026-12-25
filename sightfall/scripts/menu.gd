@@ -39,6 +39,7 @@ var _tempo := HSlider.new()
 var _tempo_name := App.label("", 17)
 var _best := App.label("", 17, App.GOLD)
 var _wait := CheckButton.new()
+var _live := Career.is_live(App.scores)  # no speed to choose and no waiting
 var _use_recording := CheckButton.new()
 var _tools := HFlowContainer.new()
 var _timing := HBoxContainer.new()
@@ -83,7 +84,8 @@ func _add_views() -> void:
 	box.add_child(_view_what)
 	var look := App.button("Performer and shop: %s" % Purse.dollars(Purse.money(App.scores)), App.open_screen.bind("performer"))
 	var place := App.button("Playing at: %s" % Career.venue(App.scores).name, App.open_screen.bind("venues"))
-	for b in [place, look]:
+	var who := App.button("Playing as: %s" % App.player.name, App.open_screen.bind("players"))
+	for b in [who, place, look]:
 		b.size_flags_horizontal = SIZE_SHRINK_END
 		box.add_child(b)
 	panel.add_child(box)
@@ -170,6 +172,10 @@ func _build_song() -> Control:
 		_show_recording()
 		_show_best())
 	col.add_child(_wait)
+	if _live:
+		_tempo.visible = false
+		_wait.visible = false
+		col.add_child(_build_live())
 	_use_recording.button_pressed = App.settings.recording
 	_use_recording.toggled.connect(func(on): App.settings.recording = on)
 	col.add_child(_use_recording)
@@ -189,6 +195,24 @@ func _build_song() -> Control:
 	col.add_child(go)
 	col.add_child(_note)
 	return margin
+
+
+## Stands where the speed and the waiting are chosen at home.
+func _build_live() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var why := App.label("You play live %s, so nobody slows down or waits for you." % Career.venue(App.scores).where, 17, App.DIM)
+	why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	why.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(why)
+	var home := App.button("Practice at home", func():
+		Career.choose(App.scores, 0)
+		App.save_scores()
+		Stage.move_to(0)
+		App.open_screen("menu"))
+	home.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(home)
+	return row
 
 
 func _dialog(d: FileDialog, title: String, filters: Array, done: Callable) -> void:
@@ -297,7 +321,7 @@ func _choices(row: HBoxContainer, names: Array, chosen: int, usable: Callable, p
 
 
 func _show_tempo() -> void:
-	_tempo_name.text = "Speed: %d%%" % roundi(App.settings.tempo * 100)
+	_tempo_name.text = "Full speed" if _live else "Speed: %d%%" % roundi(App.settings.tempo * 100)
 	_show_best()
 
 
@@ -306,11 +330,11 @@ func _show_best() -> void:
 	_best.text = ""
 	if App.song.is_empty() or _counts.is_empty():
 		return
-	if App.settings.wait:
+	if App.settings.wait and not _live:
 		_best.text = "No score while it waits"
 		_best.add_theme_color_override("font_color", App.DIM)
 		return
-	var speed := roundi(App.settings.tempo * 100)
+	var speed := 100 if _live else roundi(App.settings.tempo * 100)
 	var id := Scores.song_key(App.song)
 	var how := Scores.way(App.settings.mode, App.settings.diff, App.settings.hand)
 	var notes: int = _counts[App.settings.diff][App.settings.hand]
@@ -368,11 +392,12 @@ func _show_recording() -> void:
 	if not has:
 		return
 	var ready: bool = App.song.get("taps", []).size() >= 2
-	_use_recording.disabled = not ready or App.settings.wait
+	var waits: bool = App.settings.wait and not _live
+	_use_recording.disabled = not ready or waits
 	_use_recording.text = "Play my recording along with the notes"
 	if not ready:
 		_use_recording.text = "Your recording needs lining up before it can play"
-	elif App.settings.wait:
+	elif waits:
 		_use_recording.text = "The recording can't play while the game waits for you"
 
 

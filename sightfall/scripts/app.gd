@@ -37,13 +37,19 @@ const PC_KEYS := {KEY_A: 0, KEY_W: 1, KEY_S: 2, KEY_E: 3, KEY_D: 4, KEY_F: 5, KE
 	KEY_H: 9, KEY_U: 10, KEY_J: 11, KEY_K: 12, KEY_O: 13, KEY_L: 14, KEY_P: 15, KEY_SEMICOLON: 16}
 
 var settings := {"keyboard": 88, "own_sound": true, "mute": "In Arcade", "all_keys": false, "own_volume": 0.9, "rest_volume": 0.45, "crowd_volume": 0.7, "spacing": 1.0,
-	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "graphics": "", "view": "Concert",
+	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "graphics": "", "view": "Concert", "player": "",
 	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}, "look": Wardrobe.DEFAULT}
 var settings_path := "user://settings.json"
 ## Best results, the rank, money and what it bought, and the places to perform,
 ## see Scores, Purse and Career. They stay with the Windows user, so a new
 ## version of the program finds them again.
 var scores := {}
+## Who plays: {"id", "name", "pin"}, see Roster. Until somebody has said so, it
+## is the one from the last time, and signed_in is false.
+var player := {}
+var signed_in := false
+var players_dir := "user://players"
+## From before there were players. It is read once, for the first of them.
 var scores_path := "user://scores.json"
 var body := FontVariation.new()
 var body_bold := FontVariation.new()
@@ -62,7 +68,12 @@ var pc_octave := 60
 var muted := false
 ## The player was asked to turn the piano itself down.
 var piano_down := false
+## For trying things out, or null. Nothing is kept while it is there.
+var dev: DevMode
+## The clip of the audience to be shown, see DevMode, or empty for real play.
+var clip := {}
 
+var _usual := settings.duplicate(true)  # how a new player begins
 var _pc_down := {}
 var _last_scan := 0.0
 var _midi_open := false
@@ -78,35 +89,73 @@ func _ready() -> void:
 	_setup_font(body, "res://fonts/LibreFranklin.ttf", 500)
 	_setup_font(body_bold, "res://fonts/LibreFranklin.ttf", 750)
 	_setup_font(display, "res://fonts/Besley.ttf", 800)
-	var saved = read_json(settings_path)
-	if saved is Dictionary:
-		for k in settings:
-			if saved.has(k) and (typeof(saved[k]) == typeof(settings[k]) or (saved[k] is float and settings[k] is int)):
-				settings[k] = saved[k]
-	settings.keyboard = int(settings.keyboard)
-	if not KEYBOARDS.has(settings.keyboard):
-		settings.keyboard = 88
-	settings.hand = clampi(int(settings.hand), 0, 2)
-	settings.scale.merge({"root": 0, "type": "Major", "pattern": 0, "speed": 1.0})
-	if settings.scale.type not in Scales.TYPES:
-		settings.scale.type = "Major"
-	if settings.mode not in MODES:
-		settings.mode = "Arcade"
-	if settings.mute not in MUTES:
-		settings.mute = "In Arcade"
-	if settings.diff not in DIFFS:
-		settings.diff = "Easy"
-	var results = read_json(scores_path)
-	if results is Dictionary:
-		scores = results
-	Purse.open(scores)
-	Career.open(scores)
-	settings.look = Wardrobe.tidy(settings.look, Purse.owned(scores))
+	_read_players()
 	get_tree().root.theme = _make_theme()
 	if _needs_restart() and "--restarted" not in OS.get_cmdline_user_args():
 		_restart()
 		return
 	scan_midi()
+
+
+func _read_players() -> void:
+	var saved = read_json(settings_path)
+	if saved is Dictionary:
+		_take(saved, settings.keys())
+	if not KEYBOARDS.has(int(settings.keyboard)):
+		settings.keyboard = 88
+	settings.keyboard = int(settings.keyboard)
+	if settings.mute not in MUTES:
+		settings.mute = "In Arcade"
+	var everybody := Roster.all(players_dir)
+	if everybody.is_empty():
+		everybody = [_first_player(saved)]
+	var last := maxi(0, everybody.find_custom(func(p): return p.id == settings.player))
+	load_player(everybody[last])
+	signed_in = not Roster.must_ask(everybody) or "--player=" + player.id in OS.get_cmdline_user_args()
+
+
+## Takes over what one person did before there were players. The old scores stay
+## where they are, and so does a copy of the old settings.
+func _first_player(saved: Variant) -> Dictionary:
+	var before = read_json(scores_path)
+	if before is Dictionary:
+		DirAccess.copy_absolute(settings_path, settings_path.get_basename() + "_before_players.json")
+	return Roster.add(players_dir, "", before if before is Dictionary else {}, saved if saved is Dictionary else {})
+
+
+func load_player(who: Dictionary) -> void:
+	player = {"id": who.id, "name": who.name, "pin": who.pin}
+	settings.player = who.id
+	scores = who.scores
+	Purse.open(scores)
+	Career.open(scores)
+	for k in Roster.MINE:
+		settings[k] = _usual[k].duplicate(true) if _usual[k] is Dictionary else _usual[k]
+	_take(who.settings, Roster.MINE)
+	settings.hand = clampi(int(settings.hand), 0, 2)
+	settings.scale.merge(_usual.scale)
+	if settings.scale.type not in Scales.TYPES:
+		settings.scale.type = "Major"
+	if settings.mode not in MODES:
+		settings.mode = "Arcade"
+	if settings.diff not in DIFFS:
+		settings.diff = "Easy"
+	settings.look = Wardrobe.tidy(settings.look, Purse.owned(scores))
+
+
+## Somebody else sits down to play.
+func sign_in(who: Dictionary) -> void:
+	set_dev(false)
+	load_player(who)
+	signed_in = true
+	save_settings()
+	Stage.move_to(Career.at(scores))
+
+
+func _take(saved: Dictionary, keys: Array) -> void:
+	for k in keys:
+		if saved.has(k) and (typeof(saved[k]) == typeof(settings[k]) or (saved[k] is float and settings[k] is int)):
+			settings[k] = saved[k]
 
 
 func _can_write(dir: String) -> bool:
@@ -158,16 +207,50 @@ func _needs_restart() -> bool:
 
 
 func _restart() -> void:
-	OS.set_restart_on_exit(true, PackedStringArray(["--rendering-method", "forward_plus" if graphics() == "High" else "gl_compatibility", "--", "--restarted"]))
+	var args := ["--rendering-method", "forward_plus" if graphics() == "High" else "gl_compatibility", "--", "--restarted"]
+	if signed_in:
+		args.append("--player=" + player.id)
+	OS.set_restart_on_exit(true, PackedStringArray(args))
 	get_tree().quit()
 
 
 func save_scores() -> void:
-	write_json(scores_path, scores)
+	if not dev:
+		_save_player()
 
 
+## The computer's settings in one file, the player's with all that is theirs.
 func save_settings() -> void:
-	write_json(settings_path, settings)
+	var shared := settings.duplicate()
+	for k in Roster.MINE:
+		shared.erase(k)
+	write_json(settings_path, shared)
+	_save_player()
+
+
+func _save_player() -> void:
+	var mine := {}
+	for k in Roster.MINE:
+		mine[k] = settings[k]
+	var who := player.merged({"scores": scores, "settings": mine})
+	if dev:
+		who.scores = dev.kept.scores
+		mine.merge({"look": dev.kept.look, "learned": dev.kept.learned}, true)
+	Roster.save(players_dir, who)
+
+
+func set_dev(on: bool) -> void:
+	if on == (dev != null):
+		return
+	if on:
+		dev = DevMode.new()
+		add_child(dev)
+		dev.toggle()
+	else:
+		var old := dev
+		dev = null
+		old.leave()
+		old.queue_free()
 
 
 # --- Playing input ----------------------------------------------------------
@@ -197,6 +280,18 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_D and e.ctrl_pressed and e.shift_pressed and signed_in:
+			if dev:
+				dev.turn_off()
+			else:
+				set_dev(true)
+			get_viewport().set_input_as_handled()
+		elif dev and (e.keycode == KEY_F1 or (e.keycode == KEY_ESCAPE and dev.is_open())):
+			dev.toggle()
+			get_viewport().set_input_as_handled()
+		elif dev and dev.is_open():
+			get_viewport().set_input_as_handled()  # nothing for the screen behind it
 	if e is InputEventMIDI:
 		match e.message:
 			MIDI_MESSAGE_NOTE_ON:

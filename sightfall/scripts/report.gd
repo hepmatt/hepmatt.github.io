@@ -4,9 +4,9 @@ class_name Report
 
 
 ## wrong is a list of {"t", "m"}: when a wrong key was pressed, and which.
-static func read(judge: Judge, bars: Array, wrong: Array, names: Array = Theory.key_names([])) -> Dictionary:
+static func read(judge: Judge, bars: Array, wrong: Array, names: Array = Theory.key_names([]), live := false) -> Dictionary:
 	var out := {"accuracy": judge.accuracy(), "hits": judge.hits(), "notes": judge.notes.size(), "wrong": judge.wrong,
-		"streak": judge.best_streak, "score": judge.score, "counts": judge.counts, "misses": judge.misses, "waited": judge.wait}
+		"streak": judge.best_streak, "score": judge.score, "counts": judge.counts, "misses": judge.misses, "waited": judge.wait, "live": live}
 	out["lost"] = _lost(judge)
 	out["hands"] = _hands(judge.notes)
 	out["parts"] = _parts(judge.notes, bars, wrong, 0.0)
@@ -150,13 +150,13 @@ static func _advice(r: Dictionary, parts: Array) -> String:
 			worst = p
 	if worst and worst.good < 0.85 and worst.good < r.corrected - 0.05:
 		var where := "bar %d" % worst.from if worst.from == worst.to else "bars %d to %d" % [worst.from, worst.to]
-		lines.append("Work on %s first, at a lower speed or with \"Wait for me\" on." % where)
+		lines.append(("Work on %s at home, where you can take it slower." if r.live else "Work on %s first, at a lower speed or with \"Wait for me\" on.") % where)
 	elif r.corrected < 0.7:
-		lines.append("Try it again at a lower speed. Playing it right slowly is what makes it fast later.")
+		lines.append(("Practice it at home, at a lower speed." if r.live else "Try it again at a lower speed.") + " Playing it right slowly is what makes it fast later.")
 	if r.hands[0] >= 0 and r.hands[1] >= 0 and absf(r.hands[0] - r.hands[1]) > 0.15:
 		lines.append("Your %s hand needs more time, so practice it alone." % ("left" if r.hands[1] < r.hands[0] else "right"))
 	elif not r.delay and r.timing.count >= 12 and absf(r.timing.mean) >= 25:
 		lines.append("You play a little %s. %s" % (["late", "Look further up the lane, not at the keys."] if r.timing.mean > 0 else ["early", "Let the note reach the line before you press."]))
 	if lines.is_empty():
-		lines.append("Clean playing. Raise the speed or go up a level.")
+		lines.append("Clean playing. Go up a level or try a harder piece." if r.live else "Clean playing. Raise the speed or go up a level.")
 	return " ".join(lines.slice(0, 2))
