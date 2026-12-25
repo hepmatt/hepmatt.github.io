@@ -211,6 +211,8 @@ The game can play your own audio file along with the notes. It works for songs y
 The notes then follow the recording, also when it is slowed down. If it feels off, choose **Line up recording** and tap again.
 
 ## Code map
+What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGELOG.md).
+
 
 | File | Job |
 | --- | --- |
