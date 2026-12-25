@@ -1423,6 +1423,13 @@ func test_music() -> void:
 	check(Stage.pianist._notes.size() == whole, "and the performer plays the same")
 	var at: float = Music.now
 	menu._show_song()
+	var cut := 0
+	for i in 60 * 20:
+		Music._process(1.0 / 60)
+		var sounding: Array = heard.call()
+		cut += Music.notes.filter(func(n): return n.t + 0.03 < Music.now and Music.now < n.t + n.d - 0.03 and not n.m in sounding).size()
+	check(cut == 0, "every note is held as long as it is written, also the second of two on one key: %d frames without one" % cut)
+	at = Music.now
 	var place: Control = load("res://scenes/venues.tscn").instantiate()
 	add_child(place)
 	check(Music.now == at and not heard.call().is_empty(), "other menus go on with it")
