@@ -4,6 +4,9 @@ The commit after a version is the one it was built from. `git checkout ee5b490`
 brings back the source of 3.7, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## Next version
+- The menu music also waits when the game opens behind another window.
+
 ## 3.8 (2026-12-24, commit 9f0318d)
 - The selected song plays in the menus, and the pianist on the stage plays along. Settings has a volume for it.
 

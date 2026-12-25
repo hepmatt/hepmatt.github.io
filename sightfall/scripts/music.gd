@@ -21,6 +21,7 @@ var _at := 0
 var _sounding: Array = []
 var _quiet := 0.0
 var _away := false  # another program is in front
+var _told := false  # the system has said at least once which program is in front
 var _recording := AudioStreamPlayer.new()
 var _sync: Array = []
 
@@ -32,10 +33,9 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_away = true
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
-		_away = false
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_away = what == NOTIFICATION_APPLICATION_FOCUS_OUT
+		_told = true
 
 
 ## Goes on with the same song, or begins with another one.
@@ -86,6 +86,8 @@ func _process(delta: float) -> void:
 		return
 	_quiet = maxf(0.0, _quiet - delta)
 	var volume: float = App.settings.menu_volume
+	if not _told:  # a window that opens behind another program is never told
+		_away = not DisplayServer.window_is_focused()
 	_recording.stream_paused = _away or _quiet > 0.0
 	if _away or _quiet > 0.0:
 		if _sounding:
