@@ -81,7 +81,7 @@ func _song(area: Rect2, ease_: float) -> void:
 func _times(area: Rect2, ease_: float) -> void:
 	_text("Timing", area.position - Vector2(0, 14), 15, App.DIM)
 	if r.waited or r.timing.count == 0:
-		_text("Not measured while the game waits for you.", area.position + Vector2(0, 18), 16, App.IVORY)
+		_text("Not measured while the game waits for you." if r.waited else "No notes hit, so nothing to measure.", area.position + Vector2(0, 18), 16, App.IVORY)
 		return
 	var most: int = r.timing.bins.max()
 	var step := area.size.x / 17
