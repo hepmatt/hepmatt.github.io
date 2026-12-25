@@ -63,6 +63,8 @@ The staff across the top shows what you are playing, in step with the falling no
 
 Choose **Train scales**, a root, a kind of scale and a hand. Three runs in a row without a mistake, at the same speed, and the scale counts as learned. That opens the patterns: thirds, groups of four and broken chords. Major and minor scales show a common fingering on the notes.
 
+The white keys always read C D E F G A B. Some scales call a white key by another name, because every letter has to come up once: in G♯ harmonic minor the G key is written F×, an F raised twice. Then the falling note says both, G (F×), and the staff shows it as a printed sheet would.
+
 ## The fire
 
 Good playing builds the fire along the lane. A rough patch smothers it, and glass shards tumble off the beat at the sides. It follows the last several notes, so one slip barely shows. It can be switched off in Settings.
@@ -117,12 +119,29 @@ You start in your bedroom, in front of a webcam. Five places lie ahead, each wit
 | **Marigold Hall**, a concert hall | $1,000 to $8,000 | 650 seats, sold out |
 | **The Halfmoon Bowl**, under the open sky | $8,000 to $60,000 | nowhere further up |
 
-- **The number under the meter** shows how many are there. A stream starts with three viewers, and more come in while you play well. Playing well also makes you known, so the next stream finds more people. The room fills up with them, row by row.
+- **How many are there** stands under the meter, and beside a red LIVE sign while you stream. A stream starts with three viewers, and more come in while you play well. Playing well also makes you known, so the next stream finds more people. The room fills up with them, row by row.
 - **Pay** goes by how well you play. A poor show still pays the least of the range. A very short piece, a low speed and a song you played there just before pay less. Virtuoso pays a little more than Arcade.
 - **Moving on:** the report tells you when the next place wants you. **Playing at**, on the first screen, is where you choose among the places that are open. You can always go back.
-- **The listeners** work the other way around from most games: when you play well they go quiet and sit still, and when it goes wrong they start to talk. After the last note nobody moves for a moment, and then they applaud, longer and louder the better it was. **Volume of the audience** is in Settings.
+- **The listeners** work the other way around from most games: when you play well they go quiet and sit still, and when it goes wrong they start to talk. **Volume of the audience** is in Settings.
 
-"Watch it first", "Wait for me" and scales have no audience and pay nothing. In the practice view you see and hear nothing of them but the applause, and it pays the same.
+After the last note nobody moves for a moment. Then they say what they think, going by the accuracy in the report:
+
+| | 80% or more | 50% to 79% | Less than 50% |
+| --- | --- | --- | --- |
+| **Your bedroom** | claps, smiles, hearts and thumbs up | claps | mad faces and thumbs down |
+| **The Sticky Key**, **The Low Ceiling** | cheers and applause | a short applause | boos |
+| **Marigold Hall** | long applause | a short applause | silence, a cough, a chair |
+| **The Halfmoon Bowl** | cheers, applause and fireworks | a short applause | crickets |
+
+The viewers of your stream also react while you play: hearts and thumbs up rise from the laptop, or tears and thumbs down after two misses in a row. How many depends on who is watching. Six viewers send one now and then, and six last words at the end, one each. Thousands never stop.
+
+![Ode to Joy in the bedroom: hearts and thumbs up rise from the laptop at the side, under a sign that says LIVE, 2,676 watching](docs/stream.jpg)
+
+The fireworks grow with the accuracy. **Enter** skips them.
+
+![Fireworks over the packed hillside of the Halfmoon Bowl, with the performer in white and gold at the grand piano](docs/fireworks.jpg)
+
+"Watch it first", "Wait for me" and scales have no audience and pay nothing. In the practice view you see and hear nothing of them until the last note, and it pays the same. The stream still reacts, and the bowl still has its fireworks.
 
 ## Your performer and the shop
 
@@ -173,7 +192,8 @@ The notes then follow the recording, also when it is slowed down. If it feels of
 | `scripts/game.gd` | The playing screen: clock, sound, what is written on top |
 | `scripts/stage.gd` | The place you play in: lights, camera, views and levels of detail. Stays loaded between screens |
 | `scripts/career.gd`, `venues.gd`, `venue_bar.gd` | The places: what they pay, who comes and when the next one opens; the screen to choose; the lines on the report |
-| `scripts/audience.gd`, `crowd.gd`, `beams.gd` | How many listen and how closely, the listeners you see and hear, and the light in the haze |
+| `scripts/audience.gd`, `crowd.gd`, `beams.gd` | How many listen, how closely and what they think in the end; the listeners you see and hear; the light in the haze |
+| `scripts/reactions.gd`, `fireworks.gd` | What the viewers of the stream send, and the end of a great show at the bowl |
 | `scripts/lane.gd`, `shapes.gd` | Lane, keys, pills, letters, sparks, and the meshes for them |
 | `scripts/fire.gd` | Flames along the lane, shards |
 | `scripts/pianist.gd` | Puts the hands of the performer on the notes |
@@ -190,6 +210,7 @@ The notes then follow the recording, also when it is slowed down. If it feels of
 | `scripts/engraver.gd`, `score_strip.gd` | The staff: what to write, and drawing it |
 | `scripts/recording.gd` | Lines the recording up with the bars |
 | `scripts/synth.gd` | Piano sound |
+| `scripts/theory.gd` | Names of notes and keys |
 | `scripts/scales.gd`, `training.gd` | Scale exercises and what counts as learned |
 | `scripts/mood.gd` | How well it is going, for the fire |
 | `scripts/view_tabs.gd` | The buttons that choose the view |
@@ -203,6 +224,6 @@ Open the folder in Godot 4.8 to change the game. Export with the "Windows" prese
 - Piano sound: Salamander Grand Piano by Alexander Holm, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Reduced to one velocity layer, every third note, shortened and resampled.
 - Fonts: Besley and Libre Franklin (SIL Open Font License), accidentals from DejaVu Sans. See `fonts/LICENSES.txt`.
 - Music symbols: Bravura by Steinberg (SIL Open Font License).
-- The player at the piano is built from MakeHuman's base mesh, rig, skin, hair, clothes and shoes (CC0, http://www.makehumancommunity.org). The hats, the flip flops, the shorts, the tails and all prints were made for this game, and so were the places, the instruments and the fire, most of it in Blender. The listeners are MakeHuman people in its clothes, with plain shirts. The names on the instruments are jokes and belong to no maker.
-- The chatter of the listeners was spoken by eSpeak NG, many voices on top of each other, and the applause was calculated.
+- The player at the piano is built from MakeHuman's base mesh, rig, skin, hair, clothes and shoes (CC0, http://www.makehumancommunity.org). The hats, the flip flops, the shorts, the tails and all prints were made for this game, and so were the places, the instruments, the fire and the faces and hearts of the viewers, most of it in Blender. The listeners are MakeHuman people in its clothes, with plain shirts. The names on the instruments are jokes and belong to no maker.
+- The chatter of the listeners was spoken by eSpeak NG, many voices on top of each other. Applause, cheers, boos, coughs, crickets and fireworks were calculated, nothing is recorded.
 - The starter songs are traditional or in the public domain, in simple arrangements made for this game.

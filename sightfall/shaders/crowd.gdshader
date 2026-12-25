@@ -19,7 +19,7 @@ uniform float clock = 0.0;
 uniform float talk = 0.5;  // the share of them who talk
 uniform float claps = 0.0;  // the share who clap
 uniform float phones = 0.0;  // the share who hold up a phone
-uniform vec3 flash = vec3(0.0);  // from the sky
+uniform vec3 burst = vec3(0.0);  // from the sky
 uniform float still = 0.0;  // 1 nobody moves
 uniform vec2 lane = vec2(-100.0, 0.0);  // nobody stands right of x and nearer than z, where the lane is
 
@@ -89,6 +89,6 @@ void fragment() {
 	float seen = mix(a.a, b.a, over);
 	vec3 t = mix(a.rgb * a.a, b.rgb * b.a, over) / max(seen, 0.001);
 	t *= t;
-	ALBEDO = shown(t.r * (front * look + flash * 0.5) + t.g * (behind + flash) + t.b * flame);
+	ALBEDO = shown(t.r * (front * look + burst * 0.5) + t.g * (behind + burst) + t.b * flame);
 	ALPHA = seen;
 }

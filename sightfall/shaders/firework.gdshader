@@ -82,5 +82,11 @@ void vertex() {
 void fragment() {
 	float across = clamp(1.0 - abs(UV.x * 2.0 - 1.0), 0.0, 1.0);
 	float down = clamp(1.0 - UV.y, 0.0, 1.0);
-	ALBEDO = shown(glow * across * across * down * down * smoothstep(0.0, 0.12, clamp(UV.y, 0.0, 1.0)) * 2.0);
+	vec3 c = glow * across * across * down * down * smoothstep(0.0, 0.12, clamp(UV.y, 0.0, 1.0)) * 2.0;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// What is too bright for the screen would turn white here.
+	float top = max(c.r, max(c.g, c.b));
+	c = top > 0.8 ? mix(c * 0.8 / top, vec3(0.8), clamp((top - 0.8) * 0.06, 0.0, 0.7)) : c;
+#endif
+	ALBEDO = shown(c);
 }

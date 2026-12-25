@@ -94,7 +94,7 @@ func _ready() -> void:
 	pianist.rotation.y = -1.05
 	pianist.add_child(_glints)
 	add_child(_camera)
-	_camera.far = 700.0
+	_camera.far = 1600.0  # the sky of the bowl grows with the lane
 	lane.build(48, 71)
 	set_practice(App.settings.view == "Practice")
 	Synth.sound_like(Goods.find(App.settings.look.Instrument).voice)
@@ -473,6 +473,6 @@ func _light_hall(warm: Color, delta: float) -> void:
 		look.set_shader_parameter("view", _near_menu)
 		look.set_shader_parameter("flame", Vector3(flame.r, flame.g, flame.b))
 		look.set_shader_parameter("heat", _heat)
-		look.set_shader_parameter("flash", _fireworks.flash * 0.22)
+		look.set_shader_parameter("burst", _fireworks.flash * 0.22)
 	crowd.live(Vector3(flame.r, flame.g, flame.b), _heat, delta, _fireworks.flash * 0.16)
 	_beams.live(_heat, delta)

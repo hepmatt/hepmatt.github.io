@@ -258,4 +258,4 @@ func live(flame: Vector3, heat: float, delta: float, flash := Vector3.ZERO) -> v
 		look.set_shader_parameter("claps", clampf(claps * 1.3 - 0.05, 0.0, 1.0))
 		look.set_shader_parameter("phones", _phones * _calm)
 		look.set_shader_parameter("flame", flame * WARM)
-		look.set_shader_parameter("flash", flash)
+		look.set_shader_parameter("burst", flash)
