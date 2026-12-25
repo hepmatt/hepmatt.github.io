@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Dog Feed</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dog Feed">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#12161f">
+<style>
+  :root {
+    --bg: #12161f; --card: #1b2130; --text: #eef1f6; --muted: #8b94a7;
+    --green: #33cc66; --red: #ee4545; --amber: #f2b23a; --off: #2c3446;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+    min-height: 100vh;
+  }
+  main { max-width: 420px; margin: 0 auto; padding: 24px 0 40px; }
+  h1 { font-size: 15px; font-weight: 600; color: var(--muted); letter-spacing: .04em;
+       text-transform: uppercase; margin: 0 0 16px; }
+  .card { background: var(--card); border-radius: 16px; padding: 20px; margin-bottom: 14px; }
+  .count { font-size: 56px; font-weight: 700; line-height: 1; }
+  .count small { font-size: 24px; color: var(--muted); font-weight: 500; }
+  .dots { display: flex; gap: 14px; margin: 18px 0 6px; }
+  .dot { width: 34px; height: 34px; border-radius: 50%; background: var(--off); }
+  .dot.g { background: var(--green); box-shadow: 0 0 14px rgba(51,204,102,.45); }
+  .dot.r { background: var(--red); box-shadow: 0 0 14px rgba(238,69,69,.45); }
+  .last { font-size: 20px; margin-top: 14px; }
+  .ago { color: var(--muted); }
+  .banner { border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-weight: 600; }
+  .banner.red { background: rgba(238,69,69,.15); color: #ff8a8a; border: 1px solid rgba(238,69,69,.4); }
+  .banner.amber { background: rgba(242,178,58,.12); color: #ffd27a; border: 1px solid rgba(242,178,58,.35); }
+  .hidden { display: none; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 8px 0; border-bottom: 1px solid #262e40; }
+  td:last-child { text-align: right; color: var(--muted); }
+  tr:last-child td { border-bottom: none; }
+  .meta { color: var(--muted); font-size: 13px; text-align: center; margin-top: 10px; }
+  input {
+    width: 100%; font-size: 24px; padding: 14px; border-radius: 12px; border: 1px solid #333c52;
+    background: #0f131b; color: var(--text); text-align: center; letter-spacing: .3em;
+  }
+  button {
+    width: 100%; margin-top: 12px; font-size: 17px; font-weight: 600; padding: 14px;
+    border: 0; border-radius: 12px; background: var(--green); color: #08210f;
+  }
+  .link { background: none; color: var(--muted); font-weight: 400; font-size: 13px; margin-top: 18px; }
+  .err { color: #ff8a8a; min-height: 20px; margin-top: 10px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dog Feed Status</h1>
+
+  <!-- PIN screen -->
+  <section id="pinView" class="card hidden">
+    <p style="margin-top:0">Enter the family PIN</p>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password">
+    <button id="pinBtn">Unlock</button>
+    <div id="pinErr" class="err"></div>
+  </section>
+
+  <!-- Status screen -->
+  <section id="statusView" class="hidden">
+    <div id="faultBanner" class="banner red hidden">⚠ Check lid sensor: the lid has read open for over 10 minutes.</div>
+    <div id="overBanner" class="banner red hidden"></div>
+    <div id="offlineBanner" class="banner amber hidden"></div>
+
+    <div class="card">
+      <div class="count"><span id="meals">-</span> <small>/ 3 meals today</small></div>
+      <div class="dots"><div class="dot" id="d0"></div><div class="dot" id="d1"></div><div class="dot" id="d2"></div></div>
+      <div class="last" id="lastFed">-</div>
+    </div>
+
+    <div class="card">
+      <table id="history"></table>
+    </div>
+
+    <div class="meta" id="meta"></div>
+    <button class="link" id="lockBtn">Forget PIN on this phone</button>
+  </section>
+</main>
+
+<script>
+const SUPABASE_URL = "https://dzgaqfoxuibacrnnswij.supabase.co";
+const SUPABASE_KEY = "sb_publishable_UwVoyuJ7RpeFfeVUrS6btQ_wsb_XGQC";   // public key
+const TZ = "America/Los_Angeles";
+const MEALS_PER_DAY = 3;
+const OFFLINE_AFTER_MIN = 75;   // logger sends a heartbeat every 60 min
+
+// Storage can be unavailable (private mode), so every access is guarded.
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} }
+};
+let pinMemory = store.get("dogPin");
+
+const $ = id => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+
+const dayKey = d => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d); // YYYY-MM-DD
+const clock = d => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+const ago = ms => {
+  const m = Math.max(0, Math.round(ms / 60000));
+  if (m < 60) return `${m}m ago`;
+  if (m < 1440) return `${Math.floor(m / 60)}h ${m % 60}m ago`;
+  return `${Math.floor(m / 1440)}d ago`;
+};
+const dayLabel = key => {
+  const today = dayKey(new Date());
+  const yday = dayKey(new Date(Date.now() - 86400000));
+  if (key === today) return "Today";
+  if (key === yday) return "Yesterday";
+  const [y, mo, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, mo - 1, d, 12)).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+};
+
+async function fetchStatus(pin) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_dog_status`, {
+    method: "POST",
+    headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_pin: pin })
+  });
+  if (!res.ok) throw new Error(`Server error ${res.status}`);
+  return res.json();
+}
+
+function render(data) {
+  const now = new Date();
+  const days = data.days || [];
+  const todayKey = dayKey(now);
+  const today = days.find(r => r.day === todayKey);
+  const meals = today ? today.meals : 0;
+
+  $("meals").textContent = meals;
+  for (let i = 0; i < 3; i++) {
+    $("d" + i).className = "dot" + (i < meals ? (i === 2 ? " r" : " g") : "");
+  }
+
+  // Most recent feeding across days
+  const latest = days.find(r => r.last_fed);
+  if (latest) {
+    const t = new Date(latest.last_fed);
+    const when = latest.day === todayKey ? "" : dayLabel(latest.day) + " ";
+    $("lastFed").innerHTML = `Last fed ${when}${clock(t)} <span class="ago">· ${ago(now - t)}</span>`;
+  } else {
+    $("lastFed").textContent = "No feedings logged yet";
+  }
+
+  show("faultBanner", !!(today && today.fault));
+  show("overBanner", meals > MEALS_PER_DAY);
+  $("overBanner").textContent = `⚠ Overfed: ${meals} meals logged today.`;
+
+  const newest = days[0];
+  const seenMin = newest ? (now - new Date(newest.updated_at)) / 60000 : Infinity;
+  show("offlineBanner", seenMin > OFFLINE_AFTER_MIN);
+  $("offlineBanner").textContent = newest
+    ? `Logger hasn't checked in for ${ago(now - new Date(newest.updated_at)).replace(" ago", "")}. It may be unplugged or offline.`
+    : "No data from the logger yet.";
+
+  $("history").innerHTML = days.map(r =>
+    `<tr><td>${dayLabel(r.day)}</td><td>${r.meals} meal${r.meals === 1 ? "" : "s"}${r.fault ? " · ⚠" : ""}</td></tr>`
+  ).join("") || "<tr><td>No history yet</td><td></td></tr>";
+
+  $("meta").textContent = `Updated ${clock(now)}`;
+}
+
+async function refresh() {
+  if (!pinMemory) { show("pinView", true); show("statusView", false); return; }
+  try {
+    const data = await fetchStatus(pinMemory);
+    if (!data.ok) {
+      store.del("dogPin"); pinMemory = null;
+      show("statusView", false); show("pinView", true);
+      $("pinErr").textContent = data.error === "locked"
+        ? "Too many wrong tries. Wait 15 minutes."
+        : "That PIN didn't work.";
+      return;
+    }
+    show("pinView", false); show("statusView", true);
+    render(data);
+  } catch (e) {
+    $("meta").textContent = "Couldn't reach the server. Check your connection.";
+  }
+}
+
+$("pinBtn").onclick = () => {
+  const v = $("pin").value.trim();
+  if (!v) return;
+  pinMemory = v; store.set("dogPin", v);
+  $("pinErr").textContent = "";
+  refresh();
+};
+$("pin").addEventListener("keydown", e => { if (e.key === "Enter") $("pinBtn").click(); });
+$("lockBtn").onclick = () => { store.del("dogPin"); pinMemory = null; $("pin").value = ""; refresh(); };
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+refresh();
+</script>
+</body>
+</html>
