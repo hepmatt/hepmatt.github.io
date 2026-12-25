@@ -1,42 +1,42 @@
 # Sightfall versions
 
-Every version has a tag in this repository, so its source can be looked at or
-built again: `git checkout sightfall-3.7`. The number is also in the file
-details of Sightfall.exe (right click, Properties, Details).
+The commit after a version is the one it was built from. `git checkout ee5b490`
+brings back the source of 3.7, `git checkout main` the newest. The number is
+also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## 3.8 (2026-12-24)
+## 3.8 (2026-12-24, commit 9f0318d)
 - The selected song plays in the menus, and the pianist on the stage plays along. Settings has a volume for it.
 
-## 3.7 (2026-12-24)
+## 3.7 (2026-12-24, commit ee5b490)
 - Outside the bedroom every performance is live: full speed, no "Wait for me".
 - Several players on one computer, each with their own performer, money, progress and an optional PIN.
 - Developer mode to look at every place and every reaction without changing the save.
 
-## 3.6 (2026-12-24)
+## 3.6 (2026-12-24, commit d1f23f6)
 - Hearts, thumbs and crying faces from the stream, as many as there are viewers.
 - Crowds listen, cheer, boo, cough or leave it to the crickets. Fireworks after a good show in the bowl.
 - White keys are always called C D E F G A B, also in scales with many sharps.
 
-## 3.5 (2026-12-23)
+## 3.5 (2026-12-23, commit 3e0a649)
 - Five places to play in, from the bedroom to The Halfmoon Bowl, with an audience that grows.
 - Pay goes by the place and by how well it went. Prices climb toward the luxury items.
 - Clothes no longer let the skin through.
 
-## 3.4.1 (2026-12-23)
+## 3.4.1 (2026-12-23, commit ca9a7d1)
 - A shop with clothes, and instruments from a small keyboard to a grand piano with a candelabra.
 - 3.4.0 crashed on closing and is not kept as a version.
 
-## 3.3 (2026-12-23)
+## 3.3 (2026-12-23, commit 8202950)
 - Best scores for every song and mode, and a rank from all points together.
 
-## 3.2 (2026-12-23)
+## 3.2 (2026-12-23, commit 232bb19)
 - A new stage made in Blender, and a plain practice view.
 
-## 3.1 (2026-12-23)
+## 3.1 (2026-12-23, commit c0cfc9e)
 - Two modes: Arcade in one octave with a color per letter, Virtuoso with the real piece.
 
-## 3.0 (2026-12-23)
+## 3.0 (2026-12-23, commit f9bc3a4)
 - The whole game in 3D, with fire and a performer.
 
-## 2.2 (2026-12-22)
+## 2.2 (2026-12-22, commit d368c0b)
 - The first version in this repository: falling notes from sheet music, starter songs, scale training.

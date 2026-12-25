@@ -213,7 +213,6 @@ The notes then follow the recording, also when it is slowed down. If it feels of
 ## Code map
 What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGELOG.md).
 
-
 | File | Job |
 | --- | --- |
 | `scripts/app.gd` | Settings, MIDI input, song library, theme |
