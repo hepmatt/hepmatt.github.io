@@ -24,7 +24,7 @@ var _held := 0.0  # seconds until the camera moves by itself again
 
 func _ready() -> void:
 	App.demo = false
-	Stage.show_look(_notes())
+	Stage.show_look()
 	Stage.turn = 0.4
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(PRESET_LEFT_WIDE)
@@ -85,14 +85,6 @@ func _exit_tree() -> void:
 func _stay() -> void:
 	if Stage.practice:
 		Stage.set_practice(false)
-
-
-## The performer plays the selected song while being looked at.
-func _notes() -> Array:
-	var song := App.song
-	if song.is_empty():
-		song = App.list_songs().back()
-	return App.arrange(song, "Hard", 2).notes
 
 
 # --- Racks --------------------------------------------------------------------
@@ -213,6 +205,7 @@ func _buy(name_: String) -> void:
 	App.save_settings()
 	_say.text = "%s. It's yours." % name_
 	var at := Goods.by_price(_open).find(name_) + (1 if _open == "Hat" else 0)
+	Music.rest(1.6)
 	var chord := create_tween()
 	for m in [72, 76, 79, 84]:
 		chord.tween_callback(Synth.note_on.bind(m, 0.45, "shop", App.settings.rest_volume))

@@ -73,7 +73,6 @@ var _fireworks := Fireworks.new()
 var _strain := 0.0
 var _view := Transform3D()
 var _song: Array = []
-var _length := 0.0
 
 
 func _ready() -> void:
@@ -98,6 +97,9 @@ func _ready() -> void:
 	lane.build(48, 71)
 	set_practice(App.settings.view == "Practice")
 	Synth.sound_like(Goods.find(App.settings.look.Instrument).voice)
+	Music.changed.connect(func():
+		if _in_menus():
+			_perform(Music.notes))
 	_view = _wanted()
 
 
@@ -273,10 +275,15 @@ func _put_instrument(look: Dictionary) -> void:
 
 # --- Screens ----------------------------------------------------------------
 
+## Where the selected song is heard, and the performer plays it.
+func _in_menus() -> bool:
+	return _shot in [MENU, LOOK, PLACE]
+
+
 func show_menu() -> void:
 	_shot = MENU
 	mood = null
-	_perform([])
+	_play_along()
 	lane.hide_notes()
 
 
@@ -284,20 +291,18 @@ func show_menu() -> void:
 func show_place() -> void:
 	_shot = PLACE
 	mood = null
-	_perform([])
+	_play_along()
 	lane.hide_notes()
 	if practice:
 		set_practice(false)
 
 
-## The camera goes around the performer, who plays the given notes without a
-## sound. Practice view has no performer, so the hall is there for as long as
-## this lasts.
-func show_look(notes: Array) -> void:
+## The camera goes around the performer. Practice view has none, so the hall is
+## there for as long as this lasts.
+func show_look() -> void:
 	_shot = LOOK
 	mood = null
-	_perform(notes)
-	_length = notes.reduce(func(most, n): return maxf(most, n.t + n.d), 0.0) + 1.5
+	_play_along()
 	lane.hide_notes()
 	if practice:
 		set_practice(false)
@@ -307,6 +312,7 @@ func show_look(notes: Array) -> void:
 func show_song(from: int, to: int, names: Array, colorful: bool, played: Mood, notes: Array, listeners: Audience = null) -> void:
 	_shot = PLAY
 	mood = played
+	Music.stop()
 	_perform(notes, listeners)
 	lane.build(from, to, names, colorful)
 	set_level(level)
@@ -329,6 +335,11 @@ func webcam() -> Vector2:
 	if practice or _set == null or not _look().has("webcam"):
 		return Vector2.INF
 	return _camera.unproject_position(_band.to_global(_look().webcam))
+
+
+func _play_along() -> void:
+	Music.play(App.song)
+	_perform(Music.notes)
 
 
 func _perform(notes: Array, listeners: Audience = null) -> void:
@@ -452,7 +463,7 @@ func _light_stage(delta: float) -> void:
 	crowd.keep_off(Vector2(-lane.width / 2 - 1.05 * k, -Lane.REACH - 0.6 * k))
 	if _beam.visible:
 		_beam.look_at_from_position(_band.position + _band.scale.x * Vector3(2.6, 6.6, 4.6), _band.position + _band.scale.x * Vector3(0.55, 0.5, -0.35))
-	pianist.move(now if _shot in [PLAY, FINALE] else fmod(_clock, _length) if _shot == LOOK else _clock, _heat, delta)
+	pianist.move(Music.now if _in_menus() else now, _heat, delta)
 	_glints.shine(_heat, delta)
 	_instrument.burn(_heat)
 	crowd.visible = _shot != LOOK

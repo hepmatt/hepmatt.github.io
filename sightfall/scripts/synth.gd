@@ -79,9 +79,11 @@ func set_pedal(on: bool) -> void:
 	_pedal = on
 
 
+## Without a name it is for everything but the music in the menus, which goes on
+## from one screen to the next.
 func silence(owner_name := "") -> void:
 	for v in _voices:
-		if owner_name == "" or v.who == owner_name:
+		if v.who == owner_name or (owner_name == "" and v.who != "menu"):
 			v.down = false
 			v.free = true
 

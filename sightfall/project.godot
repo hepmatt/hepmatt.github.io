@@ -15,6 +15,7 @@ config/custom_user_dir_name="Sightfall"
 
 Synth="*res://scripts/synth.gd"
 App="*res://scripts/app.gd"
+Music="*res://scripts/music.gd"
 Stage="*res://scripts/stage.gd"
 
 [display]

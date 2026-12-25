@@ -15,6 +15,7 @@ var _pulse := 0.0
 
 func _ready() -> void:
 	Stage.show_menu()
+	Music.stop()  # the recording is what counts here
 	_chart = App.arrange(App.song, "Hard", 2)
 	_player.stream = Recording.stream(App.song)
 	_player.volume_db = -6

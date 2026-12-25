@@ -54,7 +54,6 @@ var _counts := {}
 func _ready() -> void:
 	App.demo = false
 	App.training = {}
-	Stage.show_menu()
 	var cols := HBoxContainer.new()
 	cols.set_anchors_preset(PRESET_FULL_RECT)
 	cols.add_theme_constant_override("separation", 0)
@@ -67,6 +66,7 @@ func _ready() -> void:
 	_sheets.file_mode = FileDialog.FILE_MODE_OPEN_FILES
 	get_window().files_dropped.connect(_dropped)
 	_refresh()
+	Stage.show_menu()
 
 
 ## In the corner over the stage, where the change shows at once.
@@ -177,7 +177,9 @@ func _build_song() -> Control:
 		_wait.visible = false
 		col.add_child(_build_live())
 	_use_recording.button_pressed = App.settings.recording
-	_use_recording.toggled.connect(func(on): App.settings.recording = on)
+	_use_recording.toggled.connect(func(on):
+		App.settings.recording = on
+		Music.play(App.song))
 	col.add_child(_use_recording)
 	_timing.add_theme_constant_override("separation", 10)
 	col.add_child(_timing)
@@ -267,6 +269,7 @@ func _select(i: int) -> void:
 
 func _show_song() -> void:
 	var s := App.song
+	Music.play(s)
 	_title.text = s.title
 	var arcade: bool = App.settings.mode == "Arcade"
 	_counts = {}
@@ -365,7 +368,8 @@ func _show_timing() -> void:
 		spin.value_changed.connect(func(v):
 			App.song[k[1]] = v
 			ChordSheet.build(App.song)
-			App.save_song(App.song))
+			App.save_song(App.song)
+			Music.play(App.song))
 		_timing.add_child(spin)
 
 

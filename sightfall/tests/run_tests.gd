@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "performer", "keeping_scores", "live", "dev_mode", "clips", "players"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music"]
 
 var failed := 0
 var ran := 0
@@ -1397,3 +1397,66 @@ func test_players() -> void:
 	App.signed_in = true
 	Stage.move_to(0)
 	Stage.dress()
+
+
+## The highlighted song is heard in the menus, and nowhere else.
+func test_music() -> void:
+	App.scores = {}
+	Career.open(App.scores)
+	App.settings.merge({"menu_volume": 0.4, "recording": true, "view": "Concert", "mode": "Arcade", "diff": "Easy"}, true)
+	App.song = song("Ode")
+	Synth.silence()
+	Synth.silence("menu")
+	var heard := func() -> Array: return Synth._voices.filter(func(v): return v.who == "menu" and v.down).map(func(v): return v.m)
+	var run := func(seconds: float) -> void:
+		for i in roundi(seconds * 60):
+			Music._process(1.0 / 60)
+	Music.set_process(false)
+	var menu: Control = load("res://scenes/menu.tscn").instantiate()
+	add_child(menu)
+	var whole: int = App.arrange(App.song, "Hard", 2).notes.size()
+	check(Music._on and Music.now == -Music.SETTLE and Music.notes.size() == whole, "the whole song is ready: %d notes, at %.2f" % [Music.notes.size(), Music.now])
+	run.call(0.4)
+	check(heard.call().is_empty(), "it waits for a moment")
+	run.call(0.3)
+	check(not heard.call().is_empty(), "then it plays")
+	check(Stage.pianist._notes.size() == whole, "and the performer plays the same")
+	var at: float = Music.now
+	menu._show_song()
+	var place: Control = load("res://scenes/venues.tscn").instantiate()
+	add_child(place)
+	check(Music.now == at and not heard.call().is_empty(), "other menus go on with it")
+	Synth.silence()
+	check(not heard.call().is_empty(), "a change of the screen does not cut it off")
+	place.free()
+	App.play_key(60, 0.5)
+	App.release_key(60)
+	run.call(2.0)
+	check(heard.call().is_empty() and Music.now == at, "it holds its breath for the player's own piano")
+	run.call(3.2)
+	check(Music.now > at, "and goes on")
+	menu._select(menu._songs.find_custom(func(x): return x.title.begins_with("Hot")))
+	check(Music.now < 0.0 and Music.notes.size() < whole and heard.call().is_empty(), "another song begins from the start: %d notes, at %.2f" % [Music.notes.size(), Music.now])
+	run.call(Music._length + Music.AGAIN + 0.7)
+	check(Music.now < 1.0 and Music._at < 6, "and again when it is over: at %.2f, note %d" % [Music.now, Music._at])
+	App.settings.menu_volume = 0.0
+	run.call(2.0)
+	Synth._voices.clear()
+	run.call(1.0)
+	check(heard.call().is_empty(), "the volume can be all the way down")
+	App.settings.menu_volume = 0.4
+	menu.free()
+	var game: Control = load("res://scenes/game.tscn").instantiate()
+	add_child(game)
+	game.set_process(false)
+	run.call(3.0)
+	check(not Music._on and heard.call().is_empty(), "no music while somebody plays")
+	game.free()
+	Synth.silence()
+	for s in App.list_songs():
+		Music.play(s)
+		check(not Music.notes.is_empty(), "%s can be heard" % s.title)
+	Music.stop()
+	Music.set_process(true)
+	App.song = {}
+	await get_tree().process_frame

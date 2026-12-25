@@ -47,6 +47,10 @@ There are no accounts on the internet, and nothing leaves the computer.
 
 **Show all my keys in Virtuoso** in Settings lays out your whole keyboard instead of the octaves the song uses.
 
+## Music in the menus
+
+The highlighted song plays in the menus, and the performer plays it along. It starts half a second after you stop on a song, and again after a short pause when it is over. A song of yours with a lined-up recording is heard as that. Play on your piano and the music holds its breath for you. **Volume of the music in the menus** is in Settings, and all the way down turns it off.
+
 ## Your piano's own sound
 
 In Arcade your own keys are muted, so you only hear the song. When you hit a note, it sounds as it does in the song. The game reminds you to turn the piano's own volume down. **Mute my own playing** in Settings changes this to always or never.
@@ -234,7 +238,7 @@ The notes then follow the recording, also when it is slowed down. If it feels of
 | `scripts/music_xml.gd`, `midi_file.gd`, `chord_sheet.gd` | The other formats |
 | `scripts/engraver.gd`, `score_strip.gd` | The staff: what to write, and drawing it |
 | `scripts/recording.gd` | Lines the recording up with the bars |
-| `scripts/synth.gd` | Piano sound |
+| `scripts/synth.gd`, `music.gd` | Piano sound, and the selected song in the menus |
 | `scripts/theory.gd` | Names of notes and keys |
 | `scripts/scales.gd`, `training.gd` | Scale exercises and what counts as learned |
 | `scripts/mood.gd` | How well it is going, for the fire |
