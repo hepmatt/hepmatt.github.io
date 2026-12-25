@@ -1,7 +1,8 @@
 class_name Meter
 extends Control
 ## The running score at the side: notes hit in percent, the streak, how far it
-## is to the next multiplier, and under that who is listening.
+## is to the next multiplier, and under that who is listening. The viewers of a
+## stream are counted by Reactions.
 
 const WIDE := 168.0
 const RING := 52.0
@@ -13,19 +14,17 @@ var audience: Audience  # nobody listens to a scale or a run without a score
 var _rate := 1.0
 var _pulse := 0.0
 var _streak := 0
-var _clock := 0.0
 
 
 func _init(rules: Judge, listeners: Audience = null) -> void:
 	judge = rules
-	audience = listeners
-	custom_minimum_size = Vector2(WIDE, (268 if not rules.wait else 206) + (CROWD if listeners else 0))
+	audience = listeners if listeners and not listeners.venue.has("live") else null
+	custom_minimum_size = Vector2(WIDE, (268 if not rules.wait else 206) + (CROWD if audience else 0))
 	size = custom_minimum_size
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
 func _process(delta: float) -> void:
-	_clock += delta
 	_rate = lerpf(_rate, judge.hit_rate(), 1.0 - exp(-delta * 6.0))
 	if judge.streak != _streak:
 		_pulse = 1.0 if judge.streak > _streak else 0.0
@@ -62,9 +61,6 @@ func _draw_audience(y: float) -> void:
 	var many := Scores.points(audience.here())
 	var full: bool = audience.venue.has("seats") and audience.here() >= audience.venue.goal
 	_line(many, y + 36, 28, App.GOLD if full else App.IVORY, App.body_bold)
-	if audience.venue.has("live"):
-		var wide := App.body_bold.get_string_size(many, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
-		draw_circle(Vector2(WIDE / 2 - wide / 2 - 16, y + 26), 5.0, Color("ff3b30", 0.65 + 0.35 * sin(_clock * 3.0)), true, -1.0, true)
 	_line("sold out" if full else audience.venue.word, y + 57, 15, App.GOLD if full else App.DIM, App.body)
 
 

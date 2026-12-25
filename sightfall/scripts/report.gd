@@ -4,13 +4,13 @@ class_name Report
 
 
 ## wrong is a list of {"t", "m"}: when a wrong key was pressed, and which.
-static func read(judge: Judge, bars: Array, wrong: Array) -> Dictionary:
+static func read(judge: Judge, bars: Array, wrong: Array, names: Array = Theory.key_names([])) -> Dictionary:
 	var out := {"accuracy": judge.accuracy(), "hits": judge.hits(), "notes": judge.notes.size(), "wrong": judge.wrong,
 		"streak": judge.best_streak, "score": judge.score, "counts": judge.counts, "misses": judge.misses, "waited": judge.wait}
 	out["lost"] = _lost(judge)
 	out["hands"] = _hands(judge.notes)
 	out["parts"] = _parts(judge.notes, bars, wrong, 0.0)
-	out["letters"] = _letters(judge.notes, wrong)
+	out["letters"] = _letters(judge.notes, wrong, names)
 	out["timing"] = _timing(judge.notes)
 	out["delay"] = 0
 	out["corrected"] = out.accuracy
@@ -97,17 +97,18 @@ static func _parts(notes: Array, bars: Array, wrong: Array, shift: float) -> Arr
 
 ## The notes missed most: {name, missed, of, instead}. instead is the key that
 ## was pressed by mistake around those moments, when one stands out.
-static func _letters(notes: Array, wrong: Array) -> Array:
+static func _letters(notes: Array, wrong: Array, names: Array) -> Array:
 	var seen := {}
 	for n in notes:
-		var e: Dictionary = seen.get_or_add(n.s, {"name": n.s, "missed": 0, "of": 0, "pressed": {}})
+		var name_ := Theory.plain(n.s, names[n.m % 12])
+		var e: Dictionary = seen.get_or_add(name_, {"name": name_, "missed": 0, "of": 0, "pressed": {}})
 		e.of += 1
 		if n.state != Judge.MISSED:
 			continue
 		e.missed += 1
 		for w in wrong:
 			if absf(w.t - n.t) < 0.3:
-				var key := Theory.note_name(w.m)
+				var key: String = names[w.m % 12]
 				e.pressed[key] = e.pressed.get(key, 0) + 1
 	var out := seen.values().filter(func(e): return e.missed > 0)
 	out.sort_custom(func(a, b): return a.missed > b.missed or (a.missed == b.missed and a.of < b.of))

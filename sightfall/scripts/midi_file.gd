@@ -10,7 +10,7 @@ static func read(b: PackedByteArray) -> Variant:
 	var notes := []
 	var tempos := [[0.0, 120.0]]
 	var times := []
-	var keys := [[0.0, 0]]
+	var keys := [[0.0, 0, false]]  # beat, fifths, minor
 	var names := {}
 	var pos := 8 + _be(b, 4, 4)
 	var track := 0
@@ -49,7 +49,7 @@ static func read(b: PackedByteArray) -> Variant:
 				elif kind == 0x58 and d.size() >= 2 and d[0] > 0:
 					times.append([at, d[0], 1 << mini(d[1], 6)])
 				elif kind == 0x59 and d.size() >= 2:
-					keys.append([at, clampi(d[0] if d[0] < 128 else d[0] - 256, -7, 7)])
+					keys.append([at, clampi(d[0] if d[0] < 128 else d[0] - 256, -7, 7), d[1] == 1])
 				elif kind == 0x03:
 					names[track] = d.get_string_from_utf8().to_lower()
 				elif kind == 0x2F:
@@ -96,8 +96,17 @@ static func read(b: PackedByteArray) -> Variant:
 	for n in notes:
 		while k + 1 < keys.size() and keys[k + 1][0] <= n.b + 0.01:
 			k += 1
-		score.notes.append({"b": n.b, "d": n.d, "m": n.m, "s": Theory.note_name(n.m, keys[k][1]), "h": n.h})
+		score.notes.append({"b": n.b, "d": n.d, "m": n.m, "s": _name(n.m, keys[k][1], keys[k][2]), "h": n.h})
 	return score
+
+
+## A MIDI file holds keys, not spellings. So a white key is called C or F, and
+## B♯ or E♯ only where the scale needs it: its own seven notes, and the raised
+## seventh of a minor key.
+static func _name(midi: int, fifths: int, minor: bool) -> String:
+	var pos := Theory.spell(midi, fifths)
+	var needed := pos - fifths in range(-1, 6) or (minor and pos - fifths == 8)
+	return Theory.name_at(pos) if needed or Theory.is_black(midi) else Theory.note_name(midi)
 
 
 static func _bars(times: Array, end: float) -> Array:

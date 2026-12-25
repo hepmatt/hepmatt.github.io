@@ -11,6 +11,7 @@ const PLAY := "play"
 const MENU := "menu"
 const LOOK := "look"
 const PLACE := "place"
+const FINALE := "finale"
 const NARROW := 26.0  # field of view in practice view
 const DARK := Color(0.004, 0.006, 0.006)
 const SLATE := Color(0.045, 0.062, 0.068)
@@ -20,12 +21,15 @@ const HALL := 1.5  # brightness of the light from Blender
 ## distance. sounds: which recordings of the listeners, none for a chat. phones:
 ## the share of them who hold one up when it can't go better. front, behind:
 ## the light on the listeners. eye, at: where the camera stands and looks to while the place is
-## being chosen, from the performer's seat.
+## being chosen, from the performer's seat. webcam: where the stream comes from,
+## in metres. end_eye, end_at, sky: the same for the end of a great performance,
+## and the part of the sky the fireworks open in.
 const LOOKS := {
-	"bedroom": {"lamps": Vector3(0.69, 0.68, 0.73), "dark": Color(0.012, 0.018, 0.04), "haze": 0.0004, "sounds": "", "front": Vector3.ZERO, "behind": Vector3.ZERO, "beam": false, "eye": Vector3(2.33, 7.29, 15.19), "at": Vector3(-3.26, 2.33, -5.27)},
+	"bedroom": {"lamps": Vector3(0.69, 0.68, 0.73), "dark": Color(0.012, 0.018, 0.04), "haze": 0.0004, "sounds": "", "front": Vector3.ZERO, "behind": Vector3.ZERO, "beam": false, "eye": Vector3(2.33, 7.29, 15.19), "at": Vector3(-3.26, 2.33, -5.27), "webcam": Vector3(1.42, 0.80, 1.12)},
 	"bar": {"lamps": Vector3(0.78, 0.62, 0.55), "dark": DARK, "haze": 0.001, "beam": false, "sounds": "few", "front": Vector3(0.26, 0.15, 0.075), "behind": Vector3(0.42, 0.22, 0.10), "eye": Vector3(1.71, 6.98, 14.72), "at": Vector3(-7.6, 1.92, -5.27)},
 	"club": {"lamps": Vector3(0.65, 0.60, 0.59), "dark": DARK, "haze": 0.001, "beam": false, "sounds": "many", "phones": 0.22, "front": Vector3(0.05, 0.036, 0.05), "behind": Vector3(0.20, 0.12, 0.62), "eye": Vector3(1.4, 6.2, 14.57), "at": Vector3(-8.2, 1.3, -5.89)},
-	"bowl": {"lamps": Vector3(1.14, 1.04, 1.02), "dark": Color(0.006, 0.009, 0.022), "haze": 0.0003, "beam": false, "sounds": "far", "front": Vector3(0.05, 0.032, 0.022), "behind": Vector3(0.13, 0.17, 0.42), "eye": Vector3(2.79, 7.75, 16.43), "at": Vector3(-6.9, 2.8, -6.82)},
+	"bowl": {"lamps": Vector3(1.14, 1.04, 1.02), "dark": Color(0.006, 0.009, 0.022), "haze": 0.0003, "beam": false, "sounds": "far", "front": Vector3(0.05, 0.032, 0.022), "behind": Vector3(0.13, 0.17, 0.42), "eye": Vector3(2.79, 7.75, 16.43), "at": Vector3(-6.9, 2.8, -6.82),
+		"end_eye": Vector3(2.79, 4.6, 18.4), "end_at": Vector3(-6.9, 8.2, -6.82), "sky": AABB(Vector3(-175, 44, -175), Vector3(143, 48, 45))},
 	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "sounds": "many", "front": Vector3(0.045, 0.028, 0.018), "behind": Vector3(0.34, 0.23, 0.12), "eye": Vector3(1.61, 6.39, 13.48), "at": Vector3(-7.6, 2.2, -4.0)},
 }
 
@@ -65,6 +69,7 @@ var _spent := 0.0
 var _heat := 0.12
 var _glints := Glints.new()
 var _beams := Beams.new()
+var _fireworks := Fireworks.new()
 var _strain := 0.0
 var _view := Transform3D()
 var _song: Array = []
@@ -82,6 +87,8 @@ func _ready() -> void:
 	_band.add_child(pianist)
 	_band.add_child(crowd)
 	_band.add_child(_beams)
+	add_child(_fireworks)
+	_fireworks.heard = crowd.say
 	place = Career.at(App.scores)
 	crowd.sound_like(_look().sounds)
 	pianist.rotation.y = -1.05
@@ -268,7 +275,6 @@ func _put_instrument(look: Dictionary) -> void:
 
 func show_menu() -> void:
 	_shot = MENU
-	crowd.listen(null)
 	mood = null
 	_perform([])
 	lane.hide_notes()
@@ -300,14 +306,34 @@ func show_look(notes: Array) -> void:
 ## listeners: only for a performance that counts.
 func show_song(from: int, to: int, names: Array, colorful: bool, played: Mood, notes: Array, listeners: Audience = null) -> void:
 	_shot = PLAY
-	crowd.listen(listeners)
 	mood = played
-	_perform(notes)
+	_perform(notes, listeners)
 	lane.build(from, to, names, colorful)
 	set_level(level)
 
 
-func _perform(notes: Array) -> void:
+## The bowl says thank you. The camera steps back for the sky, also in practice
+## view, because this is what the whole way was for. how: 0 to 1.
+func show_finale(how: float) -> void:
+	_shot = FINALE
+	lane.hide_notes()
+	if practice:
+		set_practice(false)
+	var sky: AABB = _look().sky
+	_fireworks.build(level)
+	_fireworks.start(how, AABB(_band.position + sky.position, sky.size), _band.position + sky.position + Vector3(sky.size.x / 2, -sky.position.y, 0))
+
+
+## Where the webcam is on the screen, or INF where there is none.
+func webcam() -> Vector2:
+	if practice or _set == null or not _look().has("webcam"):
+		return Vector2.INF
+	return _camera.unproject_position(_band.to_global(_look().webcam))
+
+
+func _perform(notes: Array, listeners: Audience = null) -> void:
+	crowd.listen(listeners)
+	_fireworks.stop()
 	_let_in()
 	_song = notes
 	if _set:
@@ -322,6 +348,8 @@ func _wanted() -> Transform3D:
 		return _wanted_around()
 	if _shot == MENU:
 		return Transform3D(Basis(), _band.position + Vector3(-1.2, 4.6, 10.2)).looking_at(_band.position + Vector3(-6.2, 1.5, -0.6))
+	if _shot == FINALE:
+		return Transform3D(Basis(), _band.position + _look().end_eye).looking_at(_band.position + _look().end_at)
 	if _shot == PLACE:
 		return Transform3D(Basis(), _band.position + _look().eye).looking_at(_band.position + _look().at)
 	var eye := Vector3(2.3 * k, 7.0 * k, 7.5 * k + lane.key_length())
@@ -396,6 +424,7 @@ func _process(delta: float) -> void:
 	_strain = lerpf(_strain, mood.strain if mood and on else 0.0, 1.0 - exp(-delta * 3.0))
 	_desk.position = Vector3(0, 4.5, lane.key_length() + 1.5)
 	crowd.hear(practice, delta)
+	_fireworks.live(delta)
 	if practice:
 		lane.show_heat(0.35, 0.0)
 	else:
@@ -423,7 +452,7 @@ func _light_stage(delta: float) -> void:
 	crowd.keep_off(Vector2(-lane.width / 2 - 1.05 * k, -Lane.REACH - 0.6 * k))
 	if _beam.visible:
 		_beam.look_at_from_position(_band.position + _band.scale.x * Vector3(2.6, 6.6, 4.6), _band.position + _band.scale.x * Vector3(0.55, 0.5, -0.35))
-	pianist.move(now if _shot == PLAY else fmod(_clock, _length) if _shot == LOOK else _clock, _heat, delta)
+	pianist.move(now if _shot in [PLAY, FINALE] else fmod(_clock, _length) if _shot == LOOK else _clock, _heat, delta)
 	_glints.shine(_heat, delta)
 	_instrument.burn(_heat)
 	crowd.visible = _shot != LOOK
@@ -444,5 +473,6 @@ func _light_hall(warm: Color, delta: float) -> void:
 		look.set_shader_parameter("view", _near_menu)
 		look.set_shader_parameter("flame", Vector3(flame.r, flame.g, flame.b))
 		look.set_shader_parameter("heat", _heat)
-	crowd.live(Vector3(flame.r, flame.g, flame.b), _heat, delta)
+		look.set_shader_parameter("flash", _fireworks.flash * 0.22)
+	crowd.live(Vector3(flame.r, flame.g, flame.b), _heat, delta, _fireworks.flash * 0.16)
 	_beams.live(_heat, delta)

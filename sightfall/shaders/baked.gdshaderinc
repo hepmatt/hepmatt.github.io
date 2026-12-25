@@ -8,10 +8,11 @@ uniform float view = 0.0; // 0 at the keys, 1 at the menu
 uniform vec3 flame = vec3(1.0, 0.42, 0.13);
 uniform vec3 lamps = vec3(1.0);
 uniform vec3 tint = vec3(1.0);
+uniform vec3 flash = vec3(0.0); // what goes off in the sky
 
 #include "shown.gdshaderinc"
 
 vec3 lit(vec4 t) {
 	t *= t;
-	return (t.rgb * lamps + t.a * flame * tint) * 4.0;
+	return (t.rgb * (lamps + flash) + t.a * flame * tint) * 4.0;
 }

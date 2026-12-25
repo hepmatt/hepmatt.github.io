@@ -1,8 +1,9 @@
 class_name Crowd
 extends Node3D
 ## The people in the place, seen and heard. They go quiet when the playing is
-## good and start to talk when it isn't, and take a moment after the last note
-## before they clap.
+## good and start to talk when it isn't. After the last note they take a moment.
+## Then they cheer, clap or boo, and where people know how to behave a poor
+## performance gets nothing at all. In the bedroom nobody is seen, see Reactions.
 ##
 ## Each is one upright picture, all of them drawn in one go, see
 ## shaders/crowd.gdshader. Where they sit and stand comes with the place.
@@ -17,6 +18,11 @@ const SPOTS := 3  # small lights in every far row
 const WARM := 0.22  # how much of the fire's light reaches them, to keep them dark against it
 const TALK := -9.0  # decibels
 const CLAPS := -5.0
+const VOICES := -4.0
+const SMALL := -6.0
+## What a hall full of people who say nothing sounds like: seconds, sound.
+const SILENCE := [[0.8, "cough_1"], [2.5, "creak"], [4.4, "cough_2"], [6.6, "creak"]]
+const STILL := 8.0  # how long the silence lasts, in seconds
 const NUMBERS := 8  # to a person: seated, standing or a whole row, x, y, z, who, mirrored, brightness, rank
 
 var audience: Audience  # the performance they listen to, or nobody plays
@@ -31,15 +37,22 @@ var _phones := 0.0  # the share of them who hold up a phone when it can't go bet
 var _clock := 0.0
 var _left := 0.0  # how long they will go on clapping
 var _chat := false  # they are not here, but they can write
-var _next := 0.0  # until the next message
+var _still := 0.0  # how long nobody will say a word
+var _due := []  # what is still to be heard in the silence
 var _talk := AudioStreamPlayer.new()
 var _hands := AudioStreamPlayer.new()
+var _voices := AudioStreamPlayer.new()  # cheers, boos and crickets
+var _small := AudioStreamPlayer.new()  # one person, one seat, one message, one rocket
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_talk)
 	add_child(_hands)
+	add_child(_voices)
+	add_child(_small)
+	_small.stream = AudioStreamPolyphonic.new()
+	_small.stream.polyphony = 24
 
 
 ## people: the numbers that come with the place. share: how full it is. light:
@@ -132,11 +145,15 @@ func _chance(a: float) -> float:
 func sound_like(sounds: String) -> void:
 	_chat = sounds == ""
 	_talk.stream = null if _chat else _round("talk_" + sounds)
-	_hands.stream = load("res://sounds/crowd/pop.wav") if _chat else _round("claps_" + sounds)
+	_hands.stream = null if _chat else _round("claps_" + sounds)
+
+
+func _sound(name_: String) -> AudioStreamWAV:
+	return load("res://sounds/crowd/%s.wav" % name_)
 
 
 func _round(name_: String) -> AudioStreamWAV:
-	var sound: AudioStreamWAV = load("res://sounds/crowd/%s.wav" % name_)
+	var sound := _sound(name_)
 	sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	sound.loop_end = roundi(sound.get_length() * sound.mix_rate)
 	return sound
@@ -146,32 +163,67 @@ func listen(to: Audience) -> void:
 	audience = to
 	claps = 0.0
 	_left = 0.0
+	_still = 0.0
+	_due = []
+	_voices.stop()
+	_small.stop()
 
 
-## amount: how good it was, 1 the best.
-func applaud(amount: float) -> void:
-	if audience:
-		audience.claps = maxf(0.05, amount)
-		_left = lerpf(2.5, 9.0, amount)
+## The audience has made up its mind.
+func respond() -> void:
+	if _chat or audience == null:
+		return
+	var place := audience.venue
+	match audience.verdict:
+		Audience.GREAT:
+			_left = lerpf(6.0, 10.0, audience.claps) * (1.4 if place.has("fireworks") else 1.0)
+			if place.has("cheer"):
+				_call_out("cheer_" + place.cheer)
+		Audience.FAIR:
+			_left = 3.5
+		Audience.POOR when place.poor == "boo":
+			_call_out("boo_" + place.cheer)
+		Audience.POOR:
+			_still = STILL
+			if place.poor == "crickets":
+				_voices.stream = _round("crickets")
+				_voices.play()
+			else:
+				_due = SILENCE.duplicate()
 
 
-## What is heard of them. In practice view there is only the applause.
+func _call_out(name_: String) -> void:
+	_voices.stream = _sound(name_)
+	_voices.play()
+
+
+## One short sound among others. The higher the pitch, the friendlier.
+func say(name_: String, pitch := 1.0, db := 0.0) -> void:
+	var volume: float = App.settings.crowd_volume
+	if volume <= 0.0:
+		return
+	if not _small.playing:
+		_small.play()
+	(_small.get_stream_playback() as AudioStreamPlaybackPolyphonic).play_stream(_sound(name_), 0.0, linear_to_db(volume) + db, pitch)
+
+
+## What is heard of them. In practice view there is only the end.
 func hear(practice: bool, delta: float) -> void:
 	_left = maxf(0.0, _left - delta)
+	_still = maxf(0.0, _still - delta)
 	var goal := audience.claps if audience and _left > 0.0 else 0.0
 	claps = lerpf(claps, goal, 1.0 - exp(-delta * (3.0 if goal > claps else 0.8)))
-	# Once they have clapped they turn to each other again.
-	var over := audience and audience.claps > 0.0 and _left == 0.0
-	hush = lerpf(hush, 0.4 if over else audience.hush if audience else 0.15, 1.0 - exp(-delta * 1.2))
-	var volume: float = App.settings.crowd_volume
+	# Once it is over they turn to each other again.
+	var over := audience and audience.verdict >= 0 and _left == 0.0
+	hush = lerpf(hush, 1.0 if _still > 0.0 else 0.4 if over else audience.hush if audience else 0.15, 1.0 - exp(-delta * (6.0 if _still > 0.0 else 1.2)))
 	if _chat:
-		_next -= delta * claps
-		if _next < 0.0 and volume > 0.0:
-			_next = randf_range(0.05, 0.35)
-			_hands.pitch_scale = [1.0, 1.12, 1.26, 1.5].pick_random()
-			_hands.volume_db = linear_to_db(volume) - randf_range(4.0, 12.0)
-			_hands.play()
 		return
+	while _due and STILL - _still >= _due[0][0]:
+		say(_due.pop_front()[1], randf_range(0.94, 1.06), SMALL)
+	var volume: float = App.settings.crowd_volume
+	_voices.volume_db = linear_to_db(maxf(volume, 0.001)) + VOICES
+	if _voices.playing and audience and audience.verdict == Audience.POOR and audience.venue.poor == "crickets":
+		_voices.volume_db += linear_to_db(maxf(0.001, minf(1.0, (STILL - _still) * 1.5) * lerpf(0.35, 1.0, minf(1.0, _still))))
 	_loud(_hands, volume * claps, CLAPS)
 	_loud(_talk, 0.0 if audience == null or practice else volume * pow(1.0 - hush, 1.6) * (1.0 - 0.8 * claps), TALK)
 
@@ -190,8 +242,9 @@ func keep_off(lane: Vector2) -> void:
 		look.set_shader_parameter("lane", lane)
 
 
-## flame: the light of the fire. heat: how high it burns.
-func live(flame: Vector3, heat: float, delta: float) -> void:
+## flame: the light of the fire. heat: how high it burns. flash: the light of
+## what goes off in the sky.
+func live(flame: Vector3, heat: float, delta: float, flash := Vector3.ZERO) -> void:
 	_clock += delta
 	var moved := smoothstep(0.55, 0.95, hush) * smoothstep(0.35, 0.75, heat)
 	_calm = lerpf(_calm, moved, 1.0 - exp(-delta * 0.5))
@@ -205,3 +258,4 @@ func live(flame: Vector3, heat: float, delta: float) -> void:
 		look.set_shader_parameter("claps", clampf(claps * 1.3 - 0.05, 0.0, 1.0))
 		look.set_shader_parameter("phones", _phones * _calm)
 		look.set_shader_parameter("flame", flame * WARM)
+		look.set_shader_parameter("flash", flash)

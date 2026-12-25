@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "performer", "keeping_scores"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "performer", "keeping_scores"]
 
 var failed := 0
 var ran := 0
@@ -42,6 +42,30 @@ func test_theory() -> void:
 	check(Theory.note_name(66, 1) == "F♯" and Theory.note_name(66, -5) == "G♭", "spelling follows the key")
 	check(Theory.note_name(70) == "B♭" and Theory.note_name(61) == "C♯", "common spelling in C")
 	check(Theory.name_at(Theory.position("B", -1)) == "B♭" and Theory.name_at(Theory.position("F", 1)) == "F♯", "step and alter")
+
+
+## A key's label is the plain name of the key, whatever the scale calls it.
+func test_key_names() -> void:
+	var white := func(keys: Array) -> String: return "".join([0, 2, 4, 5, 7, 9, 11].map(func(pc): return keys[pc]))
+	var odd := {}
+	for type in Scales.TYPES:
+		for root in 12:
+			var chart := Scales.chart(root, type, 0, 2, 36, 84)
+			var keys := Theory.key_names(chart.notes, chart.sheet.keys[0][1])
+			check(white.call(keys) == "CDEFGAB", "white keys in %s: %s" % [Scales.title(root, type), " ".join(keys)])
+			check([1, 3, 6, 8, 10].all(func(pc): return keys[pc].length() == 2 and keys[pc][1] in "♯♭"), "black keys in " + Scales.title(root, type))
+			for n in chart.notes:
+				var pitch: int = Theory.STEPS[n.s[0]] + [-2, -1, 0, 1, 2][["♭♭", "♭", "", "♯", "×"].find(n.s.substr(1))]
+				if posmod(pitch - n.m, 12) != 0:
+					check(false, "%s has %s on key %s" % [Scales.title(root, type), n.s, keys[n.m % 12]])
+				if n.s != keys[n.m % 12]:
+					odd.get_or_add(Scales.title(root, type), {})[Theory.plain(n.s, keys[n.m % 12])] = true
+	check(odd.get("G♯ harmonic minor", {}).keys() == ["G (F×)"], "the falling note says both names: %s" % [odd])
+	for fifths in range(-7, 8):
+		check(white.call(Theory.key_names([], fifths)) == "CDEFGAB", "white keys in a song with %d sharps" % fifths)
+	check(Theory.plain("C", "C") == "C" and Theory.plain("G♭", "F♯") == "F♯ (G♭)", "both names only where they differ")
+	check(MidiFile._name(60, 4, false) == "C" and MidiFile._name(60, 4, true) == "B♯" and MidiFile._name(65, 6, false) == "E♯", "a MIDI file's white keys keep plain names outside the key")
+	print("  notes with two names: ", odd)
 
 
 func test_repeats() -> void:
@@ -817,7 +841,9 @@ func test_crowd() -> void:
 	check(bad > -20.0 and good < bad - 20.0, "talk dies down when it goes well: %.0f dB, then %.0f dB" % [bad, good])
 	check(after.call(0.2, true) == -99.0, "and is never heard in practice view")
 	check(not crowd._hands.playing, "nobody claps while the song goes on")
-	crowd.applaud(1.0)
+	live.finish(0.97)
+	crowd.respond()
+	check(crowd._voices.playing, "a great performance is cheered")
 	for i in 20:
 		crowd.hear(true, 0.1)
 	check(crowd._hands.playing and crowd.claps > 0.9, "then they do, in both views")
@@ -833,6 +859,119 @@ func test_crowd() -> void:
 	crowd.hear(false, 0.1)
 	check(crowd._groups.is_empty() and not crowd._talk.playing, "in the bedroom there is only the chat")
 	crowd.free()
+
+
+## What each place does after a poor performance and a great one.
+func test_verdicts() -> void:
+	var says := func(share: float) -> int:
+		var a := Audience.new(Career.VENUES[0], 6)
+		a.finish(share)
+		return a.verdict
+	check([1.0, 0.8, 0.796, 0.794, 0.5, 0.495, 0.494, 0.0].map(says) == [0, 0, 0, 1, 1, 1, 2, 2], "80 percent is great and less than 50 is poor, as the report rounds them")
+	var crowd := Crowd.new()
+	add_child(crowd)
+	var sounds := ["", "few", "many", "many", "far"]
+	var heard := func(place: int, share: float) -> Array:
+		crowd.sound_like(sounds[place])
+		var a := Audience.new(Career.VENUES[place], 40)
+		crowd.listen(a)
+		a.finish(share)
+		crowd.respond()
+		var said: String = crowd._voices.stream.resource_path.get_file().get_basename() if crowd._voices.playing else ""
+		var due := crowd._due.map(func(d): return d[1])
+		for i in 20:
+			crowd.hear(false, 0.1)
+		return [said, due, crowd._hands.playing, crowd._talk.playing]
+	check(heard.call(1, 0.9).slice(0, 3) == ["cheer_few", [], true], "the bar cheers")
+	check(heard.call(1, 0.3).slice(0, 3) == ["boo_few", [], false] and heard.call(2, 0.3).slice(0, 3) == ["boo_many", [], false], "the bar and the club boo")
+	check(heard.call(1, 0.6).slice(0, 3) == ["", [], true], "between the two they only clap")
+	check(heard.call(3, 0.9).slice(0, 3) == ["", [], true], "the hall applauds and does not shout")
+	check(heard.call(3, 0.3) == ["", ["cough_1", "creak", "cough_2", "creak"], false, false], "or stays silent, but for a cough and a chair")
+	check(crowd._due.size() == 3, "which come one after the other")
+	check(heard.call(4, 0.3) == ["crickets", [], false, false], "at the bowl it is so quiet that the crickets are heard")
+	for i in 90:
+		crowd.hear(false, 0.1)
+	check(crowd._talk.playing, "until somebody speaks")
+	check(heard.call(4, 0.9)[0] == "cheer_far", "the bowl cheers")
+	check(heard.call(0, 0.9) == ["", [], false, false] and heard.call(0, 0.1) == ["", [], false, false], "the bedroom hears nobody")
+	crowd.say("pop", 1.2)
+	crowd.say("boom_1")
+	check(crowd._small.playing, "small sounds do not cut each other off")
+	crowd.free()
+	var sky := Fireworks.new()
+	add_child(sky)
+	sky.build("Low")
+	var sent := func(how: float) -> int:
+		seed(3)
+		sky.start(how, AABB(Vector3(-50, 40, -90), Vector3(90, 40, 40)), Vector3.ZERO)
+		var most := 0
+		for i in 120:
+			sky.live(0.1)
+			most = maxi(most, sky._shells.filter(func(s): return s.life > 0.0).size())
+		return most
+	var little: int = sent.call(0.0)
+	var full: int = sent.call(1.0)
+	check(little >= 3 and full >= little + 5 and full <= Fireworks.SHELLS, "the better it was, the more goes up: %d, then %d at once" % [little, full])
+	sky.stop()
+	check(sky._shells.all(func(s): return not s.node.visible) and sky.flash == Vector3.ZERO, "and the sky is dark again")
+	sky.free()
+	check(Career.VENUES.filter(func(v): return v.has("fireworks")).size() == 1 and Career.VENUES[-1].has("fireworks"), "only the bowl has fireworks")
+
+
+## The stream answers with as many pictures as there are viewers.
+func test_reactions() -> void:
+	check([1, 3, 6, 40, 150].map(Reactions.farewells) == [1, 3, 6, 40, 150], "one last word from everybody")
+	check(Reactions.farewells(1000) > 200 and Reactions.farewells(20000) < 1000, "until the screen is full")
+	check(Reactions.often(6) < 0.25 and Reactions.often(5000) > 7.0, "a few now and then, thousands without a pause")
+	var after := func(viewers: int, hits: int, misses: int, share: float) -> Reactions:
+		var song: Array = range(hits + misses).map(func(i): return note(1 + i * 0.5, 60 + i % 12))
+		var j := Judge.new(song)
+		var a := Audience.new(Career.VENUES[0], viewers)
+		a._here = viewers
+		var r := Reactions.new(j, a)
+		add_child(r)
+		for i in hits:
+			j.press(song[i].m, song[i].t)
+		j.update(song[-1].t + 1.0)
+		if share >= 0.0:
+			a.finish(share)
+			r.finish()
+		return r
+	var kinds := func(r: Reactions) -> Array:
+		for i in 90:
+			r._process(0.1)
+			for one in r._up:
+				one.life = 99.0
+		var seen := {}
+		for one in r._up:
+			seen[one.kind] = true
+		return [r._up.size(), seen.keys()]
+	var only := func(seen: Array, allowed: Array) -> bool: return seen.all(func(k): return k in allowed)
+	for viewers in [1, 6, 90]:
+		var r: Reactions = after.call(viewers, 4, 0, 1.0)
+		r._up = []
+		var out: Array = kinds.call(r)
+		check(out[0] == viewers and only.call(out[1], Reactions.LAST[0]), "%d viewers, %d last words" % [viewers, out[0]])
+		r.free()
+	var middling: Reactions = after.call(30, 3, 2, 0.6)
+	middling._up = []
+	check(kinds.call(middling)[1] == [Reactions.CLAP], "between 50 and 80 percent they just clap")
+	middling.free()
+	var poor: Reactions = after.call(60, 1, 5, 0.2)
+	poor._up = []
+	var angry: Array = kinds.call(poor)
+	check(angry[0] == 60 and only.call(angry[1], [Reactions.MAD, Reactions.DOWN]) and angry[1].size() == 2, "under 50 they are angry")
+	poor.free()
+	var good: Reactions = after.call(2000, 12, 0, -1.0)
+	check(not good._worried and only.call(kinds.call(good)[1], Reactions.GOOD), "hearts and thumbs while it goes well")
+	good.free()
+	var one: Reactions = after.call(2000, 12, 1, -1.0)
+	check(not one._worried, "one missed note is forgiven")
+	one.free()
+	var two: Reactions = after.call(2000, 12, 2, -1.0)
+	two._owed = two._owed.filter(func(k): return k in Reactions.SAD)
+	check(two._worried and only.call(kinds.call(two)[1], Reactions.SAD), "two in a row bring tears")
+	two.free()
 
 
 ## Every place can be looked at, with the performer in it, and played when open.

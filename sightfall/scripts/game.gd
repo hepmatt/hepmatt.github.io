@@ -7,6 +7,9 @@ const HEADER := 58.0
 const QUALITY := ["Perfect", "Good", "OK"]
 const HELD_BREATH := 1.0  # seconds between the last note and the applause
 const APPLAUSE := 1.6  # seconds before the report covers it
+const SILENCE := 3.6  # the same when nobody claps, so that it can be felt
+const FINALE := 13.0  # and when there are fireworks
+const WIDE := 880  # the report
 
 var judge: Judge
 var chart := {}
@@ -38,6 +41,7 @@ var _bar_at := 0
 var _chord_names := {}  # bar number in the chart -> the chord it starts with
 var _wrong_at: Array = []
 var _wrong_keys: Array = []  # {"t", "m"} for the report
+var _key_names: Array = []  # what is written on the twelve keys
 var _fold := false  # a key counts in any octave
 var _prompt := false
 var _misses_in_a_row := 0
@@ -45,6 +49,8 @@ var _missed_at := -9.0
 var _offer := -1  # the number of a place that wants the player from now on
 var _meter: Meter
 var _audience: Audience  # only for a performance that counts
+var _reactions: Reactions  # only on the stream
+var _finale := false
 var _switch: Button
 var _heard: Array = []  # song notes sounding because the player hit them
 
@@ -85,12 +91,17 @@ func _ready() -> void:
 	Stage.clear_top = (_strip.offset_bottom if _strip else HEADER) / size.y
 	if not App.demo and not waiting and not t:
 		_audience = Audience.new(Career.venue(App.scores), Career.draw(App.scores, Career.at(App.scores)))
-	Stage.show_song(_low, _high, _spell_keys(), _fold, _mood, chart.notes + chart.rest, _audience)
+	_key_names = Theory.key_names(chart.notes, int(chart.sheet.keys[0][1]) if chart.sheet.keys else 0)
+	Stage.show_song(_low, _high, _key_names, _fold, _mood, chart.notes + chart.rest, _audience)
 	if not App.demo:
 		_meter = Meter.new(judge, _audience)
 		_meter.position = Vector2(20, (_strip.offset_bottom if _strip else HEADER) + 18)
 		_word_y = _meter.position.y + _meter.size.y + 34
 		add_child(_meter)
+	if _audience and _audience.venue.has("live"):
+		_reactions = Reactions.new(judge, _audience)
+		_reactions.top = _strip.offset_bottom if _strip else HEADER
+		add_child(_reactions)
 	add_child(_recording)
 	if App.settings.recording and not waiting and not App.training:
 		_recording.stream = Recording.stream(App.song)
@@ -148,20 +159,6 @@ func _close_prompt() -> void:
 	get_tree().paused = false
 	_overlay.queue_free()
 	_overlay = null
-
-
-## How the song spells each key, so that a key and its notes say the same.
-func _spell_keys() -> Array:
-	var fifths: int = int(chart.sheet.keys[0][1]) if chart.sheet.keys else 0
-	var votes := range(12).map(func(_i): return {})
-	for n in chart.notes:
-		votes[n.m % 12][n.s] = votes[n.m % 12].get(n.s, 0) + 1
-	return range(12).map(func(pc):
-		var best := Theory.name_at(Theory.spell(pc, fifths))
-		for name_ in votes[pc]:
-			if votes[pc][name_] > votes[pc].get(best, 0):
-				best = name_
-		return best)
 
 
 ## The chord a bar starts with, written beside the lane next to its number.
@@ -345,8 +342,18 @@ func _on_key_up(midi: int) -> void:
 	_down.erase(midi)
 
 
+func _gui_input(e: InputEvent) -> void:
+	if _finale and not over and e is InputEventMouseButton and e.pressed:
+		_finish()
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if _prompt:
+		return
+	if _finale and not over:
+		if e.is_action_pressed("ui_cancel") or e.is_action_pressed("ui_accept"):
+			_finish()
+			get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("ui_cancel") and not over:
 		_set_paused(not get_tree().paused)
@@ -386,7 +393,7 @@ func _on_wrong(midi: int) -> void:
 	_wrong_at.append(now)
 	_wrong_keys.append({"t": now, "m": midi})
 	_glow[midi] = {"a": 1.0, "c": App.WRONG.srgb_to_linear()}
-	_say("Wrong key: " + Theory.note_name(midi), App.WRONG)
+	_say("Wrong key: " + _key_names[midi % 12], App.WRONG)
 
 
 func _say(text: String, color: Color) -> void:
@@ -408,17 +415,38 @@ func _set_paused(on: bool) -> void:
 		_overlay = null
 
 
-## After the last note nobody moves for a moment. Then they applaud, and then
-## the report comes up over it.
+## After the last note nobody moves for a moment. Then the audience says what
+## it thinks, and then the report comes up over it.
 func _end(since: float) -> void:
 	if _audience == null:
 		if since > 0.8:
 			_finish()
 		return
-	if since > HELD_BREATH * rate and _audience.claps == 0.0:
-		Stage.crowd.applaud(Career.quality(judge.accuracy()))
-	if since > (HELD_BREATH + APPLAUSE) * rate:
+	if _audience.verdict < 0:
+		if since > HELD_BREATH * rate:
+			_hear_verdict()
+		return
+	var silent: bool = _audience.verdict == Audience.POOR and _audience.venue.get("poor", "boo") != "boo"
+	if since > (HELD_BREATH + (FINALE if _finale else SILENCE if silent else APPLAUSE)) * rate:
 		_finish()
+
+
+func _hear_verdict() -> void:
+	_audience.finish(judge.accuracy())
+	Stage.crowd.respond()
+	if _reactions:
+		_reactions.finish()
+	if _audience.verdict == Audience.GREAT and _audience.venue.has("fireworks"):
+		_finale = true
+		Stage.show_finale(inverse_lerp(Audience.GREAT_FROM, 100, judge.accuracy() * 100))
+		for part in [_strip, _meter, _switch]:
+			if part:
+				part.visible = false
+
+
+func _exit_tree() -> void:
+	if _finale:
+		Stage.set_practice(App.settings.view == "Practice")
 
 
 func _finish() -> void:
@@ -427,8 +455,10 @@ func _finish() -> void:
 	if App.demo:
 		_show_overlay("That's how it goes", ["Your turn when you're ready."], false)
 		return
-	var report := Report.read(judge, chart.bars, _wrong_keys)
-	var list := _open_overlay(880)
+	var report := Report.read(judge, chart.bars, _wrong_keys, _key_names)
+	var list := _open_overlay(WIDE)
+	if _reactions:
+		_reactions.covered = WIDE
 	var head := HBoxContainer.new()
 	var title := App.label(App.song.title, 32, App.IVORY, App.display)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -610,6 +640,12 @@ func _leave(screen: String) -> void:
 # --- Drawing ----------------------------------------------------------------
 
 func _draw() -> void:
+	if _finale:
+		if not over:
+			var seen := smoothstep(3.0, 4.5, (now - chart.length) / rate)
+			draw_rect(Rect2(size.x / 2 - 118, size.y - 48, 236, 32), Color(0.016, 0.026, 0.022, 0.62 * seen))
+			_text(Vector2(0, size.y - 26), "Enter shows your report", 17, Color(App.IVORY, 0.9 * seen), App.body, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		return
 	_draw_header()
 	if _word_age < 0.7:
 		var a := clampf(1.6 - _word_age / 0.45, 0, 1)

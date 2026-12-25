@@ -8,18 +8,20 @@ class_name Career
 ## pay: a poor and a great performance, in dollars. crowd: how many come at
 ## first, and how many when word has got around after "climb" great ones. goal:
 ## how many at once open the next place. set: seconds of music that make a full
-## performance; brief: what the shortest piece still counts for.
+## performance; brief: what the shortest piece still counts for. cheer: what is
+## heard after a great performance besides applause. poor: what is heard after a
+## poor one, see Crowd. fireworks: a great one ends with them.
 const VENUES := [
 	{"name": "Your bedroom", "where": "in the bedroom", "count": "Most viewers at once", "art": "bedroom", "what": "A webcam, bad lighting and three viewers. One of them is your mom.",
 		"pay": [10, 100], "crowd": [24, 5000], "climb": 14.0, "goal": 1000, "word": "watching", "live": true, "set": 30.0, "brief": 0.6},
 	{"name": "The Sticky Key", "where": "at The Sticky Key", "count": "Most listening at once", "art": "bar", "what": "A small bar. They talk, until somebody gives them a reason not to.",
-		"pay": [50, 300], "crowd": [8, 48], "climb": 12.0, "goal": 40, "word": "listening", "set": 45.0, "brief": 0.5},
+		"pay": [50, 300], "crowd": [8, 48], "climb": 12.0, "goal": 40, "word": "listening", "set": 45.0, "brief": 0.5, "cheer": "few", "poor": "boo"},
 	{"name": "The Low Ceiling", "where": "at The Low Ceiling", "count": "Tickets sold", "art": "club", "what": "A basement with two hundred tickets and one good spotlight.",
-		"pay": [200, 1500], "crowd": [40, 200], "climb": 14.0, "goal": 200, "word": "in the room", "set": 60.0, "brief": 0.4, "seats": true},
+		"pay": [200, 1500], "crowd": [40, 200], "climb": 14.0, "goal": 200, "word": "in the room", "set": 60.0, "brief": 0.4, "seats": true, "cheer": "many", "poor": "boo"},
 	{"name": "Marigold Hall", "where": "at Marigold Hall", "count": "Tickets sold", "art": "hall", "what": "A small concert hall with velvet, and people who read the program.",
-		"pay": [1000, 8000], "crowd": [140, 650], "climb": 17.0, "goal": 650, "word": "in the seats", "set": 75.0, "brief": 0.3, "seats": true},
+		"pay": [1000, 8000], "crowd": [140, 650], "climb": 17.0, "goal": 650, "word": "in the seats", "set": 75.0, "brief": 0.3, "seats": true, "poor": "silence"},
 	{"name": "The Halfmoon Bowl", "where": "at The Halfmoon Bowl", "count": "Tickets sold", "art": "bowl", "what": "Seventeen thousand people on a hillside, under the stars.",
-		"pay": [8000, 60000], "crowd": [4000, 17500], "climb": 18.0, "goal": 17500, "word": "on the hillside", "set": 90.0, "brief": 0.25, "seats": true},
+		"pay": [8000, 60000], "crowd": [4000, 17500], "climb": 18.0, "goal": 17500, "word": "on the hillside", "set": 90.0, "brief": 0.25, "seats": true, "cheer": "far", "poor": "crickets", "fireworks": true},
 ]
 ## What the next place says when it calls.
 const OFFERS := ["", "A bar saw your stream. The Sticky Key has a piano, a small stage and a free Friday.",

@@ -104,7 +104,7 @@ func _notes(x: float, y: float) -> void:
 		var e: Dictionary = r.letters[i]
 		var row: float = y + 34 + i * 27
 		_text(e.name, Vector2(x, row), 20, App.GOLD, App.body_bold)
-		_text("missed %d of %d%s" % [e.missed, e.of, ", you pressed %s" % e.instead if e.instead else ""], Vector2(x + 44, row), 17, App.IVORY)
+		_text("missed %d of %d%s" % [e.missed, e.of, ", you pressed %s" % e.instead if e.instead else ""], Vector2(x + maxf(44, App.body_bold.get_string_size(e.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 10), row), 17, App.IVORY)
 
 
 func _text(text: String, at: Vector2, px: int, color: Color, font: Font = App.body, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:

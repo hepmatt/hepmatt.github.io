@@ -307,10 +307,14 @@ func show_notes(notes: Array, first: int, now: float, view: float, down: Diction
 		used += 1
 		if App.settings.hide_letters or front - r < back - 0.01 or front < -REACH * 0.93:
 			continue
-		var name_: String = _names[n.m % 12] if _colorful else n.s
+		var name_: String = _names[n.m % 12]  # as its key says
 		var tall := r * (1.25 if name_.length() < 2 else 1.0)
 		_write(letter, name_, Vector3(at.x, y + r * 0.72 + tall * 0.18, front - r * 0.95), tall, 1.0 - missed * 0.6)
 		letter += 1
+		if n.s != name_ and not _colorful:
+			# How the sheet spells it, beside the note.
+			_write(letter, "(%s)" % n.s, Vector3(at.x + r + tall * 0.75, y + r * 0.72 + tall * 0.18, front - r * 0.95), tall * 0.72, 0.9 - missed * 0.6)
+			letter += 1
 		if n.has("f") and front - back > r * 3.6:
 			_write(letter, n.f, Vector3(at.x, y + r * 0.72 + tall * 0.12, back + r * 0.9), tall * 0.7, 0.8)
 			letter += 1
