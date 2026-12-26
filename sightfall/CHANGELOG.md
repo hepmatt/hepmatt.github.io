@@ -4,7 +4,7 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## 3.10 (2026-12-26)
+## 3.10 (2026-12-26, commit 479022e)
 - Practice bars: choose some bars on the sheet and play them over and over, slower or with "Wait for me", with a count before each time and a list of how it went. The report offers the bars that went worst.
 - Middle C is a green key, in both modes and always on the screen.
 - The game lines a recording up by itself: it listens to it and finds the bars of the sheet in it. It says when the recording is in another key, ends early, or does not seem to agree with the sheet somewhere.
