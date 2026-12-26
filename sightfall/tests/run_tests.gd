@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up"]
 
 var failed := 0
 var ran := 0
@@ -454,6 +454,8 @@ func test_recording() -> void:
 	var s := Recording.sync({"taps": taps}, chart)
 	check(absf(Recording.to_audio(s, 0) - 3.0) < 0.05, "bar one lands on its tap")
 	check(absf(Recording.to_audio(s, 1.9 * 30) - 63.0) < 0.6, "the tempo carries on after the last tap")
+	taps[0][1] -= 0.35
+	check(absf(Recording.to_audio(Recording.sync({"taps": taps}, chart), 0) - 3.0) < 0.06, "a hasty first tap has no say")
 	check(range(60).all(func(t): return absf(Recording.to_score(s, Recording.to_audio(s, t)) - t) < 0.001), "the two clocks agree both ways")
 
 
@@ -1676,3 +1678,83 @@ func test_bars() -> void:
 	check(p.to == 13 and App.marked[page._song()] == [13, 13], "and remembered: %s" % [App.marked])
 	page.free()
 	App.marked = {}
+
+
+## Lining a recording up by tapping, listening and correcting.
+func test_line_up() -> void:
+	# Two taps in every bar of six beats, which the game used to take for bars.
+	var six := {"bars": [], "sheet": {"bars": []}, "length": 271.27}
+	for i in 107:
+		six.bars.append({"t": i * 6 * 60.0 / 142, "n": i + 1})
+		six.sheet.bars.append([i * 6.0, 6.0, 6.0, 1.0, i + 1])
+	var tapped := [1.60, 2.99, 4.46, 5.78, 7.15, 8.52, 9.84, 11.10]
+	check(Recording.ways_to_tap(six) == [1, 2, 3, 6] and Recording.guess_way(tapped, six, 279.9) == 2, "notices two taps in a bar")
+	check(Recording.guess_way(range(8).map(func(i): return i * 2.65), six, 279.9) == 1 and Recording.guess_way(range(8).map(func(i): return i * 0.44), six, 279.9) == 6, "one in a bar, and one on every beat")
+	check(Recording.places(six, 2).slice(0, 3) == [0.0, 0.5, 1.0] and absf(Recording.time_of(six, 1.5) - 9 * 60.0 / 142) < 0.001, "the places between the bar lines")
+	var saints := App.arrange(song("When"), "Hard", 2)
+	check(Recording.is_pickup(saints) and Recording.places(saints, 1)[0] == 1.0, "tapping begins after a pickup")
+	# The screen itself, with a silent recording as long as the song at 9/10 of its speed.
+	var keep := App.songs_dir
+	App.songs_dir = "user://test_songs"
+	DirAccess.make_dir_recursive_absolute(App.songs_dir)
+	var f := FileAccess.open("user://tune.txt", FileAccess.WRITE)
+	f.store_string("[Verse]\n" + "C G Am F ".repeat(10))
+	f.close()
+	var s: Dictionary = App.import_sheet("user://tune.txt")
+	var chart := App.arrange(s, "Easy", 2)
+	var hush := AudioStreamWAV.new()
+	hush.format = AudioStreamWAV.FORMAT_16_BITS
+	hush.mix_rate = 8000
+	var d := PackedByteArray()
+	d.resize(int(chart.length / 0.9 + 1.0) * 16000)
+	hush.data = d
+	hush.save_to_wav("user://hush.wav")
+	check(Recording.attach(s, "user://hush.wav") == "", "a recording to test with")
+	App.song = s
+	var page: Control = load("res://scenes/line_up.tscn").instantiate()
+	add_child(page)
+	check(page._state == page.REST and page._moves.visible == false, "begins with nothing")
+	page._begin()
+	check(page._state == page.COUNT and not page._player.playing, "counts before it starts")
+	page._process(3.1)
+	check(page._state == page.TAP, "then the taps count")
+	var half: float = chart.bars[1].t / 0.9 / 2
+	for i in 10:
+		page.add_tap(1.0 + i * half + (0.02 if i % 2 else -0.02))
+	check(page._in_bar == 2 and page._taps[3][0] == 1.5, "half bars: %s" % [page._taps.slice(0, 4)])
+	page._take_back()
+	check(page._seconds.size() == 6 and page._taps.size() == 6, "takes taps back")
+	page._go(page.CHECK)
+	var off := func(p): return Recording.to_audio(page._sync, Recording.time_of(chart, p)) - (1.0 + p * half * 2)
+	check(absf(off.call(0.0)) < 0.03 and page._moves.visible, "bar 1 fits")
+	page._move(1, true)
+	check(absf(off.call(0.0) - half / 2) < 0.04, "moves by a beat: %.3f" % off.call(0.0))
+	page._move(-1, true)
+	page._move(1, false)
+	check(absf(off.call(0.0) - page.NUDGE) < 0.03, "and by a little")
+	page._move(-1, false)
+	# The tempo is a little off at the end, so tap there again.
+	for i in 6:
+		page.correct(1.0 + (30 + i * 0.5) * half * 2)
+	check(range(0, 36, 3).all(func(p): return absf(off.call(float(p))) < 0.12), "tapped again near the end: %s" % [range(0, 36, 5).map(func(p): return snappedf(off.call(float(p)), 0.01))])
+	check(page._hint.text.begins_with("Bar 33: the piano was "), page._hint.text)
+	page.choose_way(1)
+	check(page._taps[3][0] == 3.0, "the player knows better how they tap")
+	page.choose_way(2)
+	App.song["taps"] = page._taps
+	page.free()
+	# What an older version saved: every tap taken for a bar.
+	App.song["taps"] = range(8).map(func(i): return [float(i), 1.0 + i * half])
+	page = load("res://scenes/line_up.tscn").instantiate()
+	add_child(page)
+	check(page._state == page.CHECK and page._in_bar == 2 and page._taps[2][0] == 1.0, "understands old taps: %s" % [page._taps.slice(0, 3)])
+	page.free()
+	Synth.silence()
+	for x in DirAccess.get_files_at(s.dir):
+		DirAccess.remove_absolute(s.dir.path_join(x))
+	DirAccess.remove_absolute(s.dir)
+	DirAccess.remove_absolute(App.songs_dir)
+	for x in ["user://tune.txt", "user://hush.wav"]:
+		DirAccess.remove_absolute(x)
+	App.songs_dir = keep
+	App.song = {}

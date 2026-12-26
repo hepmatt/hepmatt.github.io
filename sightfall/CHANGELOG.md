@@ -4,6 +4,14 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## Next version
+- Practice bars: choose some bars on the sheet and play them over and over, slower or with "Wait for me", with a count before each time and a list of how it went. The report offers the bars that went worst.
+- Middle C is a green key, in both modes and always on the screen.
+- Lining up a recording counts to 3 before it starts, shows the sheet, and understands taps on every beat as well as on every bar. Then you hear the piano and the recording together, move the piano, and tap again only where they drift apart.
+- PDFs whose notes are drawn with lines and curves can be added, not only those made of pictures.
+- When a file can't be added, the reason stays on the screen. It used to vanish at once.
+- Sheet music put straight into the Songs folder is added at the next start.
+
 ## 3.9.1 (2026-12-26, commit 08318e8)
 - The menu music stays quiet when the game opens behind another window, until you click it or it is uncovered. Windows had told the game it was in front.
 

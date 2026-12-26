@@ -118,8 +118,8 @@ func _ready() -> void:
 		_meter.position = Vector2(20, (_strip.offset_bottom if _strip else HEADER) + 18)
 		_word_y = _meter.position.y + _meter.size.y + 34
 		add_child(_meter)
+	add_child(_click)
 	if _part:
-		add_child(_click)
 		_click.volume_db = linear_to_db(maxf(App.settings.rest_volume, 0.0001))
 		if not App.demo:
 			_turn_list = TurnList.new()

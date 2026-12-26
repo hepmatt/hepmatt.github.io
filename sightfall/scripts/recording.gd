@@ -1,7 +1,8 @@
 class_name Recording
 ## The player's own audio file for a song, and how it lines up with the sheet.
-## Lining up is stored as taps: [bar number as played, second in the audio].
-## Between taps time runs evenly, so a band that speeds up is followed.
+## Lining up is stored as taps: [place, second in the audio]. A place is the bar
+## as played, counted from 0, and the part of it that has gone by: 2.5 is the
+## middle of the third bar. Between taps time runs evenly, so a band that speeds up is followed.
 
 const EXT := ["mp3", "ogg", "wav"]
 const APPLE := ["m4a", "m4p", "aac"]
@@ -56,21 +57,82 @@ static func attach(song: Dictionary, from: String) -> String:
 static func sync(song: Dictionary, chart: Dictionary) -> Array:
 	var out := []
 	for tap in song.get("taps", []):
-		var bar := int(tap[0])
-		if bar < chart.bars.size() and (out.is_empty() or (chart.bars[bar].t > out[-1][0] and tap[1] > out[-1][1])):
-			out.append([chart.bars[bar].t, float(tap[1])])
+		if tap[0] >= chart.bars.size():
+			continue
+		var t := time_of(chart, tap[0])
+		if out.is_empty() or (t > out[-1][0] and tap[1] > out[-1][1]):
+			out.append([t, float(tap[1])])
 	return _smooth(out)
 
 
-## People tap a little early or late, so each tap leans on its neighbors.
+## The second of the written music at which a place comes.
+static func time_of(chart: Dictionary, place: float) -> float:
+	var bar := int(place + 0.0001)
+	var from: float = chart.bars[bar].t
+	var to: float = chart.bars[bar + 1].t if bar + 1 < chart.bars.size() else chart.get("length", from)
+	return from + maxf(0.0, place - bar) * maxf(0.0, to - from)
+
+
+## The places at which somebody taps who taps so many times in a bar. A pickup
+## is left out: they begin with the first full bar.
+static func places(chart: Dictionary, in_bar: int) -> Array:
+	var bars: Array = chart.sheet.bars
+	var out := []
+	for i in range(1 if is_pickup(chart) else 0, bars.size()):
+		for k in in_bar:
+			out.append(i + float(k) / in_bar)
+	return out
+
+
+static func is_pickup(chart: Dictionary) -> bool:
+	var bars: Array = chart.sheet.bars
+	return bars.size() > 1 and bars[0][1] < bars[0][2] - 0.01
+
+
+## How often a bar can be tapped so that the taps are evenly spread: once, on
+## every beat, and what lies between.
+static func ways_to_tap(chart: Dictionary) -> Array:
+	var bar: Array = chart.sheet.bars[mini(1, chart.sheet.bars.size() - 1)]
+	var beats := maxi(1, roundi(bar[2] / bar[3]))
+	return range(1, beats + 1).filter(func(k): return beats % k == 0)
+
+
+## Which of them fits these seconds best, when the music goes about as fast as
+## it is written, or as it must to fill the recording.
+static func guess_way(seconds: Array, chart: Dictionary, audio_length: float) -> int:
+	if seconds.size() < 3:
+		return 1
+	var gaps := range(1, seconds.size()).map(func(i): return seconds[i] - seconds[i - 1])
+	gaps.sort()
+	var at := places(chart, 1)
+	var bar := (time_of(chart, at[mini(4, at.size() - 1)]) - time_of(chart, at[0])) / maxi(1, mini(4, at.size() - 1))
+	bar *= clampf(audio_length / maxf(chart.length, 1.0), 0.75, 1.33)
+	var best := 1
+	for k in ways_to_tap(chart):
+		if absf(log(bar / (gaps[gaps.size() / 2] * k))) < absf(log(bar / (gaps[gaps.size() / 2] * best))):
+			best = k
+	return best
+
+
+## People tap a little early or late, so each tap leans on its neighbors. One
+## that is far out, like a hasty first tap, has no say.
 static func _smooth(taps: Array) -> Array:
 	if taps.size() < 4:
 		return taps
 	var out := []
 	for i in taps.size():
-		var lo := maxi(0, i - 3)
-		var hi := mini(taps.size() - 1, i + 3)
-		var line := _fit_line(taps.slice(lo, hi + 1))
+		var lo := clampi(i - 3, 0, maxi(0, taps.size() - 7))
+		var hi := mini(taps.size() - 1, lo + 6)
+		var near := taps.slice(lo, hi + 1)
+		var line := _fit_line(near)
+		if near.size() > 4:
+			for q in near:
+				var others := near.filter(func(o): return o != q)
+				var without := _fit_line(others)
+				var miss := func(o): return absf(without[0] + without[1] * o[0] - o[1])
+				if miss.call(q) > 0.1 and miss.call(q) > 4.0 * others.map(miss).max():
+					line = without
+					break
 		out.append([taps[i][0], line[0] + line[1] * taps[i][0]])
 	return out
 

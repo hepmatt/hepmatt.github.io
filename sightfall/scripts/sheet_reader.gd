@@ -417,10 +417,14 @@ func _read_system(staves: Array) -> Dictionary:
 	for i in edges.size() - 1:
 		if edges[i + 1].x0 - edges[i].x1 > 24:
 			bars.append({"x0": edges[i].x1 + 1, "x1": edges[i + 1].x0 - 1, "staves": [], "road": {}, "tempo": 0.0, "swing": -1, "rest": 1})
-			if _repeat_dots(staves[0], edges[i].x1, 1):
+			var open := _repeat_dots(staves[0], edges[i].x1, 1)
+			if open >= 0:
 				bars[-1].road["fwd"] = true
-			if _repeat_dots(staves[0], edges[i + 1].x0, -1):
+				_erase_repeat(staves, open)
+			var close := _repeat_dots(staves[0], edges[i + 1].x0, -1)
+			if close >= 0:
 				bars[-1].road["back"] = 2
+				_erase_repeat(staves, close)
 	for s in staves.size():
 		var staff: Dictionary = staves[s]
 		var octaves := _octave_marks(staff, staves[s - 1] if s > 0 else {}, staves[s + 1] if s + 1 < staves.size() else {})
@@ -448,11 +452,22 @@ func _read_system(staves: Array) -> Dictionary:
 	return {"bars": bars}
 
 
-func _repeat_dots(staff: Dictionary, x: int, side: int) -> bool:
+func _repeat_dots(staff: Dictionary, x: int, side: int) -> int:
 	for d in range(3, 20):
 		if _find_dot(x + d * side, x + d * side, roundi(staff.top + 3 * STEP), false) >= 0 and _find_dot(x + d * side, x + d * side, roundi(staff.top + 5 * STEP), false) >= 0:
-			return true
-	return false
+			return x + d * side
+	return -1
+
+
+## Takes the dots of a repeat sign away once they are read, so that they don't
+## lengthen the last note or rest before them.
+func _erase_repeat(staves: Array, x: int) -> void:
+	for s in staves:
+		for step in [3, 5]:
+			for y in range(roundi(s.top + step * STEP) - 5, roundi(s.top + step * STEP) + 6):
+				for i in range(maxi(x - 5, 0), mini(x + 6, _w)):
+					if y >= 0 and y < _h:
+						_p[y * _w + i] = 0
 
 
 # --- Clef, key and time -----------------------------------------------------
@@ -959,12 +974,20 @@ func _endings(staff: Dictionary, bars: Array) -> void:
 			var bar: Dictionary = bars[b]
 			if bar.has("bracket"):
 				continue
+			var from: int = bar.x0
+			if b == 0:
+				# On a new line the bracket begins after the clef.
+				var after: int = bar.staves[0].x + 24
+				while from < after and maxi(_dark(from, y), _dark(from, y + 1)) <= 60:
+					from += 1
+				if from == after:
+					continue
 			var good := 0
-			for x in range(bar.x0 + 6, bar.x1 - 6, 3):
+			for x in range(from + 6, bar.x1 - 6, 3):
 				good += 1 if maxi(_dark(x, y), _dark(x, y + 1)) > 60 else 0
-			if good * 3 >= (bar.x1 - bar.x0 - 12) * 0.96:
+			if good * 3 >= (bar.x1 - from - 12) * 0.96:
 				var hook := false
-				for x in range(bar.x0 - 6, bar.x0 + 7):
+				for x in range(from - 6, from + 7):
 					hook = hook or range(2, 14).all(func(d): return maxi(_dark(x, y + d), _dark(x + 1, y + d)) > 60)
 				bar["bracket"] = hook
 

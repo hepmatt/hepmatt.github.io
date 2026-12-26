@@ -45,6 +45,8 @@ There are no accounts on the internet, and nothing leaves the computer.
 - **Medium**: the root notes, with an easy version of the melody.
 - **Hard**: everything on the sheet.
 
+**Middle C** is the green key at the bottom of the screen, in both modes. Find it on your own piano, near the middle under the maker's name, and you know where you are.
+
 **Show all my keys in Virtuoso** in Settings lays out your whole keyboard instead of the octaves the song uses.
 
 ## Music in the menus
@@ -59,17 +61,25 @@ In Arcade your own keys are muted, so you only hear the song. When you hit a not
 
 1. Get the sheet as a file. MusicXML or MIDI is read exactly. A PDF works if it is clean, printed notation.
 2. Choose **Add sheet music** on the first screen and pick the file, or drop the file on the window. A PDF takes a few seconds per page.
-3. The song appears under **My songs**. If the game names bars whose rhythm may be wrong, compare those with the sheet.
+3. The song appears under **My songs**. If a file can't be added, the reason stands above the buttons. If the game names bars whose rhythm may be wrong, compare those with the sheet.
 4. If the hands are the wrong way round, choose **Swap hands**.
 
-**What a PDF needs.** The PDF reader was made and tested with piano notation printed from Ultimate Guitar, and with nothing else. Expect mistakes with sheets from other places. It can't read photos or scans of paper, pictures taken with a phone, handwriting or guitar tab. It adds up the rhythm of every bar and lists the bars that do not fit, but it can't notice a wrong pitch in a bar that adds up. So if you can get the same song as MusicXML or MIDI, use that.
+**What a PDF needs.** The PDF reader was made with piano notation printed from Ultimate Guitar. It also reads sheets that are drawn with lines and curves, as most notation programs and websites make them. In our own tests, with 14 songs in two styles of print, it got at least 9 in 10 notes of every song. Other styles may do worse. It can't read photos or scans of paper, pictures taken with a phone, handwriting or guitar tab. It adds up the rhythm of every bar and lists the bars that do not fit, but it can't notice a wrong pitch in a bar that adds up. So if you can get the same song as MusicXML or MIDI, use that.
 
 | File | What happens |
 | --- | --- |
 | MusicXML (.musicxml, .xml, .mxl) | Read exactly. The best choice when you can get it. |
 | MIDI (.mid) | Read exactly, hands split by track or by pitch. |
-| PDF printed from Ultimate Guitar (piano notation) | The notes are read from the pictures, with the limits above. |
+| PDF with clean, printed piano notation | The notes are read from the page, with the limits above. |
 | Chords over lyrics (.txt, or a PDF with real text) | Chords only, with no written rhythm. |
+
+Files you put into the `Songs` folder yourself are added at the next start.
+
+## Practice a few bars
+
+**Practice bars**, beside **Play**, shows the whole sheet. Click the first bar and then the last one, choose a hand and a speed, and turn on **Wait for me** if you like. The bars then come around again and again, with a count in clicks before each time, and a list at the side says how every time went. **Esc** leads back to choose other bars.
+
+After a song, the report offers the bars that went worst. Practice earns no money and no points, and it keeps its own speed wherever you play. A lined-up recording plays along while **Wait for me** is off.
 
 ## The sheet music
 
@@ -138,7 +148,7 @@ You start in your bedroom, in front of a webcam. Five places lie ahead, each wit
 - **How many are there** stands under the meter, and beside a red LIVE sign while you stream. A stream starts with three viewers, and more come in while you play well. Playing well also makes you known, so the next stream finds more people. The room fills up with them, row by row.
 - **Pay** goes by how well you play. A poor show still pays the least of the range. A very short piece, a low speed and a song you played there just before pay less. Virtuoso pays a little more than Arcade.
 - **Moving on:** the report tells you when the next place wants you. **Playing at**, on the first screen, is where you choose among the places that are open. You can always go back.
-- **Live is live.** Everywhere but in your bedroom a song plays at full speed, and nobody waits for you. In the bedroom you can slow it down or turn on **Wait for me** as before. **Practice at home**, on the song panel, takes you there, and your speed is still set the way you left it. Scales are practice, so they keep their own speed wherever you are.
+- **Live is live.** Everywhere but in your bedroom a song plays at full speed, and nobody waits for you. In the bedroom you can slow it down or turn on **Wait for me** as before. **Practice at home**, on the song panel, takes you there, and your speed is still set the way you left it. Scales and **Practice bars** are practice, so they keep their own speed wherever you are.
 - **The listeners** work the other way around from most games: when you play well they go quiet and sit still, and when it goes wrong they start to talk. **Volume of the audience** is in Settings.
 
 After the last note nobody moves for a moment. Then they say what they think, going by the accuracy in the report:
@@ -205,10 +215,11 @@ The game can play your own audio file along with the notes. It works for songs y
 
 1. Get the song as an MP3, OGG or WAV file that you own. **M4A files, which is what Apple sells, do not work.** Turn one into an MP3 first, for example in iTunes for Windows with File, Convert, Create MP3 Version. Songs from a streaming subscription, such as Apple Music or Spotify, are locked and can't be used.
 2. Select the song under **My songs**, choose **Add a recording** and pick the file.
-3. The screen **Line up the recording** opens. Choose **Start the recording**, then tap Space or any piano key on the first beat of every bar. The big number is the bar to tap next, and bar 1 is the first bar on the sheet, so wait through an intro that the sheet doesn't have. Eight bars are enough if the tempo is steady. Tap the whole song if it drifts.
+3. The screen **Line up the recording** opens. Choose **Start the recording**. After a count of 3 it begins, and you tap Space or any piano key along with it, once a bar or on every beat. Your first tap is the first note of bar 1, so wait through an intro that the sheet doesn't have. The game works out how often you tap in a bar, and you can correct it under **Taps in a bar**.
+   After eight taps or more, choose **Listen how it fits**. The piano and the recording play together. If the piano is off, move it by a little or by a beat. If they drift apart later in the song, drag the line there and tap along again for a few bars.
 4. Choose **Save**. Back on the first screen, make sure that **Play my recording along with the notes** is on and that **Wait for me** is off. A recording can't stop and wait, so it stays silent while **Wait for me** is on.
 
-The notes then follow the recording, also when it is slowed down. If it feels off, choose **Line up recording** and tap again.
+The notes then follow the recording, also when it is slowed down. If it feels off, choose **Line up recording** again. It keeps what you have, so you only correct what is wrong.
 
 ## Code map
 What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGELOG.md).
@@ -217,6 +228,7 @@ What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGEL
 | --- | --- |
 | `scripts/app.gd` | Settings, MIDI input, song library, theme |
 | `scripts/menu.gd`, `settings.gd`, `line_up.gd` | Screens |
+| `scripts/bars.gd`, `sheet_page.gd`, `section.gd`, `turn_list.gd` | Practicing some bars: the screen to choose them, the sheet on it, the bars cut out and repeated, and how every time went |
 | `scripts/start.gd`, `roster.gd`, `players.gd` | Who plays: the first moment, everybody's file, and the screen to choose |
 | `scripts/dev_mode.gd` | Developer mode: the menu, the clips, and the copy it works on |
 | `scripts/game.gd` | The playing screen: clock, sound, what is written on top |
