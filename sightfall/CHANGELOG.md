@@ -4,7 +4,7 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## 3.11.1 (2026-12-26)
+## 3.11.1 (2026-12-26, commit 52d6c14)
 - The game is sure of a recording in more of the right cases and in none of the wrong ones we tried. It also checks now whether the very notes of the sheet are struck. A song that repeats two chords all the time used to be turned down although every bar was in its place, and a recording of another song was sometimes taken. Songs that it could not find are tried again beside the menu; those it did find stay as they are.
 - A recording that has next to nothing of the sheet in it no longer fills the log with errors.
 
