@@ -341,7 +341,7 @@ func _play_rest() -> void:
 		var n: Dictionary = chart.rest[_rest_at]
 		_rest_at += 1
 		if not silent and now - n.t < 0.3:
-			Synth.note_on(n.m, 0.55, "game", App.settings.rest_volume)
+			Synth.note_on(n.m, n.force, "game", App.settings.rest_volume)
 			_rest_offs.append(n)
 	_rest_offs = _rest_offs.filter(func(n):
 		if n.t + n.d <= now:
@@ -359,7 +359,7 @@ func _play_demo() -> void:
 	while _demo_at < judge.notes.size() and judge.notes[_demo_at].t <= now:
 		var n: Dictionary = judge.notes[_demo_at]
 		_demo_at += 1
-		App.play_key(n.m, 0.7)
+		App.play_key(n.m, n.get("force", 0.6) + 0.05)
 		_demo_offs.append(n)
 	_demo_offs = _demo_offs.filter(func(n):
 		if n.t + n.d * 0.96 <= now:
@@ -418,7 +418,7 @@ func _on_hit(n: Dictionary, quality: int) -> void:
 	Stage.lane.burst(n.m, Stage.lane.color_of(n), quality)
 	_misses_in_a_row = 0
 	if App.muted and not _recording.playing:
-		Synth.note_on(n.o, 0.7, "song", maxf(App.settings.rest_volume * 1.5, 0.3))
+		Synth.note_on(n.o, n.get("force", 0.6) + 0.1, "song", maxf(App.settings.rest_volume * 1.5, 0.3))
 		_heard.append(n)
 	if judge.wait:
 		return

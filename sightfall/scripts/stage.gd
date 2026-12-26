@@ -90,6 +90,7 @@ func _ready() -> void:
 	_fireworks.heard = crowd.say
 	place = Career.at(App.scores)
 	crowd.sound_like(_look().sounds)
+	Synth.stand_in(Career.VENUES[place].art)
 	pianist.rotation.y = -1.05
 	pianist.add_child(_glints)
 	add_child(_camera)
@@ -225,6 +226,7 @@ func move_to(i: int) -> void:
 		return
 	place = i
 	crowd.sound_like(_look().sounds)
+	Synth.stand_in(Career.VENUES[place].art)
 	if _set == null:
 		return
 	_band.remove_child(_set)

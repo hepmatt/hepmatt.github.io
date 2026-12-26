@@ -21,7 +21,8 @@ const KINDS := [
 ## Returns {notes, rest, chords, bars, length, fold}, with times in seconds.
 ## rest holds the written notes the player is not responsible for. fold says
 ## that a key counts in any octave. A note's o is the pitch it has in the song,
-## and side the hand it was written for where h no longer says so.
+## and side the hand it was written for where h no longer says so. force is how
+## hard it is struck when the game plays it.
 static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high := 108, arcade := false) -> Dictionary:
 	var tempo := _tempo_map(score.tempos)
 	var written := []
@@ -54,7 +55,27 @@ static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high 
 		out.bars.append({"t": seconds(tempo, b[0]), "n": int(b[4])})
 	for n in out.notes + out.rest:
 		out.length = maxf(out.length, n.t + n.d)
+	_touch(out.notes + out.rest, out.bars)
 	return out
+
+
+## How hard each note is struck when the game plays it, as its force: the melody sings
+## over the rest of the right hand and over the left. Higher notes and the first
+## of a bar get a little more, those between the beats a little less.
+static func _touch(notes: Array, bars: Array) -> void:
+	var first := {}
+	for b in bars:
+		first["%.3f" % b.t] = true
+	var top := {}
+	for n in notes:
+		if n.side == 0:
+			var t := "%.3f" % n.t
+			top[t] = maxi(top.get(t, 0), n.o)
+	for n in notes:
+		var t := "%.3f" % n.t
+		var f := 0.42 if n.side == 1 else 0.64 if n.o == top[t] else 0.5
+		f += clampf((n.o - 66) * 0.002, -0.04, 0.05)
+		n["force"] = f + (0.06 if first.has(t) else -0.04 if absf(n.b - roundf(n.b)) > 0.02 else 0.0)
 
 
 static func _finish(list: Array, tempo: Array, low: int, high: int) -> Array:

@@ -1,27 +1,55 @@
 extends Node
-## Plays piano notes from recorded samples, one every three keys.
+## Plays the piano. Every third key was recorded with five strengths of touch,
+## and the keys between borrow from the nearest, so playing softly is another
+## sound and not only a quieter one. When a key goes up, its string is damped,
+## the lowest ones slower, and the other strings ring on for a moment.
 ## Each voice belongs to an owner ("you" or "game") so the two never cut
 ## each other off.
 
 const FIRST := 21
 const LAST := 108
-const RELEASE_DB := 220.0  # how fast the damper silences a string, per second
+const TOUCHES := [0.35, 0.48, 0.635, 0.825]  # from here on the next recording is heard
+const SOFTEST := -31.0  # decibels
+const HARDEST := -2.5
+const DAMPER := [90.0, 230.0]  # how fast it silences the lowest string and the high ones, in decibels per second
+const NO_DAMPER := 90  # from here up the strings of a real piano have none
+const RINGING := 6.0  # how fast the other strings calm down while the key is held, in decibels per second
+## How much of the place is heard: how big it is, how much of it, how many
+## milliseconds until the first wall answers.
+const ROOMS := {
+	"bedroom": [0.20, 0.05, 8.0],
+	"bar": [0.42, 0.09, 14.0],
+	"club": [0.56, 0.11, 20.0],
+	"hall": [0.86, 0.21, 34.0],
+	"bowl": [0.72, 0.08, 60.0],
+}
 
-var _samples := {}
+var _samples: Array[Dictionary] = []  # for every touch, from the softest: the sound of a key
+var _rings := {}
 var _player := AudioStreamPlayer.new()
 var _voices: Array = []
 var _pedal := false
 var _room := AudioEffectReverb.new()
 var _warmth := AudioEffectLowShelfFilter.new()
+var _place := "bedroom"
+var _step := 0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	for touch in TOUCHES.size() + 1:
+		_samples.append({})
+		for m in range(FIRST, LAST + 1, 3):
+			_samples[touch][m] = load("res://sounds/piano/%d_%d.res" % [m, touch])
 	for m in range(FIRST, LAST + 1, 3):
-		_samples[m] = load("res://sounds/%d.wav" % m)
+		_rings[m] = load("res://sounds/piano/%d_r.res" % m)
 	var poly := AudioStreamPolyphonic.new()
 	poly.polyphony = 96
 	_player.stream = poly
+	# Both hands as hard as they can, or a sky full of fireworks: never more than the speakers can take.
+	var limit := AudioEffectHardLimiter.new()
+	limit.ceiling_db = -0.5
+	AudioServer.add_bus_effect(0, limit)
 	var bus := AudioServer.bus_count
 	AudioServer.add_bus(bus)
 	AudioServer.set_bus_name(bus, "Piano")
@@ -30,7 +58,7 @@ func _ready() -> void:
 	_warmth.cutoff_hz = 260.0
 	_room.damping = 0.6
 	_room.hipass = 0.15
-	sound_like(0)
+	_hear()
 	_player.bus = "Piano"
 	add_child(_player)
 	_player.play()
@@ -39,23 +67,41 @@ func _ready() -> void:
 ## A better instrument has a hair more warmth and room, from 0 for the first to
 ## 5 for the last. The tone and the tuning are the same on all of them.
 func sound_like(step: int) -> void:
-	var bus := AudioServer.get_bus_index("Piano")
-	AudioServer.set_bus_effect_enabled(bus, 0, step > 0)
-	AudioServer.set_bus_effect_enabled(bus, 1, step > 0)
-	_warmth.gain = 1.0 + 0.04 * step
-	_room.room_size = 0.25 + 0.10 * step
-	_room.wet = 0.018 * step
+	_step = step
+	_hear()
+
+
+## Where the piano stands: a name in ROOMS.
+func stand_in(place: String) -> void:
+	_place = place
+	_hear()
+
+
+func _hear() -> void:
+	var room: Array = ROOMS[_place]
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Piano"), 0, _step > 0)
+	_warmth.gain = 1.0 + 0.04 * _step
+	_room.room_size = minf(room[0] + 0.02 * _step, 0.95)
+	_room.wet = room[1] + 0.006 * _step
+	_room.predelay_msec = room[2]
 
 
 func note_on(midi: int, velocity: float, owner_name: String, volume: float, cents := 0.0) -> void:
 	if volume <= 0.001:
 		return
 	note_off(midi, owner_name, true)
+	velocity = clampf(velocity, 0.0, 1.0)
 	var base := clampi(FIRST + 3 * roundi((midi - FIRST) / 3.0), FIRST, LAST)
-	var db := lerpf(-26.0, -7.0, sqrt(clampf(velocity, 0, 1))) + linear_to_db(volume)
-	var id: int = _player.get_stream_playback().play_stream(_samples[base], 0, db, pow(2.0, (midi - base + cents / 100.0) / 12.0))
+	var db := lerpf(SOFTEST, HARDEST, pow(velocity, 0.42)) + linear_to_db(volume)
+	var pitch := pow(2.0, (midi - base + cents / 100.0) / 12.0)
+	# No finger comes down twice in the same way.
+	var id := _play(_samples[TOUCHES.bsearch(velocity + randf_range(-0.02, 0.02))][base], db + randf_range(-0.4, 0.4), pitch)
 	if id != AudioStreamPlaybackPolyphonic.INVALID_ID:
-		_voices.append({"id": id, "m": midi, "who": owner_name, "db": db, "down": true, "free": false})
+		_voices.append({"id": id, "m": midi, "who": owner_name, "db": db, "down": true, "free": false, "ring": _rings[base], "pitch": pitch, "since": Time.get_ticks_msec()})
+
+
+func _play(sound: AudioStream, db: float, pitch: float) -> int:
+	return _player.get_stream_playback().play_stream(sound, 0, db, pitch)
 
 
 ## A soft, short note a little off its pitch: what a miss sounds like. Several
@@ -98,8 +144,14 @@ func _process(delta: float) -> void:
 			continue
 		if v.has("until") and Time.get_ticks_msec() > v.until:
 			v.down = false
-		if not v.down and (v.free or not (_pedal and v.who == "you")):
-			v.db -= RELEASE_DB * delta
+		var rings_on: bool = (_pedal and v.who == "you") or (v.m >= NO_DAMPER and v.who != "sour")
+		if not v.down and (v.free or not rings_on):
+			if v.ring and not v.free:
+				var db: float = v.db - RINGING * (Time.get_ticks_msec() - v.since) / 1000.0
+				if db > -50.0:
+					_play(v.ring, db, v.pitch)
+			v.ring = null
+			v.db -= remap(clampi(v.m, 28, 64), 28, 64, DAMPER[0], DAMPER[1]) * delta
 			if v.db < -60:
 				pb.stop_stream(v.id)
 				continue

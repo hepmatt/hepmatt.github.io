@@ -8,8 +8,6 @@ signal changed
 const SETTLE := 0.5  # seconds on a song before it begins, so that going through the list stays quiet
 const AGAIN := 3.0  # seconds between the end and the next time
 const YOURS := 5.0  # how long it holds its breath after somebody plays the piano
-const RIGHT := 0.6  # how hard the keys are pressed
-const LEFT := 0.42
 
 var notes: Array = []  # what is heard, for the performer
 var now := 0.0
@@ -107,7 +105,7 @@ func _process(delta: float) -> void:
 		var n: Dictionary = notes[_at]
 		_at += 1
 		if _recording.stream == null and now - n.t < 0.3 and volume > 0.0:
-			Synth.note_on(n.m, LEFT if n.h else RIGHT, "menu", volume)
+			Synth.note_on(n.m, n.force, "menu", volume)
 			_sounding = _sounding.filter(func(other): return other.m != n.m)
 			_sounding.append(n)
 	if now > _length + AGAIN and not _recording.playing:

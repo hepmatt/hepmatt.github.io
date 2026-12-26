@@ -14,6 +14,14 @@ const ENOUGH := 4.5  # seconds after the finish until there is nothing more to w
 const SOLD_OUT := 0.95
 const COLORS := [Color("ff4a3d"), Color("ffb42e"), Color("5ad1ff"), Color("b07bff"), Color("57e08a"), Color("ff6fb5"), Color("fff0cf")]
 const GOLD := Color("ffb347")
+## The sounds of each kind of shell. Real ones, recorded with their echo.
+const BANGS := {
+	"": ["boom_1", "boom_2", "boom_3", "boom_4"],
+	"big": ["big_1", "big_2"],
+	"willow": ["willow_1", "willow_2"],
+	"crackle": ["crackle_1", "crackle_2"],
+}
+const LIFTS := ["lift_1", "lift_2", "lift_1", "lift_2", "whistle_1", "whistle_2"]
 
 var flash := Vector3.ZERO  # the light it throws on everything else
 var heard := Callable()  # called with the name of a sound, its pitch and volume
@@ -118,7 +126,7 @@ func live(delta: float) -> void:
 			flash += Vector3(c.r, c.g, c.b) * exp(-s.age * 3.2) * s.power
 		# Far away, so it is heard after it is seen.
 		if before < s.delay and s.age >= s.delay and heard.is_valid():
-			heard.call("boom_3" if s.crackle else ["boom_1", "boom_2"].pick_random(), randf_range(0.85, 1.15) * (1.2 - 0.25 * s.power), -9.0 + 5.0 * s.power + randf_range(-3.0, 0.0))
+			heard.call(BANGS[s.bang].pick_random(), randf_range(0.88, 1.12) * (1.18 - 0.2 * s.power), -9.0 + 5.0 * s.power + randf_range(-3.0, 0.0))
 
 
 func _send_up(kind: String) -> void:
@@ -136,6 +144,7 @@ func _send_up(kind: String) -> void:
 		at = _where.position + _where.size * Vector3(0.5, 0.62, 0.5)
 	var willow := not heart and randf() < (0.45 if kind == "last" else 0.22)
 	s.crackle = not heart and not willow and randf() < 0.25
+	s.bang = "crackle" if s.crackle else "willow" if willow else "big" if heart or (kind == "last" and randf() < 0.5) else ""
 	s.power = 1.0 if heart or kind == "last" else randf_range(0.55, 0.9)
 	s.color = Color("ff3b52") if heart else GOLD if willow else COLORS.pick_random()
 	s.rise = randf_range(0.8, 1.2)
@@ -159,4 +168,4 @@ func _send_up(kind: String) -> void:
 		look.set_shader_parameter(pair[0], Vector3(c.r, c.g, c.b))
 	s.node.visible = true
 	if heard.is_valid() and kind == "" and randf() < 0.6:
-		heard.call("lift", randf_range(0.85, 1.25), -15.0)
+		heard.call(LIFTS.pick_random(), randf_range(0.88, 1.15), -13.0)

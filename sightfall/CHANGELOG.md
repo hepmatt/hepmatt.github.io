@@ -11,6 +11,9 @@ also in the file details of Sightfall.exe (right click, Properties, Details).
 - At the end of a stream every emoji has its own sound: bells for hearts, wood for thumbs, hands for clapping hands, a fist on the table for mad faces. The friendly ones are in the key of the song.
 - Everybody who talks, claps, cheers, boos or coughs is a real recording now. The concert hall has its own voices and applause, and its silence has two coughs and one chair.
 - Boos and cheers in the bar and the club can no longer be mixed up.
+- The piano has five strengths of touch in place of one, in stereo, with longer notes. Strings ring on for a moment after a key goes up, and every place answers with its own room.
+- When the game plays, the melody sings over the left hand.
+- The fireworks are recordings of real ones: rockets, bangs, crackle, golden rain, and the echo of the hillside.
 
 ## 3.8 (2026-12-24, commit 9f0318d)
 - The selected song plays in the menus, and the pianist on the stage plays along. Settings has a volume for it.

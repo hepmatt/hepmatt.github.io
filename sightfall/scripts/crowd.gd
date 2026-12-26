@@ -52,7 +52,7 @@ func _ready() -> void:
 	add_child(_voices)
 	add_child(_small)
 	_small.stream = AudioStreamPolyphonic.new()
-	_small.stream.polyphony = 24
+	_small.stream.polyphony = 48
 
 
 ## people: the numbers that come with the place. share: how full it is. light:

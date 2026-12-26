@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music"]
 
 var failed := 0
 var ran := 0
@@ -1107,10 +1107,50 @@ func test_instruments() -> void:
 		for place in ["play", "menu"]:
 			check(Instrument.picture(it.parts[0] + "_floor_" + place).get_width() == 1024, "the %s throws its shadow" % name_)
 	var bus := AudioServer.get_bus_index("Piano")
+	Synth.stand_in("bedroom")
 	for step in 6:
 		Synth.sound_like(step)
-		check(AudioServer.get_bus_effect(bus, 1).wet < 0.12 and AudioServer.get_bus_effect(bus, 1).dry == 1.0 and AudioServer.get_bus_effect(bus, 0).gain <= 1.21, "step %d is only a hair warmer" % step)
+		check(AudioServer.get_bus_effect(bus, 1).wet < 0.09 and AudioServer.get_bus_effect(bus, 1).dry == 1.0 and AudioServer.get_bus_effect(bus, 0).gain <= 1.21, "step %d is only a hair warmer" % step)
 	Synth.sound_like(0)
+
+
+## The sound of the piano: soft and hard are different recordings, strings that
+## have a damper stop with the key, and each place gives its own answer.
+func test_piano() -> void:
+	Synth.silence()
+	var whole := Synth._samples.size() == 5
+	for touch in Synth._samples:
+		for m in range(Synth.FIRST, Synth.LAST + 1, 3):
+			whole = whole and touch[m] is AudioStreamWAV and touch[m].stereo and touch[m].get_length() > 1.4 and Synth._rings[m] is AudioStreamWAV
+	check(whole, "every third key has five touches, in stereo, and what rings on")
+	Synth._voices.clear()
+	Synth.note_on(60, 0.5, "game", 0.5)
+	Synth.note_on(96, 0.5, "game", 0.5)
+	Synth.note_on(62, 0.32, "sour", 0.5)
+	for m in [60, 96]:
+		Synth.note_off(m, "game")
+	Synth.note_off(62, "sour")
+	for i in 30:
+		Synth._process(0.02)
+	check(Synth._voices.map(func(v): return v.m) == [96], "the highest strings have no damper and ring on")
+	Synth.silence()
+	for i in 30:
+		Synth._process(0.02)
+	check(Synth._voices.is_empty(), "silence is for all of them")
+	for v in Career.VENUES:
+		check(Synth.ROOMS.has(v.art), "%s has a room" % v.name)
+	Synth.stand_in("hall")
+	var hall: float = Synth._room.wet
+	Synth.stand_in("bedroom")
+	check(hall > 3.0 * Synth._room.wet, "the hall answers more than the bedroom")
+	var chart := App.arrange(song("Silent"), "Hard", 2)
+	var force := func(side: int) -> float:
+		var them: Array = chart.notes.filter(func(n): return n.side == side)
+		return them.reduce(func(sum, n): return sum + n.force, 0.0) / them.size()
+	check(force.call(0) > force.call(1) + 0.12 and chart.notes.all(func(n): return n.force > 0.3 and n.force < 0.8), "the melody sings over the left hand")
+	for kind in Fireworks.BANGS.values() + [Fireworks.LIFTS]:
+		for name_ in kind:
+			check(ResourceLoader.exists("res://sounds/crowd/%s.wav" % name_), "there is a sound %s" % name_)
 
 
 func test_performer() -> void:
