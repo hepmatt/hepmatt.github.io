@@ -515,7 +515,7 @@ func test_matcher() -> void:
 	var from_eight := _play_to_file({"notes": later, "length": chart.length - chart.bars[8].t}, "user://played.wav", 0)
 	var m2 := Matcher.new()._find(Recording.load_file("user://played.wav"), chart.notes.map(func(n): return [n.t, n.d, n.m]), chart.length, PackedFloat64Array(chart.bars.map(func(b): return b.t)))
 	off = range(8, chart.bars.size()).map(func(i): return absf(m2.seconds[i] - from_eight.call(chart.bars[i].t - chart.bars[8].t)))
-	check(m2.sure and absf(m2.begin - chart.bars[8].t) < 3.0 and off.max() < 0.08, "notices that the recording begins later: at %.1f of %.1f, %d ms" % [m2.begin, chart.bars[8].t, off.max() * 1000])
+	check(m2.sure and absf(m2.begin - chart.bars[8].t) < 3.0 and off.max() < 0.08, "notices that the recording begins later: at %.1f of %.1f, %d ms %s" % [m2.begin, chart.bars[8].t, off.max() * 1000, m2.fit])
 	r = look.call(0, App.arrange(song("Greensleeves"), "Hard", 2))
 	check(not r[0].sure, "says so if it is another song: %s" % [r[0].get("fit")])
 	# A guitar that stays on a chord for bars and strikes far more often than
@@ -566,7 +566,9 @@ func test_matcher() -> void:
 	check(Recording.sync(App.read_json(s.dir.path_join("song.json")), chart).size() == s.taps.size(), "kept as found")
 	# What an older version found is looked for again, beside the menu.
 	s = App.song.duplicate(true)
-	s["ear"] = Matcher.EAR - 1
+	s["ear"] = Matcher.FINE_EAR
+	check(not Recording.is_unheard(s), "a song it found well stays as it is")
+	s["ear"] = Matcher.FINE_EAR - 1
 	for p in s.taps:
 		p[1] += sin(p[0])
 	App.save_song(s)

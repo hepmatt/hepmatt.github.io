@@ -73,9 +73,10 @@ static func sync(song: Dictionary, chart: Dictionary) -> Array:
 ## Whether the game has yet to look for this song in its recording by itself:
 ## nobody has tapped much of it, and it has not tried as well as it can now.
 static func is_unheard(song: Dictionary) -> bool:
-	if path(song) == "" or int(song.get("ear", 1 if song.get("found", false) else 0)) >= Matcher.EAR:
+	var found: bool = song.get("found", false)
+	if path(song) == "" or int(song.get("ear", 1 if found else 0)) >= (Matcher.FINE_EAR if found else Matcher.EAR):
 		return false
-	return song.get("found", false) or song.get("taps", []).size() < song.get("bars", []).size() / 4
+	return found or song.get("taps", []).size() < song.get("bars", []).size() / 4
 
 
 ## The bar to begin with, as an index: the first one, or the one where the

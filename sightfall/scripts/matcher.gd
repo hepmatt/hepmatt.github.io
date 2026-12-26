@@ -12,7 +12,8 @@ extends RefCounted
 ## two ways, for music that keeps a tempo and for music that is played freely,
 ## and takes the one that meets more attacks.
 
-const EAR := 2  # raise this when it hears better, to have old songs lined up again
+const EAR := 3  # raise this when it hears better, to have songs tried again that it could not find
+const FINE_EAR := 2  # and this one to have those lined up again that it did find
 const RATE := 5512.0  # enough to hear the notes that carry a harmony
 const LONG := 2048  # samples for the harmony, about a third of a second
 const SHORT := 256  # samples for the attacks
@@ -60,7 +61,11 @@ const CERTAIN := 0.85  # how well they have to fit there, next to the best place
 const MOST := 900.0  # seconds of a recording that are looked at
 const BLOCK := 64  # looks done in one piece of work
 const EDGE := 60  # looks of silence around the attacks
-const SURE := 0.93  # the next best key must fit worse than this
+const SURE := 0.74  # it is the song if every other key fits worse than this
+const LIKELY := 0.93  # or somewhat worse, and the notes of the sheet are
+const STRUCK := 2.6  # struck so much more than notes at any time,
+const IN_KEY := 1.45  # or so much more than those of any other key
+const LARGELY := 0.5  # for as much of the sheet
 
 var progress := 0.0
 var result := {}  # empty until it is done
@@ -194,6 +199,8 @@ func _find(stream: AudioStream, notes: Array, length: float, times: PackedFloat6
 				lows[t] = mini(lows.get(t, LOWEST), int(n[2]))
 	_begins = PackedFloat64Array(starts.keys())
 	_begins.sort()
+	if _begins.size() < 8:
+		return {"sure": false}  # A corner of the sheet that has hardly a note is not the song.
 	for t in _begins:
 		_notes.append(starts[t])
 		_weights.append(sqrt(minf(starts[t].size(), 3)))
@@ -240,17 +247,20 @@ func _find(stream: AudioStream, notes: Array, length: float, times: PackedFloat6
 			best = o
 	if best != tries[0] and tries[-1].hits * TIE > best.hits:
 		best = tries[-1]
+	var struck := _struck(best.curve)
 	return {
 		"seconds": PackedFloat64Array(Array(times).map(func(t): return _on(best.curve, t))),
 		"audio": seconds,
-		"sure": cost < next * SURE,
+		# A few chords that come again and again fit nearly as well in another
+		# key. Then it counts whether the very notes are struck.
+		"sure": cost < next * SURE or (struck.x > STRUCK and (cost < next * LIKELY or (struck.x > struck.y * IN_KEY and end - begin > length * LARGELY))),
 		"key": key if key < 7 else key - 12,  # half steps the recording lies above the sheet
 		"tune": heard.tune,  # and what is left of a half step
 		"begin": begin,  # where the recording comes in, in the written music
 		"end": end,  # and where it stops
 		"doubt": _doubt(best.curve, begin, end) if best != tries[0] else [],
 		"curve": best.curve,
-		"fit": [cost, next, tries.find(best), tries.map(func(o): return snappedf(o.hits, 0.01))],  # to look into
+		"fit": [cost, next, tries.find(best), tries.map(func(o): return snappedf(o.hits, 0.01)), struck],  # to look into
 	}
 
 
@@ -1067,6 +1077,25 @@ func _doubt(curve: PackedFloat64Array, begin: float, end: float) -> Array:
 			else:
 				out.append([begin + i, begin + i + 4.0])
 	return out
+
+
+## How much the notes of the sheet begin where the way puts them, and how much
+## notes in the best of the other keys would, had the sheet been in that one.
+func _struck(curve: PackedFloat64Array) -> Vector2:
+	var sums := PackedFloat64Array()
+	sums.resize(12)
+	var all := 0
+	for i in _begins.size():
+		var t := roundi(_on(curve, _begins[i]) / TICK)
+		if t < 1 or (t + 2) * 12 > _jump.size():
+			continue
+		for p in _notes[i]:
+			all += 1
+			for k in 12:
+				var q := (p + k) % 12
+				sums[k] += maxf(_jump[t * 12 + q], maxf(_jump[t * 12 - 12 + q], _jump[t * 12 + 12 + q]))
+	var others := Array(sums.slice(1))
+	return Vector2(sums[0], others.max()) / maxi(all, 1)
 
 
 ## How well the notes of a stretch meet their attacks where they are, next to
