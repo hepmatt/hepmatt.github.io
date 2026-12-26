@@ -1189,6 +1189,19 @@ func test_wardrobe() -> void:
 				check(there.call(body) and (not it.has("print") or material.get_shader_parameter("print") is Texture2D) and (not it.has("gems") or material.get_shader_parameter("gems") is Texture2D), "%s, %s is all there" % [who, name_])
 				body.free()
 			look[slot] = usual
+		look.Hat = "Cap"
+		for hair in Wardrobe.HAIR[who]:
+			look.hair[who] = hair
+			var body := Wardrobe.dress(look)
+			check((body.get_node("Hair").material_override.get_shader_parameter("back") != null) == (hair == "Ponytail"), "%s, %s: only a ponytail comes out of a cap" % [who, hair])
+			body.free()
+		look = Wardrobe.tidy({"who": who}, {})
+		var cap: Array = load(Wardrobe.ART + Wardrobe.PEOPLE[who] + "_cap.res").surface_get_arrays(0)
+		var mixed := 0
+		for i in range(0, cap[Mesh.ARRAY_INDEX].size(), 3):
+			var c: Array = range(3).map(func(k): return cap[Mesh.ARRAY_COLOR][cap[Mesh.ARRAY_INDEX][i + k]].r)
+			mixed += int(c.max() - c.min() > 0.01)
+		check(mixed == 0, "%s: no patches on the bill of the cap (%d)" % [who, mixed])
 		var skin_seen := func(bottom: String) -> int:
 			look.Bottom = bottom
 			var body := Wardrobe.dress(look)

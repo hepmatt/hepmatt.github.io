@@ -82,9 +82,19 @@ static func dress(look: Dictionary) -> Skeleton3D:
 	var hair: String = HAIR[look.who][look.hair[look.who]]
 	var strands := _material(preload("res://shaders/strands.gdshader"), {"strands": "hair_" + hair})
 	strands.set_shader_parameter("edge", edge)
+	if look.Hat and Goods.find(look.Hat).cut == "cap" and hair == "ponytail01":
+		strands.set_shader_parameter("back", _back(worn.Hat, edge))
 	_add(skeleton, skin, "Hair", load(ART + who + "_hair_" + hair + ".res"), strands)
 	tint(skeleton, look)
 	return skeleton
+
+
+## How far back a hat reaches, along the plane of its edge.
+static func _back(hat: Mesh, edge: Vector3) -> float:
+	var most := -INF
+	for v in hat.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		most = maxf(most, v.z * edge.x - v.y * edge.y)
+	return most
 
 
 static func _material(shader: Shader, pictures: Dictionary) -> ShaderMaterial:
