@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars"]
 
 var failed := 0
 var ran := 0
@@ -1577,3 +1577,102 @@ func test_music() -> void:
 	Music.set_process(true)
 	App.song = {}
 	await get_tree().process_frame
+
+
+## Some bars of a song over and over, with a count before every time around.
+func test_section() -> void:
+	App.song = song("Ode")
+	var whole := App.arrange(App.song, "Hard", 2)
+	var s := Section.cut(whole, 4, 5)
+	var inside: Array = whole.notes.filter(func(n): return n.t > whole.bars[4].t - 0.01 and n.t < whole.bars[6].t - 0.01)
+	check(s.notes.size() == inside.size() * s.times and s.notes[0].t == 0.0 and s.notes[0].m == inside[0].m, "the same notes every time around, from 0")
+	check(absf(s.notes[inside.size()].t - s.period) < 0.001 and absf(s.period - s.span - s.gap) < 0.001 and s.gap >= Section.BREATH, "a count in between")
+	check(s.bars[0].n == 5 and s.bars[1].n == 6 and s.bars[2].n == 0 and s.bars[3].n == 5, "bars keep their numbers")
+	check(s.ticks.size() == 4 * s.times and s.ticks[0].t == -s.gap and s.ticks[0].left == 4 and s.ticks[3].left == 1 and s.ticks[4].first and not s.ticks[5].first, "four clicks for four beats")
+	check(s.notes.all(func(n): return Section.within(s, n.t) + n.d < s.span + 0.001), "no note is held into the count")
+	check(s.sheet.bars.size() == s.bars.size() and range(s.bars.size()).all(func(i): return absf(Arranger.seconds(s.sheet.tempo, s.sheet.bars[i][0]) - s.bars[i].t) < 0.002), "the sheet music goes along")
+	check(Section.counting(s, -0.5) and not Section.counting(s, 0.0) and not Section.counting(s, s.span - 0.1) and Section.counting(s, s.span + 0.5) and not Section.counting(s, s.span + 0.1, 0.2), "knows when it counts")
+	# Every kind of bar and tempo: the bars must lie where they lie in the song.
+	for title in ["Für", "Greensleeves", "Minuet", "When"]:
+		var w := App.arrange(song(title), "Hard", 2)
+		for part in [[0, 0], [0, 3], [2, 2], [w.bars.size() - 1, w.bars.size() - 1]]:
+			var c := Section.cut(w, part[0], part[1])
+			check(range(c.bars.size()).all(func(i): return absf(Arranger.seconds(c.sheet.tempo, c.sheet.bars[i][0]) - c.bars[i].t) < 0.002) and c.notes.all(func(n): return not Section.counting(c, n.t)), "%s, bars %s" % [title, part])
+	# On the playing screen.
+	App.settings.merge({"mode": "Virtuoso", "diff": "Hard", "hand": 2, "recording": false}, true)
+	App.demo = false
+	App.training = {}
+	App.section = {"from": 4, "to": 5, "speed": 0.5, "wait": false}
+	var paid := Purse.money(App.scores)
+	var game: Control = load("res://scenes/game.tscn").instantiate()
+	add_child(game)
+	game.set_process(false)
+	check(game.rate == 0.5 and game._audience == null and game.now == -game.chart.gap, "at its own speed and without an audience")
+	App.play_key(60, 0.8)
+	App.release_key(60)
+	check(game.judge.wrong == 0, "a key during the count is no mistake")
+	for n in game.judge.notes.slice(0, inside.size() * 2):
+		while game.now < n.t:
+			game._advance(minf(0.02, (n.t - game.now) / game.rate + 0.0001))
+		if n != game.judge.notes[inside.size()]:
+			App.play_key(n.m, 0.8)
+			App.release_key(n.m)
+	while game._turns.size() < 2:
+		game._advance(0.02)
+	check(Section.is_clean(game._turns[0]) and game._turns[1] == {"hit": inside.size() - 1, "of": inside.size(), "wrong": 0}, "says how every time around went: %s" % [game._turns])
+	game._advance(2.0)
+	App.play_key(60, 0.8)
+	App.release_key(60)
+	check(game.judge.wrong == 0, "nor during the next count")
+	game._finish()
+	check(Purse.money(App.scores) == paid and game._overlay != null, "practice pays nothing")
+	get_tree().paused = false
+	game.free()
+	App.section = {}
+
+
+## The page on which the bars are chosen.
+func test_bars() -> void:
+	App.song = song("Ode")
+	App.settings.merge({"mode": "Virtuoso", "diff": "Hard", "hand": 2}, true)
+	App.marked = {}
+	var page: Control = load("res://scenes/bars.tscn").instantiate()
+	add_child(page)
+	for i in 4:
+		await get_tree().process_frame
+	var p: SheetPage = page._page
+	check([p.from, p.to] == [0, 3] and page._which.text == "Bars 1 to 4", "four bars to begin with")
+	var click := func(bar: int, drag := false):
+		var l = p.line_of(bar)
+		var at := Vector2(l._left(bar) + 20, l.position.y + 30)
+		if drag:
+			var m := InputEventMouseMotion.new()
+			m.button_mask = MOUSE_BUTTON_MASK_LEFT
+			m.position = at
+			p._gui_input(m)
+			return
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = true
+		e.position = at
+		p._gui_input(e)
+	click.call(6)
+	check([p.from, p.to] == [6, 6] and page._which.text == "Bar 7", "one click takes one bar")
+	click.call(9)
+	check([p.from, p.to] == [6, 9], "the next one everything up to there")
+	click.call(2)
+	click.call(4, true)
+	check([p.from, p.to] == [2, 4], "a stretch drawn with the button held")
+	click.call(1, true)
+	check([p.from, p.to] == [1, 2], "also backwards")
+	page._move(1, 1)
+	check([p.from, p.to] == [3, 4], "later")
+	page._move(0, -1)
+	page._move(0, -1)
+	check([p.from, p.to] == [3, 3], "never less than a bar")
+	for i in 9:
+		page._move(1, 1)
+	page._move(1, 1)
+	check(p.to == 13 and App.marked[page._song()] == [13, 13], "and remembered: %s" % [App.marked])
+	page.free()
+	App.marked = {}

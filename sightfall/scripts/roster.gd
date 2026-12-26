@@ -6,7 +6,7 @@ class_name Roster
 ## A player is {"id", "name", "pin", "scores", "settings"}.
 
 ## The settings that belong to the player.
-const MINE := ["look", "learned", "mode", "diff", "hand", "tempo", "wait", "hide_letters", "scale"]
+const MINE := ["look", "learned", "mode", "diff", "hand", "tempo", "wait", "hide_letters", "scale", "practice"]
 const LONGEST := 20  # letters in a name
 const DIGITS := 4  # in a PIN
 

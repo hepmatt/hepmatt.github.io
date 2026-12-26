@@ -92,6 +92,7 @@ func _watch(clip: Dictionary) -> void:
 	App.clip = clip
 	App.demo = false
 	App.training = {}
+	App.section = {}
 	for s in App.list_songs():
 		if s.title == SONG:
 			App.song = s

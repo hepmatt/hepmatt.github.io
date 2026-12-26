@@ -8,6 +8,10 @@ const REACH := 34.0  # how far away a note appears
 const PILLS := 220
 const SPARKS := 420
 const SHAFTS := 12
+const WHITE_KEY := Color(0.80, 0.77, 0.70)
+## Middle C is where a player finds their place. No hand, no mistake and no light
+## has this color, so the key never looks as if it were asked for.
+const MIDDLE_C_KEY := Color(0.20, 0.62, 0.45)
 const TILT := -0.98  # letters lean back this far from upright
 
 var width := 9.0
@@ -156,7 +160,7 @@ func _build_keys() -> void:
 		body.mesh = black if dark else white
 		body.position.z = _key_length * (0.31 if dark else 0.5)
 		var look := StandardMaterial3D.new()
-		look.albedo_color = Color(0.012, 0.012, 0.014) if dark else Color(0.80, 0.77, 0.70)
+		look.albedo_color = Color(0.012, 0.012, 0.014) if dark else MIDDLE_C_KEY if m == Arranger.MIDDLE_C else WHITE_KEY
 		look.roughness = 0.22 if dark else 0.28
 		look.clearcoat_enabled = true
 		look.clearcoat = 0.6
@@ -352,7 +356,7 @@ func show_bars(bars: Array, from: int, now: float, view: float, names: Dictionar
 		_frets[used].position = Vector3(0, 0.015, z)
 		_frets[used].scale.x = width
 		_bar_names[used].visible = true
-		_bar_names[used].text = names.get(i, str(bars[i].n))
+		_bar_names[used].text = names.get(i, str(bars[i].n) if bars[i].n else "")
 		_bar_names[used].position = Vector3(-width / 2 + 0.12, 0.02, z - 0.12)
 		used += 1
 	for i in range(used, _frets.size()):
@@ -395,6 +399,9 @@ func show_keys(down: Dictionary, due: Dictionary, glow: Dictionary, delta: float
 			light = light.lerp(glow[m].c * 2.2, clampf(glow[m].a, 0, 1))
 		k.mat.emission = light
 		k.mat.emission_enabled = light != Color.BLACK
+		if m == Arranger.MIDDLE_C:
+			# Lit up, it takes the color of the light like every other key.
+			k.mat.albedo_color = MIDDLE_C_KEY if light == Color.BLACK else WHITE_KEY
 
 
 ## The strike line burns with the fire.

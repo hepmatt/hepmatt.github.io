@@ -58,6 +58,11 @@ var _audience: Audience  # only for a performance that counts
 var _reactions: Reactions  # only on the stream
 var _finale := 0.0  # how many seconds the fireworks take, when there are any
 var _switch: Button
+var _part := {}  # the bars being practiced, see Section
+var _turns: Array = []  # how every time around went
+var _tick_at := 0
+var _click := AudioStreamPlayer.new()
+var _turn_list: TurnList
 var _heard: Array = []  # song notes sounding because the player hit them
 
 
@@ -71,9 +76,14 @@ func _ready() -> void:
 		chart = App.arrange(App.song, "Medium", 2, "Arcade")
 	else:
 		chart = App.arrange(App.song, App.settings.diff, App.settings.hand, App.settings.mode)
-	var live: bool = _clip or (not t and Career.is_live(App.scores))
-	rate = t.speed if t else 1.0 if live else App.settings.tempo
-	var waiting: bool = App.settings.wait and not App.demo and not live
+	var whole := chart
+	if App.section and not t and not _clip:
+		_part = App.section
+		chart = Section.cut(chart, _part.from, _part.to)
+		now = -chart.gap
+	var live: bool = _clip or (not t and not _part and Career.is_live(App.scores))
+	rate = t.speed if t else _part.speed if _part else 1.0 if live else App.settings.tempo
+	var waiting: bool = (_part.wait if _part else App.settings.wait) and not App.demo and not live
 	_fold = chart.get("fold", false)
 	App.muted = App.settings.mute == "Always" or (App.settings.mute == "In Arcade" and _fold)
 	# In Arcade every key is taken as the letter it is, in any octave, so the
@@ -99,7 +109,7 @@ func _ready() -> void:
 	_pick_view()
 	_name_chords()
 	Stage.clear_top = (_strip.offset_bottom if _strip else HEADER) / size.y
-	if not App.demo and not waiting and not t:
+	if not App.demo and not waiting and not t and not _part:
 		_audience = Audience.new(Career.venue(App.scores), Career.draw(App.scores, Career.at(App.scores)))
 	_key_names = Theory.key_names(chart.notes, int(chart.sheet.keys[0][1]) if chart.sheet.keys else 0)
 	Stage.show_song(_low, _high, _key_names, _fold, _mood, chart.notes + chart.rest, _audience)
@@ -108,6 +118,14 @@ func _ready() -> void:
 		_meter.position = Vector2(20, (_strip.offset_bottom if _strip else HEADER) + 18)
 		_word_y = _meter.position.y + _meter.size.y + 34
 		add_child(_meter)
+	if _part:
+		add_child(_click)
+		_click.volume_db = linear_to_db(maxf(App.settings.rest_volume, 0.0001))
+		if not App.demo:
+			_turn_list = TurnList.new()
+			_turn_list.position = _meter.position + Vector2(0, _meter.size.y + 10)
+			_word_y = _turn_list.position.y + _turn_list.size.y + 34
+			add_child(_turn_list)
 	if _audience and _audience.venue.has("live"):
 		_reactions = Reactions.new(judge, _audience)
 		_reactions.in_key(int(chart.sheet.keys[-1][1]) if chart.sheet.keys else 0)
@@ -116,7 +134,7 @@ func _ready() -> void:
 	add_child(_recording)
 	if App.settings.recording and not waiting and not App.training and not _clip:
 		_recording.stream = Recording.stream(App.song)
-		_sync = Recording.sync(App.song, chart)
+		_sync = Recording.sync(App.song, whole)
 		if _recording.stream:
 			_recording.volume_db = linear_to_db(maxf(App.settings.rest_volume * 1.6, 0.0001))
 			_recording.pitch_scale = rate
@@ -242,8 +260,9 @@ func _pick_range() -> void:
 		# A wide piece needs every pixel, so stop just past its last keys.
 		_low = lo - (2 if Theory.is_black(lo - 1) else 1)
 		_high = hi + (2 if Theory.is_black(hi + 1) else 1)
-	_low = maxi(_low, 21)
-	_high = mini(_high, 108)
+	# Middle C is the landmark, so it is always there.
+	_low = clampi(_low, 21, Arranger.MIDDLE_C)
+	_high = clampi(_high, Arranger.MIDDLE_C + 11, 108)
 
 
 ## Fits more or less music on screen so that short notes still show a letter.
@@ -317,27 +336,48 @@ func _advance(delta: float) -> void:
 	if judge.wait:
 		now = minf(now, held + _lag())
 	_play_rest()
+	if _part:
+		_count_turns()
 	if App.demo:
 		_play_demo()
 	if judge.finished():
 		_end(now - chart.length)
 
 
+## Clicks before every time around, and says how the last one went.
+func _count_turns() -> void:
+	while _tick_at < chart.ticks.size() and chart.ticks[_tick_at].t <= now:
+		if now - chart.ticks[_tick_at].t < 0.2:
+			_click.stream = Section.click(chart.ticks[_tick_at].first)
+			_click.play()
+		_tick_at += 1
+	if App.demo or now < _turns.size() * chart.period + chart.span + Judge.WINDOWS[2] * rate + 0.02 or _turns.size() >= chart.times:
+		return
+	_turns.append(Section.result(chart, judge.notes, _wrong_at, _turns.size()))
+	_turn_list.show_turns(_turns)
+
+
 ## Keeps the notes in step with the recording, which is the true clock.
 func _follow_recording() -> void:
-	var at := Recording.to_audio(_sync, now)
+	var from := 0.0  # where the song's time and this one's differ
+	if _part:
+		if Section.counting(chart, now):
+			_recording.stop()
+			return
+		from = chart.from_t - floorf((now + 0.001) / chart.period) * chart.period
+	var at := Recording.to_audio(_sync, now + from)
 	if not _recording.playing:
 		if at >= 0 and at < _recording.stream.get_length() - 0.1:
 			_recording.play(at)
 		return
 	var heard := _recording.get_playback_position() + (AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()) * rate
-	var drift := Recording.to_score(_sync, heard) - now
+	var drift := Recording.to_score(_sync, heard) - from - now
 	now = now + drift if absf(drift) > 0.15 else now + drift * 0.08
 
 
 ## Plays the written notes that are not the player's job.
 func _play_rest() -> void:
-	var silent: bool = _recording.playing or App.settings.rest_volume <= 0.0
+	var silent: bool = _recording.playing or (_part and _recording.stream) or App.settings.rest_volume <= 0.0
 	var ahead := 0.0 if judge.wait else Synth.AHEAD * rate  # nobody knows when a player who takes their time goes on
 	while _rest_at < chart.rest.size() and chart.rest[_rest_at].t - ahead <= now:
 		var n: Dictionary = chart.rest[_rest_at]
@@ -387,7 +427,7 @@ func _on_key_down(midi: int, _velocity: float) -> void:
 	if _fold:
 		midi = Arranger.MIDDLE_C + midi % 12
 	_down[midi] = true
-	if over or get_tree().paused:
+	if over or get_tree().paused or (_part and Section.counting(chart, now - _lag(), Judge.WINDOWS[2] * rate)):
 		return
 	judge.press(midi, now - _lag())
 
@@ -521,6 +561,12 @@ func _finish() -> void:
 	if _clip:
 		App.dev.clip_over()
 		return
+	if _part and not App.demo:
+		if _turns.size() < chart.times:
+			_turns.append(Section.result(chart, judge.notes, _wrong_at, _turns.size()))
+		var clean := _turns.filter(Section.is_clean).size()
+		_show_overlay("%d times around" % _turns.size(), ["%d of them without a mistake" % clean if clean else "Not one without a mistake yet. Try it slower."], false)
+		return
 	if App.demo:
 		_show_overlay("That's how it goes", ["Your turn when you're ready."], false)
 		return
@@ -544,7 +590,20 @@ func _finish() -> void:
 	list.add_child(view)
 	var advice := App.label(report.advice, 18, App.IVORY)
 	advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	list.add_child(advice)
+	if report.weak and not App.training:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		advice.size_flags_horizontal = SIZE_EXPAND_FILL
+		advice.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(advice)
+		var work := App.button("Practice " + Section.title(chart.bars, report.weak.first, report.weak.last).to_lower(), func():
+			App.marked[Scores.song_key(App.song)] = [report.weak.first, report.weak.last]
+			_leave("bars"))
+		work.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(work)
+		list.add_child(row)
+	else:
+		list.add_child(advice)
 	if report.delay:
 		list.add_child(_correction(report))
 	_add_ways_out(list, null, shop)
@@ -681,7 +740,8 @@ func _add_ways_out(list: VBoxContainer, first: Button, shop := "") -> void:
 	var again := App.button("Play it now" if App.demo else "Start again", func():
 		App.demo = false
 		_leave("game"))
-	var back := App.button("Back to scales" if App.training else "Back to songs", _leave.bind("training" if App.training else "menu"))
+	var back := App.button("Back to scales" if App.training else "Other bars" if _part else "Back to songs", _leave.bind("training" if App.training else "bars" if _part else "menu"))
+	var home: Button = App.button("Back to songs", _leave.bind("menu")) if _part else null
 	var spend: Button = null
 	if shop:
 		spend = App.button(shop, _leave.bind("performer"))
@@ -693,7 +753,7 @@ func _add_ways_out(list: VBoxContainer, first: Button, shop := "") -> void:
 			Career.choose(App.scores, _offer)
 			App.save_scores()
 			_leave("venues")), App.GOLD, App.INK)
-	for b in [move, first, again, back, spend]:
+	for b in [move, first, again, back, home, spend]:
 		if b:
 			b.size_flags_horizontal = SIZE_EXPAND_FILL
 			row.add_child(b)
@@ -719,7 +779,10 @@ func _draw() -> void:
 	if _word_age < 0.7:
 		var a := clampf(1.6 - _word_age / 0.45, 0, 1)
 		_text(Vector2(20, _word_y), _word, 24, Color(_word_color, a), App.display)
-	if now < 0 and not over:
+	if _part and not over:
+		if Section.counting(chart, now) and _tick_at > 0:
+			_text(Vector2(0, size.y * 0.5), str(chart.ticks[_tick_at - 1].left), 110, App.IVORY, App.display, HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.8)
+	elif now < 0 and not over:
 		var left := ceili(-now)
 		_text(Vector2(0, size.y * 0.5), str(left), 110, App.IVORY, App.display, HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.8)
 
@@ -733,6 +796,8 @@ func _draw_header() -> void:
 		mode = "%s, %s" % [App.HANDS[App.settings.hand], Scales.PATTERNS[App.training.pattern]]
 	elif not _fold:
 		mode = "Virtuoso, %s, %s" % [App.settings.diff, App.HANDS[App.settings.hand].to_lower()]
+	if _part:
+		mode = Section.title(chart.bars, 0, _part.to - _part.from) + ", " + (App.settings.diff if _fold else App.HANDS[App.settings.hand].to_lower())
 	if rate != 1.0:
 		mode += ", %d%% speed" % roundi(rate * 100)
 	if App.demo:

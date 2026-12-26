@@ -23,7 +23,8 @@ static func read(judge: Judge, bars: Array, wrong: Array, names: Array = Theory.
 		if better > out.accuracy + 0.02:
 			out.delay = delay
 			out.corrected = better
-	out["advice"] = _advice(out, _parts(judge.notes, bars, wrong, out.delay / 1000.0))
+	out["weak"] = _weakest(out, _parts(judge.notes, bars, wrong, out.delay / 1000.0))
+	out["advice"] = _advice(out)
 	return out
 
 
@@ -91,7 +92,7 @@ static func _parts(notes: Array, bars: Array, wrong: Array, shift: float) -> Arr
 		var sum := 0.0
 		for n in mine:
 			sum += _good(n, shift)
-		out.append({"from": int(bars[i].n), "to": int(bars[last - 1].n), "good": sum / (mine.size() + slips), "notes": mine.size()})
+		out.append({"from": int(bars[i].n), "to": int(bars[last - 1].n), "first": i, "last": last - 1, "good": sum / (mine.size() + slips), "notes": mine.size()})
 	return out
 
 
@@ -136,21 +137,27 @@ static func _timing(notes: Array) -> Dictionary:
 	return {"mean": mean, "spread": spread, "bins": bins, "count": errors.size()}
 
 
+## The bars that went clearly worse than the rest, or empty. parts are as they
+## were without a steady delay.
+static func _weakest(r: Dictionary, parts: Array) -> Dictionary:
+	var worst := {}
+	for p in parts:
+		if p.notes >= 2 and (worst.is_empty() or p.good < worst.good):
+			worst = p
+	return worst if worst and worst.good < 0.85 and worst.good < r.corrected - 0.05 else {}
+
+
 ## One or two sentences: the most useful thing to do next. A steady delay comes
-## first, and parts are the bars as they were without it.
-static func _advice(r: Dictionary, parts: Array) -> String:
+## first.
+static func _advice(r: Dictionary) -> String:
 	if r.waited:
 		return "You know the notes now. Turn off \"Wait for me\" and try it in time."
 	var lines := []
 	if r.delay:
 		lines.append("Your hits are steadily about %d ms %s." % [absi(r.delay), "late. A TV that shows the picture late can cause that" if r.delay > 0 else "early"])
-	var worst := {}
-	for p in parts:
-		if p.notes >= 2 and (worst.is_empty() or p.good < worst.good):
-			worst = p
-	if worst and worst.good < 0.85 and worst.good < r.corrected - 0.05:
-		var where := "bar %d" % worst.from if worst.from == worst.to else "bars %d to %d" % [worst.from, worst.to]
-		lines.append(("Work on %s at home, where you can take it slower." if r.live else "Work on %s first, at a lower speed or with \"Wait for me\" on.") % where)
+	if r.weak:
+		var where := "bar %d" % r.weak.from if r.weak.from == r.weak.to else "bars %d to %d" % [r.weak.from, r.weak.to]
+		lines.append("Work on %s alone, at a lower speed or with \"Wait for me\" on." % where)
 	elif r.corrected < 0.7:
 		lines.append(("Practice it at home, at a lower speed." if r.live else "Try it again at a lower speed.") + " Playing it right slowly is what makes it fast later.")
 	if r.hands[0] >= 0 and r.hands[1] >= 0 and absf(r.hands[0] - r.hands[1]) > 0.15:

@@ -223,8 +223,9 @@ func _erase_lines(staves: Array) -> void:
 # --- Looking for symbols ----------------------------------------------------
 
 ## How well a symbol fits with its origin at (x, y), from 0 to 1. Rows that
-## fall outside the picture are left out when clip is allowed.
-func _fit(s: Dictionary, x: int, y: int, clip := false) -> float:
+## fall outside the picture are left out when clip is allowed. A few sample
+## points rule out most places at once, and pardon says how many may be off.
+func _fit(s: Dictionary, x: int, y: int, clip := false, pardon := 0) -> float:
 	var left: int = x + s.x
 	var top: int = y + s.y
 	var w: int = s.w
@@ -237,10 +238,14 @@ func _fit(s: Dictionary, x: int, y: int, clip := false) -> float:
 		return 0.0
 	for q in s.dark:
 		if q.y >= r0 and q.y < r1 and _p[(top + q.y) * _w + left + q.x] < 90:
-			return 0.0
+			pardon -= 1
+			if pardon < 0:
+				return 0.0
 	for q in s.light:
 		if q.y >= r0 and q.y < r1 and _p[(top + q.y) * _w + left + q.x] > 190:
-			return 0.0
+			pardon -= 1
+			if pardon < 0:
+				return 0.0
 	var d: PackedByteArray = s.d
 	var n := (r1 - r0) * w
 	var sa := 0
@@ -560,19 +565,27 @@ func _find_heads(staff: Dictionary, lo: int, hi: int) -> Array:
 		if y < maxi(lo, 1) or y > mini(hi, _h + 1):
 			continue
 		var row := mini(y, _h - 1) * _w
+		var ledger := posmod(step, 2) == 0 and (step < 0 or step > 8)
 		for kind in [["black", 0.68], ["half", 0.62], ["whole", 0.66]]:
 			for s in _symbols[kind[0]]:
 				var mid: int = s.x + s.w / 2
 				var solid: bool = kind[0] == "black"
 				var rim := 4 if solid else 6
+				# Half notes differ most from font to font: thin or thick, with
+				# a wide or narrow hole, and a ledger line may cross the hole.
+				var half: bool = kind[0] == "half"
 				for x in range(maxi(staff.x0, 2), mini(staff.x1, _w) - mid - 8):
 					var c := _p[row + x + mid]
-					if (c < 170) if solid else (c > 150):
+					if (c < 170) if solid else (c > 150 and not (half and ledger)):
 						continue
 					if _p[row + x + mid - rim] < 90 or _p[row + x + mid + rim] < 90:
 						continue
 					var f := maxf(_fit(s, x, y, true), maxf(_fit(s, x, y - 1, true), _fit(s, x, y + 1, true)))
-					if f > kind[1]:
+					if half:
+						var g := maxf(_fit(s, x, y, true, 2), maxf(_fit(s, x, y - 1, true, 2), _fit(s, x, y + 1, true, 2)))
+						if g > 0.7:
+							f = maxf(f, g)
+					if f > (0.7 if half and c > 150 else kind[1]):
 						found.append({"score": f, "x": x + mid, "y": y, "step": step, "kind": kind[0], "w": s.w - 2})
 	found.sort_custom(func(a, b): return a.score > b.score)
 	var out := []
@@ -750,10 +763,12 @@ func _accidental(h: Dictionary, heads: Array, left: int) -> String:
 func _rests(staff: Dictionary, x0: int, x1: int, heads: Array) -> Array:
 	var mid := roundi(staff.top + 24)
 	var found := []
-	for k in [["r4", 1.0], ["r8", 0.5], ["r16", 0.25], ["r32", 0.125]]:
+	# The lower part of a sixteenth rest looks just like an eighth rest, so the
+	# taller one goes first when both fit.
+	for k in [["r4", 1.0, 0.0], ["r8", 0.5, 0.0], ["r16", 0.25, 0.1], ["r32", 0.125, 0.2]]:
 		for dy in [0, -12, 12, -24, 24, -36, 36]:
 			for f in _all(k[0], x0, x1 - 8, mid + dy - 1, mid + dy + 1, 0.68):
-				found.append({"x": f.x + f.w / 2, "y": f.y, "beats": k[1], "score": f.score, "rest": true})
+				found.append({"x": f.x + f.w / 2, "y": f.y, "beats": k[1], "score": f.score + k[2], "rest": true})
 	# Whole rests hang from the second line, half rests sit on the third.
 	for k in [[15, 4.0], [21, 2.0]]:
 		var y := roundi(staff.top + k[0])
@@ -774,7 +789,7 @@ func _rests(staff: Dictionary, x0: int, x1: int, heads: Array) -> Array:
 			continue
 		if heads.any(func(h): return absi(h.x - r.x) < 11 and absi(h.y - r.y) < 14):
 			continue
-		if _find_dot(r.x + 8, r.x + 22, (r.y if r.has("whole_rest") else roundi(staff.top + 18) + r.y - mid)) >= 0:
+		if _find_dot(r.x + 8, r.x + 22, roundi(staff.top + 18) + (0 if r.has("whole_rest") else r.y - mid)) >= 0:
 			r.beats *= 1.5
 		out.append(r)
 	return out
@@ -963,6 +978,7 @@ static func _assemble(systems: Array) -> Dictionary:
 	var swing := false
 	var state := [{"clef": "gclef", "fifths": 0}, {"clef": "fclef", "fifths": 0}]
 	var written := []
+	var pickup := 0.0
 	for sys in systems:
 		for bar in sys.bars:
 			if bar.tempo > 0:
@@ -988,8 +1004,12 @@ static func _assemble(systems: Array) -> Dictionary:
 				_name_notes(side.events, state[s], s, out.notes)
 			out.fifths = state[0].fifths
 			var longest: float = ends.max()
-			if written.is_empty() and longest > 0 and longest < nominal - 0.01 and ends.all(func(e): return e == 0 or absf(e - longest) < 0.01):
+			var agreed := longest > 0 and longest < nominal - 0.01 and ends.all(func(e): return e == 0 or absf(e - longest) < 0.01)
+			if written.is_empty() and agreed:
 				out.len = longest  # A pickup bar.
+				pickup = longest
+			elif agreed and absf(longest + pickup - nominal) < 0.01 and (bar.road.has("back") or bar == systems[-1].bars[-1]):
+				out.len = longest  # The pickup bar fills up the last one.
 			else:
 				for s in ends.size():
 					if ends[s] > 0 and absf(ends[s] - nominal) > 0.02:
@@ -1036,7 +1056,7 @@ static func _time_events(events: Array, threes: Array, nominal: float) -> float:
 	if events.is_empty():
 		return 0.0
 	for e in events:
-		e["d"] = nominal if e.has("whole_rest") and events.size() == 1 else e.beats
+		e["d"] = nominal if e.get("whole_rest", false) and events.size() == 1 else e.beats
 	for t in threes:
 		_triplet(events, t.x + t.w / 2)
 	var now := 0.0

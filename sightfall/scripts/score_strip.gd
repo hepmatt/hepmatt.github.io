@@ -42,6 +42,21 @@ func setup(notes: Array, sheet: Dictionary, hand: int, room: float) -> void:
 	_fit(room)
 
 
+func written() -> Dictionary:
+	return _music
+
+
+## Shares what another strip has worked out.
+func take_from(other: ScoreStrip) -> void:
+	_music = other._music
+	_notes = other._notes
+	_hands = other._hands
+	_space = other._space
+	_middle_c = other._middle_c
+	custom_minimum_size.y = other.custom_minimum_size.y
+	clip_contents = true
+
+
 ## Sets the size so that the highest and lowest notes both have room.
 func _fit(room: float) -> void:
 	var top := [12, 0]
@@ -84,12 +99,9 @@ func _draw() -> void:
 	if _music.bars.is_empty():
 		return
 	var lead: Dictionary = _music.bars[_bar]
-	var edge := _space * (4.2 + absi(lead.fifths) * 1.0 + 2.6)
+	var edge := _front(lead)
 	_line = edge + 56
-	for h in _hands:
-		for i in 5:
-			var y := roundf(_y(h, Engraver.MIDDLE[h] - 4 + i * 2))
-			draw_line(Vector2(0, y), Vector2(size.x, y), LINE, 1.0)
+	_draw_staves(0, size.x)
 	draw_rect(Rect2(_line - 9, 0, 18, size.y), Color(App.FELT, 0.10))
 	var from := now - (_line - edge) / _speed - 1.0
 	var to := now + (size.x - _line) / _speed + 1.0
@@ -108,6 +120,18 @@ func _draw() -> void:
 	_draw_front(lead, edge)
 	draw_line(Vector2(_line, 0), Vector2(_line, size.y), Color("c4441c"), 2.0)
 	draw_line(Vector2(0, size.y - 1), Vector2(size.x, size.y - 1), Color(App.INK, 0.35), 1.0)
+
+
+func _draw_staves(from: float, to: float) -> void:
+	for h in _hands:
+		for i in 5:
+			var y := roundf(_y(h, Engraver.MIDDLE[h] - 4 + i * 2))
+			draw_line(Vector2(from, y), Vector2(to, y), LINE, 1.0)
+
+
+## How much room clef, key and time take.
+func _front(bar: Dictionary) -> float:
+	return _space * (4.2 + absi(bar.fifths) * 1.0 + 2.6)
 
 
 ## Clef, key and time stay put on the left, over the notes that have gone by.
@@ -134,7 +158,8 @@ func _draw_front(bar: Dictionary, edge: float) -> void:
 func _draw_bar(b: Dictionary) -> void:
 	var x := _x(b.t) - roundf(_space * 1.6)
 	draw_line(Vector2(x, _y(_hands[0], Engraver.MIDDLE[_hands[0]] + 4)), Vector2(x, _y(_hands[-1], Engraver.MIDDLE[_hands[-1]] - 4)), LINE, 1.5)
-	draw_string(App.body, Vector2(x + 3, 12), str(b.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, App.SOFT)
+	if b.n:
+		draw_string(App.body, Vector2(x + 3, 12), str(b.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, App.SOFT)
 
 
 func _draw_rest(r: Dictionary) -> void:

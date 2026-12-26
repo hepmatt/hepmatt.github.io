@@ -46,6 +46,7 @@ var _tools := HFlowContainer.new()
 var _timing := HBoxContainer.new()
 var _play: Button
 var _watch: Button
+var _bars: Button
 var _sheets := FileDialog.new()
 var _audio := FileDialog.new()
 var _busy := false
@@ -55,6 +56,7 @@ var _counts := {}
 func _ready() -> void:
 	App.demo = false
 	App.training = {}
+	App.section = {}
 	var cols := HBoxContainer.new()
 	cols.set_anchors_preset(PRESET_FULL_RECT)
 	cols.add_theme_constant_override("separation", 0)
@@ -201,6 +203,10 @@ func _build_song() -> Control:
 	go.add_child(_play)
 	_watch = App.button("Watch it first", _start.bind(true))
 	go.add_child(_watch)
+	_bars = App.button("Practice bars", func():
+		App.save_settings()
+		App.open_screen("bars"))
+	go.add_child(_bars)
 	col.add_child(go)
 	col.add_child(_note)
 	return margin
@@ -309,6 +315,7 @@ func _show_song() -> void:
 	_what.text = "%s, %d notes" % [ARCADE_WHAT[App.settings.diff] if arcade else WHAT[App.settings.diff][App.settings.hand], n]
 	_play.disabled = n == 0
 	_watch.disabled = n == 0
+	_bars.disabled = n == 0
 	_show_best()
 	_show_timing()
 	_show_tools()
