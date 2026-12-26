@@ -12,7 +12,7 @@ also in the file details of Sightfall.exe (right click, Properties, Details).
 - Everybody who talks, claps, cheers, boos or coughs is a real recording now. The concert hall has its own voices and applause, and its silence has two coughs and one chair.
 - Boos and cheers in the bar and the club can no longer be mixed up.
 - The piano has five strengths of touch in place of one, in stereo, with longer notes. Strings ring on for a moment after a key goes up, and every place answers with its own room.
-- When the game plays, the melody sings over the left hand.
+- When the game plays, the melody sings over the left hand, broken chords ring together as with a pedal, and notes start on time instead of with the next picture.
 - The fireworks are recordings of real ones: rockets, bangs, crackle, golden rain, and the echo of the hillside.
 
 ## 3.8 (2026-12-24, commit 9f0318d)

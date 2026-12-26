@@ -11,9 +11,14 @@ const LAST := 108
 const TOUCHES := [0.35, 0.48, 0.635, 0.825]  # from here on the next recording is heard
 const SOFTEST := -31.0  # decibels
 const HARDEST := -2.5
-const DAMPER := [90.0, 230.0]  # how fast it silences the lowest string and the high ones, in decibels per second
+const DAMPER := [80.0, 170.0]  # how fast it silences the lowest string and the high ones, in decibels per second
 const NO_DAMPER := 90  # from here up the strings of a real piano have none
 const RINGING := 6.0  # how fast the other strings calm down while the key is held, in decibels per second
+## Every recording begins with a moment of silence. A note that is known a little
+## ahead starts within it, so that it sounds at its time and not with the next
+## picture on the screen.
+const SILENCE := 0.1
+const AHEAD := 0.07
 ## How much of the place is heard: how big it is, how much of it, how many
 ## milliseconds until the first wall answers.
 const ROOMS := {
@@ -33,6 +38,7 @@ var _room := AudioEffectReverb.new()
 var _warmth := AudioEffectLowShelfFilter.new()
 var _place := "bedroom"
 var _step := 0
+var _clock := 0.0  # seconds, in step with the pictures also while a movie is written
 
 
 func _ready() -> void:
@@ -86,22 +92,29 @@ func _hear() -> void:
 	_room.predelay_msec = room[2]
 
 
-func note_on(midi: int, velocity: float, owner_name: String, volume: float, cents := 0.0) -> void:
+## wait: in how many seconds it is due, up to AHEAD.
+func note_on(midi: int, velocity: float, owner_name: String, volume: float, cents := 0.0, wait := 0.0) -> void:
 	if volume <= 0.001:
 		return
-	note_off(midi, owner_name, true)
+	wait = clampf(wait, 0.0, AHEAD)
+	var due := _clock + wait
+	# How far away the next sound is that can still be changed. A movie takes them picture by picture.
+	var mix := 0.0 if OS.has_feature("movie") else AudioServer.get_time_to_next_mix()
+	for v in _voices:
+		if v.m == midi and v.who == owner_name and not v.free:
+			v["cut"] = due
 	velocity = clampf(velocity, 0.0, 1.0)
 	var base := clampi(FIRST + 3 * roundi((midi - FIRST) / 3.0), FIRST, LAST)
 	var db := lerpf(SOFTEST, HARDEST, pow(velocity, 0.42)) + linear_to_db(volume)
 	var pitch := pow(2.0, (midi - base + cents / 100.0) / 12.0)
 	# No finger comes down twice in the same way.
-	var id := _play(_samples[TOUCHES.bsearch(velocity + randf_range(-0.02, 0.02))][base], db + randf_range(-0.4, 0.4), pitch)
+	var id := _play(_samples[TOUCHES.bsearch(velocity + randf_range(-0.02, 0.02))][base], db + randf_range(-0.4, 0.4), pitch, SILENCE - maxf(0.0, wait - mix) * pitch)
 	if id != AudioStreamPlaybackPolyphonic.INVALID_ID:
-		_voices.append({"id": id, "m": midi, "who": owner_name, "db": db, "down": true, "free": false, "ring": _rings[base], "pitch": pitch, "since": Time.get_ticks_msec()})
+		_voices.append({"id": id, "m": midi, "who": owner_name, "db": db, "down": true, "free": false, "ring": _rings[base], "pitch": pitch, "since": due})
 
 
-func _play(sound: AudioStream, db: float, pitch: float) -> int:
-	return _player.get_stream_playback().play_stream(sound, 0, db, pitch)
+func _play(sound: AudioStream, db: float, pitch: float, from := 0.0) -> int:
+	return _player.get_stream_playback().play_stream(sound, from, db, pitch)
 
 
 ## A soft, short note a little off its pitch: what a miss sounds like. Several
@@ -110,7 +123,7 @@ func sour_note(midi: int, misses_in_a_row: int, volume: float) -> void:
 	note_on(midi, 0.32, "sour", volume * pow(0.62, misses_in_a_row - 1), -38.0 if randf() < 0.5 else 34.0)
 	for v in _voices:
 		if v.who == "sour" and v.m == midi and v.down:
-			v["until"] = Time.get_ticks_msec() + 200
+			v["until"] = _clock + 0.2
 
 
 func note_off(midi: int, owner_name: String, now := false) -> void:
@@ -135,6 +148,7 @@ func silence(owner_name := "") -> void:
 
 
 func _process(delta: float) -> void:
+	_clock += delta
 	if _voices.is_empty():
 		return
 	var pb: AudioStreamPlaybackPolyphonic = _player.get_stream_playback()
@@ -142,12 +156,15 @@ func _process(delta: float) -> void:
 	for v in _voices:
 		if not pb.is_stream_playing(v.id):
 			continue
-		if v.has("until") and Time.get_ticks_msec() > v.until:
+		if v.has("until") and _clock > v.until:
 			v.down = false
+		if v.has("cut") and _clock >= v.cut:
+			v.down = false
+			v.free = true
 		var rings_on: bool = (_pedal and v.who == "you") or (v.m >= NO_DAMPER and v.who != "sour")
 		if not v.down and (v.free or not rings_on):
 			if v.ring and not v.free:
-				var db: float = v.db - RINGING * (Time.get_ticks_msec() - v.since) / 1000.0
+				var db: float = v.db - RINGING * (_clock - v.since)
 				if db > -50.0:
 					_play(v.ring, db, v.pitch)
 			v.ring = null

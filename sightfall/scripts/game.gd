@@ -29,6 +29,7 @@ var _rest_at := 0
 var _rest_offs: Array = []
 var _demo_at := 0
 var _demo_offs: Array = []
+var _demo_rings: Array = []
 var _first := 0
 var _word := ""
 var _word_color := App.IVORY
@@ -337,19 +338,21 @@ func _follow_recording() -> void:
 ## Plays the written notes that are not the player's job.
 func _play_rest() -> void:
 	var silent: bool = _recording.playing or App.settings.rest_volume <= 0.0
-	while _rest_at < chart.rest.size() and chart.rest[_rest_at].t <= now:
+	var ahead := 0.0 if judge.wait else Synth.AHEAD * rate  # nobody knows when a player who takes their time goes on
+	while _rest_at < chart.rest.size() and chart.rest[_rest_at].t - ahead <= now:
 		var n: Dictionary = chart.rest[_rest_at]
 		_rest_at += 1
 		if not silent and now - n.t < 0.3:
-			Synth.note_on(n.m, n.force, "game", App.settings.rest_volume)
+			Synth.note_on(n.m, n.force, "game", App.settings.rest_volume, 0.0, (n.t - now) / rate)
+			_rest_offs = _rest_offs.filter(func(other): return other.m != n.m)
 			_rest_offs.append(n)
 	_rest_offs = _rest_offs.filter(func(n):
-		if n.t + n.d <= now:
+		if n.t + n.hold <= now:
 			Synth.note_off(n.m, "game")
 			return false
 		return true)
 	_heard = _heard.filter(func(n):
-		if n.t + n.d <= now:
+		if n.t + n.get("hold", n.d) <= now:
 			Synth.note_off(n.o, "song")
 			return false
 		return true)
@@ -361,9 +364,16 @@ func _play_demo() -> void:
 		_demo_at += 1
 		App.play_key(n.m, n.get("force", 0.6) + 0.05)
 		_demo_offs.append(n)
+		_demo_rings = _demo_rings.filter(func(other): return other.m != n.m)
+		_demo_rings.append(n)
 	_demo_offs = _demo_offs.filter(func(n):
 		if n.t + n.d * 0.96 <= now:
-			App.release_key(n.m)
+			App.release_key(n.m, true)
+			return false
+		return true)
+	_demo_rings = _demo_rings.filter(func(n):
+		if n.t + n.get("hold", n.d) <= now:
+			Synth.note_off(n.m, "you")
 			return false
 		return true)
 
@@ -419,6 +429,7 @@ func _on_hit(n: Dictionary, quality: int) -> void:
 	_misses_in_a_row = 0
 	if App.muted and not _recording.playing:
 		Synth.note_on(n.o, n.get("force", 0.6) + 0.1, "song", maxf(App.settings.rest_volume * 1.5, 0.3))
+		_heard = _heard.filter(func(other): return other.o != n.o)
 		_heard.append(n)
 	if judge.wait:
 		return

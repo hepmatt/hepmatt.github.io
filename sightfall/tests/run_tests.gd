@@ -1148,6 +1148,29 @@ func test_piano() -> void:
 		var them: Array = chart.notes.filter(func(n): return n.side == side)
 		return them.reduce(func(sum, n): return sum + n.force, 0.0) / them.size()
 	check(force.call(0) > force.call(1) + 0.12 and chart.notes.all(func(n): return n.force > 0.3 and n.force < 0.8), "the melody sings over the left hand")
+	# Für Elise is broken chords: they ring together, and the melody over them stays clear.
+	chart = App.arrange(song("Für"), "Hard", 2)
+	var ringing := 0
+	var short := 0
+	var blurred := 0
+	for i in chart.notes.size():
+		var n: Dictionary = chart.notes[i]
+		var again := false
+		for next in chart.notes.slice(i + 1):
+			if next.t > n.t + 0.02 and next.t < n.t + n.hold - Arranger.JOIN - 0.001 and next.t > n.t + n.d - 0.02:
+				ringing += 1
+				blurred += int(absi(next.o - n.o) in [1, 2])
+			again = again or (next.o == n.o and next.t < n.t + n.d + 0.02)
+		short += int(n.hold < n.d - 0.001 and not again)
+	check(ringing > chart.notes.size() / 2 and blurred == 0 and short == 0, "%d of %d notes ring under others, %d blur a step, %d are cut short" % [ringing, chart.notes.size(), blurred, short])
+	Synth._voices.clear()
+	Synth.note_on(64, 0.5, "game", 0.5)
+	Synth.note_on(64, 0.5, "game", 0.5, 0.0, 0.06)
+	Synth._process(0.03)
+	check(Synth._voices.map(func(v): return v.down) == [true, true], "a string is not damped before its key comes down again")
+	Synth._process(0.04)
+	check(Synth._voices.map(func(v): return v.down) == [false, true], "but then")
+	Synth.silence()
 	for kind in Fireworks.BANGS.values() + [Fireworks.LIFTS]:
 		for name_ in kind:
 			check(ResourceLoader.exists("res://sounds/crowd/%s.wav" % name_), "there is a sound %s" % name_)

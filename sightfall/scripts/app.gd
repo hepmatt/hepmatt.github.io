@@ -330,8 +330,10 @@ func play_key(midi: int, velocity: float) -> void:
 	key_down.emit(midi, velocity)
 
 
-func release_key(midi: int) -> void:
-	Synth.note_off(midi, "you")
+## pedal: the key goes up and its string rings on, until Synth.note_off.
+func release_key(midi: int, pedal := false) -> void:
+	if not pedal:
+		Synth.note_off(midi, "you")
 	key_up.emit(midi)
 
 

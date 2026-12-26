@@ -12,6 +12,7 @@ const EASY_GAP := 0.3  # seconds between two notes in Arcade, Easy
 const MEDIUM_GAP := 0.24
 const REPEAT := 0.11  # a key can't be asked for again sooner than this
 
+const JOIN := 0.05  # seconds that a note goes on under the next one
 const KINDS := [
 	["maj", "", [0, 4, 7]], ["min", "m", [0, 3, 7]], ["dim", "dim", [0, 3, 6]],
 	["maj", "7", [0, 4, 7, 10]], ["min", "m7", [0, 3, 7, 10]], ["maj", "maj7", [0, 4, 7, 11]], ["dim", "dim7", [0, 3, 6, 9]],
@@ -22,7 +23,7 @@ const KINDS := [
 ## rest holds the written notes the player is not responsible for. fold says
 ## that a key counts in any octave. A note's o is the pitch it has in the song,
 ## and side the hand it was written for where h no longer says so. force is how
-## hard it is struck when the game plays it.
+## hard it is struck when the game plays it, and hold how long it sounds then.
 static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high := 108, arcade := false) -> Dictionary:
 	var tempo := _tempo_map(score.tempos)
 	var written := []
@@ -56,6 +57,7 @@ static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high 
 	for n in out.notes + out.rest:
 		out.length = maxf(out.length, n.t + n.d)
 	_touch(out.notes + out.rest, out.bars)
+	_pedal(out.notes + out.rest, out.bars + out.chords, out.length)
 	return out
 
 
@@ -76,6 +78,36 @@ static func _touch(notes: Array, bars: Array) -> void:
 		var f := 0.42 if n.side == 1 else 0.64 if n.o == top[t] else 0.5
 		f += clampf((n.o - 66) * 0.002, -0.04, 0.05)
 		n["force"] = f + (0.06 if first.has(t) else -0.04 if absf(n.b - roundf(n.b)) > 0.02 else 0.0)
+
+
+## How long each note sounds when the game plays it, as its hold: a pianist lets
+## the notes of a chord ring together until the harmony changes, and joins the
+## steps of a melody without blurring them. Never shorter than it is written,
+## but for a key that is needed again.
+static func _pedal(notes: Array, changes: Array, end: float) -> void:
+	var lifts := changes.map(func(c): return c.t)
+	lifts.append(end)
+	lifts.sort()
+	notes.sort_custom(func(a, b): return a.t < b.t)
+	for i in notes.size():
+		var n: Dictionary = notes[i]
+		var written: float = n.t + n.d
+		var until := written
+		var lift := lifts.bsearch(n.t + 0.02)
+		if lift < lifts.size():
+			until = maxf(written, lifts[lift] + JOIN)
+		for k in range(i + 1, notes.size()):
+			var next: Dictionary = notes[k]
+			if next.t >= until:
+				break
+			if next.t < n.t + 0.02:
+				continue
+			var step := absi(next.o - n.o)
+			if step == 0:
+				until = next.t - 0.012
+			elif step < 3 and next.t > written - 0.02:
+				until = next.t + JOIN
+		n["hold"] = until - n.t
 
 
 static func _finish(list: Array, tempo: Array, low: int, high: int) -> Array:

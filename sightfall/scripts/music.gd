@@ -97,15 +97,15 @@ func _process(delta: float) -> void:
 		_follow(volume)
 	# Keys go up first: the next note may be on the same one.
 	_sounding = _sounding.filter(func(n):
-		if n.t + n.d <= now:
+		if n.t + n.hold <= now:
 			Synth.note_off(n.m, "menu")
 			return false
 		return true)
-	while _at < notes.size() and notes[_at].t <= now:
+	while _at < notes.size() and notes[_at].t - Synth.AHEAD <= now:
 		var n: Dictionary = notes[_at]
 		_at += 1
 		if _recording.stream == null and now - n.t < 0.3 and volume > 0.0:
-			Synth.note_on(n.m, n.force, "menu", volume)
+			Synth.note_on(n.m, n.force, "menu", volume, 0.0, n.t - now)
 			_sounding = _sounding.filter(func(other): return other.m != n.m)
 			_sounding.append(n)
 	if now > _length + AGAIN and not _recording.playing:
