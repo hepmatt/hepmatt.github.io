@@ -29,6 +29,7 @@ var _title := App.label("", 38, App.IVORY, App.display)
 var _info := App.label("", 17, App.DIM)
 var _what := App.label("", 17, App.DIM)
 var _note := App.label("", 16, App.WRONG)
+var _added := App.label("", 16, App.IVORY)  # how it goes with the files being added
 var _midi := App.label("", 16, App.DIM)
 var _view_what := App.label("", 16, App.DIM)
 var _modes := HBoxContainer.new()
@@ -67,6 +68,9 @@ func _ready() -> void:
 	get_window().files_dropped.connect(_dropped)
 	_refresh()
 	Stage.show_menu()
+	var loose := App.loose_sheets()
+	if loose:
+		_import(loose)
 
 
 ## In the corner over the stage, where the change shows at once.
@@ -117,6 +121,9 @@ func _build_library() -> Control:
 	_list.add_theme_constant_override("separation", 6)
 	scroll.add_child(_list)
 	col.add_child(scroll)
+	_added.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_added.visible = false
+	col.add_child(_added)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)
 	row.add_theme_constant_override("v_separation", 8)
@@ -443,8 +450,9 @@ func _import(paths: PackedStringArray) -> void:
 		return
 	_busy = true
 	var errors := []
+	var new := []
 	for p in paths:
-		_note.text = "Reading %s. A long PDF can take a minute." % p.get_file()
+		_tell("Reading %s. A long PDF can take a minute." % p.get_file(), App.IVORY)
 		var thread := Thread.new()
 		thread.start(App.import_sheet.bind(p))
 		while thread.is_alive():
@@ -454,13 +462,22 @@ func _import(paths: PackedStringArray) -> void:
 			return
 		if r is Dictionary:
 			App.song = r
+			new.append(r.title)
 		else:
-			errors.append("%s: %s" % [p.get_file(), r])
+			errors.append("%s was not added. %s" % [p.get_file(), r])
 	_busy = false
-	_note.text = ""
 	_refresh()
 	if errors:
-		_note.text = "\n".join(errors)
+		_tell("\n".join(errors), App.WRONG)
+	else:
+		_tell("Added " + ", ".join(new) + ".", App.GOLD)
+
+
+## Stays until the next file, also when another song is selected.
+func _tell(text: String, color: Color) -> void:
+	_added.text = text
+	_added.add_theme_color_override("font_color", color)
+	_added.visible = true
 
 
 func _attach(p: String) -> void:

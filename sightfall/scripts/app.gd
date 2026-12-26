@@ -77,6 +77,7 @@ var _usual := settings.duplicate(true)  # how a new player begins
 var _pc_down := {}
 var _last_scan := 0.0
 var _midi_open := false
+var _tried: Array = []  # loose files in the songs folder that were read already
 
 
 func _ready() -> void:
@@ -415,7 +416,7 @@ func _read_pdf(bytes: PackedByteArray) -> Variant:
 	var pdf := PdfText.read(bytes)
 	if not pdf.ok:
 		return pdf.error
-	var score: Variant = "This PDF holds no music that can be read."
+	var score: Variant = "No music could be found in this PDF. A MIDI or MusicXML file of the song always works."
 	if pdf.images:
 		score = SheetReader.read(pdf.images)
 		if score is Dictionary:
@@ -426,7 +427,19 @@ func _read_pdf(bytes: PackedByteArray) -> Variant:
 					score.composer = lines[1]
 			return score
 	var chords = ChordSheet.read(pdf.text)
-	return chords if chords is Dictionary or pdf.images.is_empty() else score
+	return chords if chords is Dictionary else score
+
+
+## Sheet music that somebody put straight into the songs folder: every file is
+## tried once each time the game runs, unless it is in the library already.
+func loose_sheets() -> PackedStringArray:
+	var out := PackedStringArray()
+	for f in DirAccess.get_files_at(songs_dir):
+		var kept := songs_dir.path_join(f.get_basename()).path_join("original." + f.get_extension().to_lower())
+		if f.get_extension().to_lower() in SHEET_EXT and not f in _tried and not FileAccess.file_exists(kept):
+			_tried.append(f)
+			out.append(songs_dir.path_join(f))
+	return out
 
 
 ## Copies a file into the library. Returns the new song, or an error text.

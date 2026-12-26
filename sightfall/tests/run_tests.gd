@@ -480,6 +480,24 @@ func test_library() -> void:
 	App.save_song(s)
 	var again := song("my tune")
 	check(again.get("taps", []).size() == 2 and App.arrange(again, "Easy", 2).notes.size() == 16, "comes back the same from disk")
+	# A file put straight into the folder is found once, and what went wrong with it stays to be read.
+	for name_ in ["my_tune.txt", "Loose.pdf", "notes.doc"]:
+		f = FileAccess.open(App.songs_dir.path_join(name_), FileAccess.WRITE)
+		f.store_string("%PDF-1.4 nothing")
+		f.close()
+	App._tried.clear()
+	var menu: Control = load("res://scenes/menu.tscn").instantiate()
+	add_child(menu)
+	check(menu._busy and menu._added.text.contains("Loose.pdf") and App._tried == ["Loose.pdf"], "finds a loose file, but not one it has already: %s" % [App._tried])
+	while menu._busy:
+		await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(menu._added.visible and menu._added.text.begins_with("Loose.pdf was not added. "), "says why a file could not be added: %s" % menu._added.text)
+	check(App.loose_sheets().is_empty(), "and does not try again until the next start")
+	menu.free()
+	for name_ in ["my_tune.txt", "Loose.pdf", "notes.doc"]:
+		DirAccess.remove_absolute(App.songs_dir.path_join(name_))
 	for x in DirAccess.get_files_at(s.dir):
 		DirAccess.remove_absolute(s.dir.path_join(x))
 	DirAccess.remove_absolute(s.dir)

@@ -143,6 +143,8 @@ func _read_image(img: Image) -> Array:
 
 func _find_staves() -> Array:
 	var rows := []
+	# On a whole page the last system can be a short one.
+	var least := _w * (0.35 if _h < _w else 0.12)
 	for y in _h:
 		var run := 0
 		var best := 0
@@ -159,7 +161,7 @@ func _find_staves() -> Array:
 					best_end = x
 			else:
 				run = 0
-		if best * 3 > _w * 0.35:
+		if best * 3 > least:
 			rows.append({"y": y, "v": float(total), "x0": best_end - best * 3 + 3, "x1": best_end + 2})
 	var lines := []
 	for r in rows:

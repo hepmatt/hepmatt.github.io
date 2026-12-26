@@ -1,7 +1,10 @@
 class_name PdfText
 extends RefCounted
 ## Pulls the text and the pictures out of a PDF, in reading order, as a
-## browser or word processor prints it.
+## browser or word processor prints it. A page whose music is drawn with lines
+## and curves becomes a picture too.
+
+const STAFF_SPACE := 14.0  # pixels between two staff lines in a picture made from a drawing
 
 var _b: PackedByteArray
 var _p := 0
@@ -9,6 +12,8 @@ var _objects := {}
 var _fonts := {}
 var _runs: Array = []
 var _pictures: Array = []
+var _drawing: Array = []  # what the page draws: how to fill, how wide the lines are, and an SVG path
+var _levels: Array = []  # the heights at which it has long level lines
 
 
 static func read(bytes: PackedByteArray) -> Dictionary:
@@ -367,7 +372,62 @@ func _read_page(entry: Dictionary, number: int) -> void:
 		if r is Vector2i and _objects.has(r.x):
 			data.append_array(_data(_objects[r.x]))
 			data.append(10)
+	_drawing.clear()
+	_levels.clear()
+	var before := _pictures.size()
 	_run(data, _get(entry.res), Transform2D.IDENTITY, number, 0)
+	if _pictures.size() == before:
+		var img := _draw(_get(entry.page.get("/MediaBox")))
+		if img:
+			_pictures.append({"page": number, "y": 0.0, "image": img})
+
+
+## The drawing as a picture, if it has staff lines, at a size the reader likes.
+func _draw(box: Variant) -> Image:
+	_levels.sort()
+	var gaps := {}
+	for i in _levels.size() - 1:
+		var gap := snappedf(_levels[i + 1] - _levels[i], 0.1)
+		if gap > 2.0 and gap < 20.0:
+			gaps[gap] = gaps.get(gap, 0) + 1
+	var space := 0.0
+	for gap in gaps:
+		if gaps[gap] > gaps.get(space, 3):
+			space = gap
+	if space == 0.0:
+		return null
+	var area := Rect2(0, 0, 612, 792)
+	if box is Array and box.size() == 4:
+		area = Rect2(_num(box[0]), _num(box[1]), _num(box[2]) - _num(box[0]), _num(box[3]) - _num(box[1]))
+	# A line can be given as "as thin as possible", but the reader has to see it.
+	var shapes := PackedStringArray()
+	for d in _drawing:
+		shapes.append("<path %s stroke-width=\"%.3f\" d=\"%s\"/>" % [d[0], maxf(d[1], space * 0.1), d[2]])
+	var svg := "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%.2f\" height=\"%.2f\"><rect width=\"100%%\" height=\"100%%\" fill=\"#fff\"/><g transform=\"matrix(1 0 0 -1 %.2f %.2f)\">%s</g></svg>" % [area.size.x, area.size.y, -area.position.x, area.end.y, "".join(shapes)]
+	var img := Image.new()
+	return img if img.load_svg_from_string(svg, minf(STAFF_SPACE / space, 6000.0 / maxf(area.size.x, area.size.y))) == OK else null
+
+
+## Adds a finished shape to the drawing. Light ones are paper, not ink.
+func _ink(path: PackedStringArray, fill: bool, stroke: bool, even: bool, st: Dictionary, ctm: Transform2D) -> void:
+	fill = fill and st.fill < 0.6
+	stroke = stroke and st.stroke < 0.6
+	if path.is_empty() or not (fill or stroke):
+		return
+	var how := "fill=\"%s\" stroke=\"%s\" fill-rule=\"%s\"" % ["#000" if fill else "none", "#000" if stroke else "none", "evenodd" if even else "nonzero"]
+	_drawing.append([how, st.width * sqrt(absf(ctm.determinant())), "".join(path)])
+
+
+## How dark a color is, from 0 for black to 1 for white.
+func _light(n: Array) -> float:
+	match n.size():
+		1:
+			return n[0]
+		3:
+			return (n[0] + n[1] + n[2]) / 3.0
+		4:
+			return 1.0 - minf(1.0, (n[0] + n[1] + n[2]) / 3.0 + n[3])
+	return 0.0
 
 
 func _run(data: PackedByteArray, res: Variant, ctm: Transform2D, page: int, depth: int) -> void:
@@ -376,7 +436,9 @@ func _run(data: PackedByteArray, res: Variant, ctm: Transform2D, page: int, dept
 	var stack := []
 	var tm := Transform2D.IDENTITY
 	var line := Transform2D.IDENTITY
-	var st := {"font": {}, "size": 1.0, "lead": 0.0, "c": 0.0, "w": 0.0, "h": 1.0}
+	var st := {"font": {}, "size": 1.0, "lead": 0.0, "c": 0.0, "w": 0.0, "h": 1.0, "fill": 0.0, "stroke": 0.0, "width": 1.0}
+	var path := PackedStringArray()
+	var at := Vector2.ZERO
 	var a := []
 	var p := 0
 	while p < data.size():
@@ -401,6 +463,38 @@ func _run(data: PackedByteArray, res: Variant, ctm: Transform2D, page: int, dept
 			"cm":
 				if n.size() == 6:
 					ctm = ctm * _matrix(n)
+			"w":
+				st.width = n[0] if n else 1.0
+			"g", "rg", "k", "sc", "scn":
+				st.fill = _light(n)
+			"G", "RG", "K", "SC", "SCN":
+				st.stroke = _light(n)
+			"m", "l":
+				if n.size() == 2:
+					var to := ctm * Vector2(n[0], n[1])
+					if v.op == "l":
+						_level(at, to)
+					path.append("%s%.3f %.3f" % ["M" if v.op == "m" else "L", to.x, to.y])
+					at = to
+			"c", "v", "y":
+				if n.size() == (6 if v.op == "c" else 4):
+					var to := ctm * Vector2(n[-2], n[-1])
+					var one := at if v.op == "v" else ctm * Vector2(n[0], n[1])
+					var two := to if v.op == "y" else ctm * Vector2(n[-4], n[-3])
+					path.append("C%.3f %.3f %.3f %.3f %.3f %.3f" % [one.x, one.y, two.x, two.y, to.x, to.y])
+					at = to
+			"re":
+				if n.size() == 4:
+					var c: Array = [Vector2(n[0], n[1]), Vector2(n[0] + n[2], n[1]), Vector2(n[0] + n[2], n[1] + n[3]), Vector2(n[0], n[1] + n[3])].map(func(q): return ctm * q)
+					_level(c[0], c[1])
+					path.append("M%.3f %.3fL%.3f %.3fL%.3f %.3fL%.3f %.3fZ" % [c[0].x, c[0].y, c[1].x, c[1].y, c[2].x, c[2].y, c[3].x, c[3].y])
+			"h":
+				path.append("Z")
+			"f", "F", "f*", "S", "s", "B", "B*", "b", "b*", "n":
+				if v.op in ["s", "b", "b*"]:
+					path.append("Z")
+				_ink(path, v.op[0] in ["f", "F", "B", "b"], v.op[0] in ["S", "s", "B", "b"], v.op.ends_with("*"), st, ctm)
+				path.clear()
 			"BT":
 				tm = Transform2D.IDENTITY
 				line = tm
@@ -456,6 +550,11 @@ func _run(data: PackedByteArray, res: Variant, ctm: Transform2D, page: int, dept
 						if img:
 							_pictures.append({"page": page, "y": (ctm * Vector2(0, 1)).y, "image": img})
 		a.clear()
+
+
+func _level(from: Vector2, to: Vector2) -> void:
+	if absf(from.y - to.y) < 0.05 and absf(from.x - to.x) > 20.0 and not snappedf(from.y, 0.1) in _levels:
+		_levels.append(snappedf(from.y, 0.1))
 
 
 ## Pictures big enough to hold a line of music. Browsers store them as plain
