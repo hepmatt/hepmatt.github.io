@@ -12,7 +12,7 @@ const SAD := [CRY, CRY, DOWN]
 const LAST := [[CLAP, CLAP, SMILE, SMILE, HEART, HEART, UP], [CLAP], [MAD, MAD, DOWN]]  # by Audience's verdict
 ## What the last words sound like. The friendly ones that have a note take one
 ## of five that go together, in the key of the song.
-const SOUNDS := {HEART: ["heart"], UP: ["up"], SMILE: ["smile"], CLAP: ["clap_1", "clap_2", "clap_3"], DOWN: ["down"], MAD: ["mad_1", "mad_2"]}
+const SOUNDS := {HEART: ["heart"], UP: ["up"], SMILE: ["smile"], CLAP: ["clap_1", "clap_2", "clap_3"], DOWN: ["down"], MAD: ["mad_1", "mad_2", "mad_3"]}
 const TUNED := [HEART, UP, SMILE]
 const STEPS := [3.0 / 4.0, 5.0 / 6.0, 1.0, 9.0 / 8.0, 3.0 / 2.0]
 const LOUD := -5.0  # decibels

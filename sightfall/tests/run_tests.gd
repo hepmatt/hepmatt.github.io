@@ -885,7 +885,7 @@ func test_verdicts() -> void:
 	check([1.0, 0.8, 0.796, 0.794, 0.5, 0.495, 0.494, 0.0].map(says) == [0, 0, 0, 1, 1, 1, 2, 2], "80 percent is great and less than 50 is poor, as the report rounds them")
 	var crowd := Crowd.new()
 	add_child(crowd)
-	var sounds := ["", "few", "many", "many", "far"]
+	var sounds := ["", "few", "many", "hall", "far"]
 	var heard := func(place: int, share: float) -> Array:
 		crowd.sound_like(sounds[place])
 		var a := Audience.new(Career.VENUES[place], 40)
@@ -901,8 +901,8 @@ func test_verdicts() -> void:
 	check(heard.call(1, 0.3).slice(0, 3) == ["boo_few", [], false] and heard.call(2, 0.3).slice(0, 3) == ["boo_many", [], false], "the bar and the club boo")
 	check(heard.call(1, 0.6).slice(0, 3) == ["", [], true], "between the two they only clap")
 	check(heard.call(3, 0.9).slice(0, 3) == ["", [], true], "the hall applauds and does not shout")
-	check(heard.call(3, 0.3) == ["", ["cough_1", "creak", "cough_2", "creak"], false, false], "or stays silent, but for a cough and a chair")
-	check(crowd._due.size() == 3, "which come one after the other")
+	check(heard.call(3, 0.3) == ["", ["cough_1", "creak", "cough_2"], false, false], "or stays silent, but for a cough and a chair")
+	check(crowd._due.size() == 2, "which come one after the other")
 	check(heard.call(4, 0.3) == ["crickets", [], false, false], "at the bowl it is so quiet that the crickets are heard")
 	for i in 90:
 		crowd.hear(false, 0.1)

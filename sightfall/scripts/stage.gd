@@ -30,7 +30,7 @@ const LOOKS := {
 	"club": {"lamps": Vector3(0.65, 0.60, 0.59), "dark": DARK, "haze": 0.001, "beam": false, "sounds": "many", "phones": 0.22, "front": Vector3(0.05, 0.036, 0.05), "behind": Vector3(0.20, 0.12, 0.62), "eye": Vector3(1.4, 6.2, 14.57), "at": Vector3(-8.2, 1.3, -5.89)},
 	"bowl": {"lamps": Vector3(1.14, 1.04, 1.02), "dark": Color(0.006, 0.009, 0.022), "haze": 0.0003, "beam": false, "sounds": "far", "front": Vector3(0.05, 0.032, 0.022), "behind": Vector3(0.13, 0.17, 0.42), "eye": Vector3(2.79, 7.75, 16.43), "at": Vector3(-6.9, 2.8, -6.82),
 		"end_eye": Vector3(2.79, 4.6, 18.4), "end_at": Vector3(-6.9, 8.2, -6.82), "sky": AABB(Vector3(-175, 44, -175), Vector3(143, 48, 45))},
-	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "sounds": "many", "front": Vector3(0.045, 0.028, 0.018), "behind": Vector3(0.34, 0.23, 0.12), "eye": Vector3(1.61, 6.39, 13.48), "at": Vector3(-7.6, 2.2, -4.0)},
+	"hall": {"lamps": Vector3.ONE, "dark": DARK, "haze": 0.008, "beam": true, "sounds": "hall", "front": Vector3(0.045, 0.028, 0.018), "behind": Vector3(0.34, 0.23, 0.12), "eye": Vector3(1.61, 6.39, 13.48), "at": Vector3(-7.6, 2.2, -4.0)},
 }
 
 var lane := Lane.new()

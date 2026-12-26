@@ -21,7 +21,7 @@ const CLAPS := -5.0
 const VOICES := -4.0
 const SMALL := -6.0
 ## What a hall full of people who say nothing sounds like: seconds, sound.
-const SILENCE := [[0.8, "cough_1"], [2.5, "creak"], [4.4, "cough_2"], [6.6, "creak"]]
+const SILENCE := [[0.9, "cough_1"], [3.4, "creak"], [5.4, "cough_2"]]
 const STILL := 8.0  # how long the silence lasts, in seconds
 const NUMBERS := 8  # to a person: seated, standing or a whole row, x, y, z, who, mirrored, brightness, rank
 
