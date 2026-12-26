@@ -4,11 +4,13 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## Next version
+## 3.10 (2026-12-26)
 - Practice bars: choose some bars on the sheet and play them over and over, slower or with "Wait for me", with a count before each time and a list of how it went. The report offers the bars that went worst.
 - Middle C is a green key, in both modes and always on the screen.
-- Lining up a recording counts to 3 before it starts, shows the sheet, and understands taps on every beat as well as on every bar. Then you hear the piano and the recording together, move the piano, and tap again only where they drift apart.
+- The game lines a recording up by itself: it listens to it and finds the bars of the sheet in it. It says when the recording is in another key, ends early, or does not seem to agree with the sheet somewhere.
+- Tapping along is still there. It counts to 3 before the recording starts, shows the sheet, and understands taps on every beat as well as on every bar. Either way you hear the piano and the recording together, move the piano, and tap again only where they drift apart.
 - PDFs whose notes are drawn with lines and curves can be added, not only those made of pictures.
+- The PDF reader no longer loses a barline that ties cross, which took a bar away and shifted everything after it. It also reads thin half notes, repeats and endings better, and takes a third of the time. Songs you added before are read again beside the menu, one after the other, at the first start.
 - When a file can't be added, the reason stays on the screen. It used to vanish at once.
 - Sheet music put straight into the Songs folder is added at the next start.
 

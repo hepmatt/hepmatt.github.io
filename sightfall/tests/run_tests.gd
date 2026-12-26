@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher"]
 
 var failed := 0
 var ran := 0
@@ -459,6 +459,91 @@ func test_recording() -> void:
 	check(range(60).all(func(t): return absf(Recording.to_score(s, Recording.to_audio(s, t)) - t) < 0.001), "the two clocks agree both ways")
 
 
+## Plays a chart with plain tones, unevenly, and says when each second of it comes.
+func _play_to_file(chart: Dictionary, path: String, up: int) -> Callable:
+	var when := func(t: float): return 0.7 + t * 1.1 + 0.25 * sin(t / 5.0)
+	var rate := 16000
+	var x := PackedFloat32Array()
+	x.resize(int((when.call(chart.length) + 1.0) * rate))
+	for n in chart.notes:
+		var from := int(when.call(n.t) * rate)
+		var f := TAU * 440.0 * pow(2.0, (n.m + up - 69) / 12.0) / rate
+		for i in int(minf(n.d + 0.1, 0.8) * rate):
+			x[from + i] += (sin(f * i) + 0.4 * sin(2.0 * f * i)) * exp(-3.0 * i / rate) * minf(1.0, i / 40.0)
+	var d := PackedByteArray()
+	d.resize(x.size() * 2)
+	for i in x.size():
+		d.encode_s16(i * 2, int(clampf(x[i] * 0.12, -1.0, 1.0) * 32767))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = rate
+	s.data = d
+	s.save_to_wav(path)
+	return when
+
+
+func _wait_for(page: Control) -> void:
+	for i in 600:
+		page._process(0.0)
+		if page._state != page.FIND:
+			return
+		OS.delay_msec(50)
+
+
+func test_matcher() -> void:
+	var chart := App.arrange(song("Twinkle"), "Hard", 2)
+	var places := Recording.places(chart, 1)
+	var look := func(up: int, c: Dictionary) -> Array:
+		var when := _play_to_file(chart, "user://played.wav", up)
+		var m := Matcher.new()
+		m.start(Recording.load_file("user://played.wav"), c, Recording.places(c, 1))
+		while not m.result:
+			OS.delay_msec(20)
+		m.stop()
+		return [m.result, when]
+	var r: Array = look.call(0, chart)
+	var off: Array = r[0].taps.map(func(p): return absf(p[1] - r[1].call(Recording.time_of(chart, p[0]))))
+	check(r[0].sure and r[0].key == 0 and r[0].taps.size() == places.size(), "finds the song in the recording: %s" % [r[0].fit])
+	check(off.max() < 0.05, "and every bar to within %d ms" % (off.max() * 1000))
+	check(absf(r[0].end - chart.length) < 0.01 and r[0].doubt.is_empty(), "all of it")
+	r = look.call(-3, chart)
+	off = r[0].taps.map(func(p): return absf(p[1] - r[1].call(Recording.time_of(chart, p[0]))))
+	check(r[0].sure and r[0].key == -3 and off.max() < 0.05, "also in another key: %s, %d ms" % [r[0].key, off.max() * 1000])
+	r = look.call(0, App.arrange(song("Greensleeves"), "Hard", 2))
+	check(not r[0].sure, "says so if it is another song: %s" % [r[0].get("fit")])
+	# On the screen, and kept with the song.
+	var keep := App.songs_dir
+	App.songs_dir = "user://test_songs"
+	DirAccess.make_dir_recursive_absolute(App.songs_dir)
+	var s: Dictionary = App.import_sheet("res://songs/04_twinkle_twinkle.musicxml")
+	var when := _play_to_file(chart, "user://played.wav", 0)
+	Recording.attach(s, "user://played.wav")
+	App.song = s
+	var page: Control = load("res://scenes/line_up.tscn").instantiate()
+	add_child(page)
+	_wait_for(page)
+	check(page._state == page.CHECK and page._found and page._news.begins_with("Found it") and not page._ways.visible, "ready to listen: " + page._hint.text)
+	var at := func(p): return Recording.to_audio(page._sync, Recording.time_of(chart, p)) - when.call(Recording.time_of(chart, p))
+	check(range(places.size()).all(func(p): return absf(at.call(float(p))) < 0.05), "the piano goes with it")
+	page.correct(when.call(Recording.time_of(chart, 5.0)) + 0.03)
+	check(absf(at.call(5.0)) < 0.05, "a tap that agrees changes nothing")
+	page.correct(when.call(Recording.time_of(chart, 5.0)) + 0.2)
+	check(absf(at.call(5.0) - 0.2) < 0.05 and absf(at.call(7.0) - 0.1) < 0.05 and absf(at.call(10.0)) < 0.05, "one that does not moves the bars around it")
+	App.song["taps"] = page._taps
+	App.song["found"] = true
+	page.free()
+	App.save_song(App.song)
+	check(Recording.sync(App.read_json(s.dir.path_join("song.json")), chart).size() == s.taps.size(), "kept as found")
+	Synth.silence()
+	for x in DirAccess.get_files_at(s.dir):
+		DirAccess.remove_absolute(s.dir.path_join(x))
+	DirAccess.remove_absolute(s.dir)
+	DirAccess.remove_absolute(App.songs_dir)
+	DirAccess.remove_absolute("user://played.wav")
+	App.songs_dir = keep
+	App.song = {}
+
+
 func test_library() -> void:
 	var keep := App.songs_dir
 	App.songs_dir = "user://test_songs"
@@ -497,6 +582,28 @@ func test_library() -> void:
 	await get_tree().process_frame
 	check(menu._added.visible and menu._added.text.begins_with("Loose.pdf was not added. "), "says why a file could not be added: %s" % menu._added.text)
 	check(App.loose_sheets().is_empty(), "and does not try again until the next start")
+	# A song that an older version read, with a bar too few, is read again beside the menu.
+	s["title"] = "My own name"
+	s["format"] = App.FORMAT - 1
+	s["bars"].pop_back()
+	App.save_song(s)
+	App.song = s
+	menu._refresh()
+	check(App.is_old(App.song) and menu._note.text.contains("once more") and menu._tools.get_children().any(func(b): return b.disabled), "says that it reads an old song again")
+	while App._renewal:
+		await get_tree().process_frame
+	await get_tree().process_frame
+	check(App.song.bars.size() == 4 and App.song.title == "My own name" and App.song.taps.size() == 2 and not App.is_old(App.song), "read again, with its name and its taps")
+	check(not menu._note.text.contains("once more") and menu._tools.get_children().all(func(b): return not b.disabled), "and ready to line up")
+	s = App.read_json(s.dir.path_join("song.json"))
+	s["format"] = App.FORMAT - 1
+	s["found"] = true
+	s["bars"].pop_back()
+	App.save_song(s)
+	App.renew([s])
+	while App._renewal:
+		await get_tree().process_frame
+	check(App.read_json(s.dir.path_join("song.json")).taps.is_empty(), "what the game found goes when the bars change")
 	menu.free()
 	for name_ in ["my_tune.txt", "Loose.pdf", "notes.doc"]:
 		DirAccess.remove_absolute(App.songs_dir.path_join(name_))
@@ -1713,7 +1820,9 @@ func test_line_up() -> void:
 	App.song = s
 	var page: Control = load("res://scenes/line_up.tscn").instantiate()
 	add_child(page)
-	check(page._state == page.REST and page._moves.visible == false, "begins with nothing")
+	check(page._state == page.FIND and page._bar.visible and not page._strip.visible, "looks by itself first")
+	_wait_for(page)
+	check(page._state == page.REST and page._moves.visible == false and page._news.begins_with("The game could not"), "nothing to find in silence")
 	page._begin()
 	check(page._state == page.COUNT and not page._player.playing, "counts before it starts")
 	page._process(3.1)
@@ -1747,6 +1856,7 @@ func test_line_up() -> void:
 	App.song["taps"] = range(8).map(func(i): return [float(i), 1.0 + i * half])
 	page = load("res://scenes/line_up.tscn").instantiate()
 	add_child(page)
+	_wait_for(page)
 	check(page._state == page.CHECK and page._in_bar == 2 and page._taps[2][0] == 1.0, "understands old taps: %s" % [page._taps.slice(0, 3)])
 	page.free()
 	Synth.silence()

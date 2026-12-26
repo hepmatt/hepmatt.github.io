@@ -1,9 +1,10 @@
 extends Control
-## Lines a recording up with the sheet. The player taps along with it, then
-## hears the piano and the recording together, and can move the piano or tap
-## again from any place until they agree.
+## Lines a recording up with the sheet. The game listens to it and finds the
+## bars by itself, or the player taps along. Then the piano and the recording
+## sound together, and the player can move the piano or tap again from any
+## place until they agree.
 
-enum {REST, COUNT, TAP, CHECK}
+enum {REST, FIND, COUNT, TAP, CHECK}
 
 const STALE := 0.12
 const COUNT_IN := 3.0
@@ -11,7 +12,10 @@ const ENOUGH := 8  # taps before it is worth listening
 const BACK := 4  # taps taken back at once
 const NUDGE := 0.04
 const RUN_UP := 1.5  # seconds of the recording heard before the first note
+const NEAR := 4.0  # bars that move along when a found one is corrected
+const RIGHT := 0.06  # seconds a tap may be off and still agree with what was found
 const HOW := {
+	FIND: "The game listens to the recording and looks for the notes of the sheet in it. That takes a few seconds, or up to a minute on a slow computer.",
 	REST: "After a count of 3 the recording starts. Tap Space or any piano key along with it: once a bar, or on every beat, as you feel it. The first tap is the first note of %s.",
 	COUNT: "Get ready. The first tap is the first note of %s.",
 	TAP: "Keep tapping, once a bar or on every beat. When you have tapped a good while, listen how it fits.",
@@ -28,6 +32,9 @@ var _chosen := false  # by the player and not by the game
 var _places: Array = []
 var _sync: Array = []
 var _state := REST
+var _found := false  # by the game, so the taps are exact
+var _finder: Matcher
+var _news := ""  # what the finder has to say
 var _wait := 0.0
 var _now := 0.0  # in the written music
 var _at := 0
@@ -42,7 +49,9 @@ var _ways := HBoxContainer.new()
 var _place := HSlider.new()
 var _clock := App.label("", 17, App.DIM)
 var _moves := HBoxContainer.new()
+var _bar := ProgressBar.new()
 var _start: Button
+var _find: Button
 var _back: Button
 var _listen: Button
 var _save: Button
@@ -61,12 +70,18 @@ func _ready() -> void:
 	_build()
 	App.key_down.connect(func(_m, _v): _tap())
 	_taps = App.song.get("taps", []).duplicate(true)
+	_found = App.song.get("found", false)
 	_read_taps()
-	if _taps.size() >= 2:
-		_go(CHECK)
+	if _player.stream and not _found and _taps.size() < _chart.bars.size() / 4:
+		find()
 	else:
-		_go(REST)
-	_start.grab_focus()
+		_go(CHECK if _taps.size() >= 2 else REST)
+	if _state != FIND:
+		_focus()
+
+
+func _exit_tree() -> void:
+	_forget()
 
 
 func _build() -> void:
@@ -87,6 +102,10 @@ func _build() -> void:
 	col.add_child(_strip)
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_count)
+	_bar.max_value = 1.0
+	_bar.show_percentage = false
+	_bar.custom_minimum_size.y = 14
+	col.add_child(_bar)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.custom_minimum_size.y = 48
@@ -112,10 +131,11 @@ func _build() -> void:
 	row.add_theme_constant_override("separation", 10)
 	col.add_child(row)
 	_start = App.button("", _begin)
+	_find = App.button("Let the game find it", find)
 	_back = App.button("Take back %d taps" % BACK, _take_back)
 	_listen = App.button("Listen how it fits", _go.bind(CHECK))
 	_save = App.paint(App.button("Save", _finish), App.GOLD, App.INK)
-	for b in [_start, _back, _listen, _save, App.button("Cancel", App.open_screen.bind("menu"))]:
+	for b in [_find, _start, _back, _listen, _save, App.button("Cancel", App.open_screen.bind("menu"))]:
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		row.add_child(b)
 
@@ -130,17 +150,75 @@ func _go(state: int) -> void:
 	_state = state
 	_hush()
 	match state:
-		REST, COUNT, TAP:
+		REST, FIND, COUNT, TAP:
 			if state != TAP:
 				_player.stop()
 				_now = Recording.time_of(_chart, _places[0])
 		CHECK:
-			_sync = Recording.sync({"taps": _taps}, _chart)
+			_retime()
 			_play_from(maxf(0.0, _sync[0][1] - RUN_UP) if _sync else 0.0)
 	_show()
 
 
+func _retime() -> void:
+	_sync = Recording.sync({"taps": _taps, "found": _found}, _chart)
+
+
+func _focus() -> void:
+	(_save if _state == CHECK else _start).grab_focus()
+
+
+## The game looks for the song in the recording by itself.
+func find() -> void:
+	_forget()
+	var ways := Recording.ways_to_tap(_chart)
+	_finder = Matcher.new()
+	_finder.start(_player.stream, _chart, Recording.places(_chart, ways[-1]))
+	_go(FIND)
+	get_viewport().gui_release_focus()
+
+
+func _forget() -> void:
+	if _finder:
+		_finder.stop()
+		_finder = null
+
+
+func _take_result(r: Dictionary) -> void:
+	_forget()
+	if not r.get("sure", false) or r.get("taps", []).size() < 2:
+		_news = "The game could not find this song in the recording. If it is the right one, tap along with it."
+		_go(CHECK if _taps.size() >= 2 else REST)
+		_focus()
+		return
+	_found = true
+	_taps = r.taps
+	_seconds.clear()
+	_set_way(Recording.ways_to_tap(_chart)[-1])
+	var bar := func(t: float): return _chart.bars[_bar_at(t)].n
+	_news = "Found it."
+	if r.key:
+		_news += " The recording is %d half step%s %s than the sheet, so the piano will clash with it." % [absi(r.key), "" if absi(r.key) == 1 else "s", "higher" if r.key > 0 else "lower"]
+	if r.end < _chart.length:
+		_news += " The recording ends at bar %s." % bar.call(r.end)
+	if r.doubt:
+		var list: Array = r.doubt.slice(0, 3).map(func(d): return "%s to %s" % [bar.call(d[0]), bar.call(d[1])])
+		_news += " The two may not agree at bars %s, so listen there." % " and ".join(list)
+	_go(CHECK)
+	_focus()
+
+
+func _bar_at(t: float) -> int:
+	var bar := 0
+	while bar + 1 < _chart.bars.size() and _chart.bars[bar + 1].t <= t + 0.01:
+		bar += 1
+	return bar
+
+
 func _begin() -> void:
+	_forget()
+	_news = ""
+	_found = false
 	_taps.clear()
 	_seconds.clear()
 	_chosen = false
@@ -178,7 +256,7 @@ func _heard() -> float:
 # --- Taps -------------------------------------------------------------------
 
 func _input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_SPACE and _state != REST:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_SPACE and _state in [COUNT, TAP, CHECK]:
 		_tap()
 		get_viewport().set_input_as_handled()
 
@@ -216,16 +294,29 @@ func correct(at: float) -> void:
 	var place: float = _places[best]
 	var off := Recording.time_of(_chart, place) - t
 	var before := _taps.size()
-	# A tap that is out of order with the others now was a wrong one.
-	_taps = _taps.filter(func(p): return absf(p[0] - place) > 0.001 and (p[0] < place) == (p[1] < at))
-	_taps.append([place, at])
-	_taps.sort_custom(func(a, b): return a[0] < b[0])
-	_sync = Recording.sync({"taps": _taps}, _chart)
+	if _found:
+		# What the game found is even, so the bars around move along.
+		var by := at - Recording.to_audio(_sync, Recording.time_of(_chart, place))
+		if absf(by) > RIGHT:
+			for p in _taps:
+				p[1] += by * maxf(0.0, 1.0 - absf(p[0] - place) / NEAR)
+			_keep_order()
+	else:
+		# A tap that is out of order with the others now was a wrong one.
+		_taps = _taps.filter(func(p): return absf(p[0] - place) > 0.001 and (p[0] < place) == (p[1] < at))
+		_taps.append([place, at])
+		_taps.sort_custom(func(a, b): return a[0] < b[0])
+	_retime()
 	_pulse = 1.0
 	_show()
 	_hint.text = "Bar %d: the piano was %s." % [_chart.bars[int(place)].n, "right there" if absf(off) < 0.03 else "%d ms %s" % [roundi(absf(off) * 1000), "late" if off > 0 else "early"]]
 	if _taps.size() < before:
 		_hint.text += " Older taps that did not fit are gone."
+
+
+func _keep_order() -> void:
+	for i in range(1, _taps.size()):
+		_taps[i][1] = maxf(_taps[i][1], _taps[i - 1][1] + 0.001)
 
 
 func _take_back() -> void:
@@ -264,7 +355,9 @@ func _retake() -> void:
 ## Understands what was saved before. Older versions took every tap for a bar.
 func _read_taps() -> void:
 	_set_way(1)
-	if _taps.size() < 2:
+	if _found:
+		_set_way(Recording.ways_to_tap(_chart)[-1])
+	if _taps.size() < 2 or _found:
 		return
 	var step: float = _taps[1][0] - _taps[0][0]
 	if step < 0.99:
@@ -293,7 +386,7 @@ func _move(way: int, beat: bool) -> void:
 		p[1] += by
 	for i in _seconds.size():
 		_seconds[i] += by
-	_sync = Recording.sync({"taps": _taps}, _chart)
+	_retime()
 	_show()
 
 
@@ -303,7 +396,12 @@ func _show() -> void:
 	_how.text = HOW[_state] % _first_bar() if HOW[_state].contains("%s") else HOW[_state]
 	var tapping := _state == TAP
 	var checking := _state == CHECK
-	_start.text = "Start the recording" if _state == REST else "Tap all of it again" if checking else "Start over"
+	var finding := _state == FIND
+	_strip.visible = not finding
+	_bar.visible = finding
+	_place.get_parent().visible = not finding
+	_find.visible = _state == REST or (checking and not _found)
+	_start.text = "Tap along" if _state in [REST, FIND] else "Tap it myself" if _found else "Tap all of it again" if checking else "Start over"
 	_back.visible = tapping
 	_back.disabled = _seconds.is_empty()
 	_listen.visible = tapping
@@ -313,7 +411,7 @@ func _show() -> void:
 	_save.disabled = _taps.size() < 2
 	_place.editable = checking
 	_moves.visible = checking
-	_ways.visible = tapping or checking
+	_ways.visible = (tapping or checking) and not _found
 	for c in _ways.get_children():
 		_ways.remove_child(c)
 		c.queue_free()
@@ -327,9 +425,9 @@ func _show() -> void:
 	if tapping:
 		_hint.text = "%d taps, %s" % [_seconds.size(), "one in every bar" if _in_bar == 1 else "%d in every bar" % _in_bar] if _seconds else ""
 	elif checking:
-		_hint.text = _verdict()
+		_hint.text = (_news + " " if _news else "") + _verdict()
 	else:
-		_hint.text = ""
+		_hint.text = _news if _state == REST else ""
 
 
 ## Whether the end of the notes and of the recording lie together.
@@ -339,7 +437,7 @@ func _verdict() -> String:
 	var end := Recording.to_audio(_sync, _chart.length)
 	var all := _player.stream.get_length()
 	var text := "The notes end at %s and the recording at %s." % [_minutes(end), _minutes(all)]
-	if end < all * 0.8 or end > all * 1.1:
+	if not _found and (end < all * 0.8 or end > all * 1.1):
 		text += " That is far apart, so check how many taps there are in a bar."
 	return text
 
@@ -352,6 +450,10 @@ func _process(delta: float) -> void:
 	_pulse = maxf(0, _pulse - delta * 4)
 	_count.add_theme_color_override("font_color", App.IVORY.lerp(App.GOLD, _pulse))
 	match _state:
+		FIND:
+			_bar.value = maxf(_bar.value, _finder.progress) if _finder.progress > 0.0 else 0.0
+			if _finder.result:
+				_take_result(_finder.result)
 		COUNT:
 			_wait -= delta
 			if _wait <= 0:
@@ -363,16 +465,15 @@ func _process(delta: float) -> void:
 		CHECK:
 			_play_along()
 	_strip.now = _now
-	if _state == COUNT:
+	if _state == FIND:
+		_count.text = "Listening"
+	elif _state == COUNT:
 		_count.text = str(ceili(_wait))
 	elif _state == TAP and _seconds.size() < _places.size():
 		var place: float = _places[_seconds.size()]
 		_count.text = "Bar %d" % _chart.bars[int(place)].n
 	else:
-		var bar := 0
-		while bar + 1 < _chart.bars.size() and _chart.bars[bar + 1].t <= _now + 0.01:
-			bar += 1
-		_count.text = "Bar %d" % _chart.bars[bar].n
+		_count.text = "Bar %d" % _chart.bars[_bar_at(_now)].n
 	if _player.playing:
 		_place.set_value_no_signal(_player.get_playback_position())
 	_clock.text = "%s of %s" % [_minutes(_player.get_playback_position()), _minutes(_place.max_value)]
@@ -399,6 +500,7 @@ func _play_along() -> void:
 
 func _finish() -> void:
 	App.song["taps"] = _taps
+	App.song["found"] = _found
 	App.save_song(App.song)
 	App.settings.recording = true
 	App.save_settings()

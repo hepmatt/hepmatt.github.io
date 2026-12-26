@@ -215,11 +215,14 @@ The game can play your own audio file along with the notes. It works for songs y
 
 1. Get the song as an MP3, OGG or WAV file that you own. **M4A files, which is what Apple sells, do not work.** Turn one into an MP3 first, for example in iTunes for Windows with File, Convert, Create MP3 Version. Songs from a streaming subscription, such as Apple Music or Spotify, are locked and can't be used.
 2. Select the song under **My songs**, choose **Add a recording** and pick the file.
-3. The screen **Line up the recording** opens. Choose **Start the recording**. After a count of 3 it begins, and you tap Space or any piano key along with it, once a bar or on every beat. Your first tap is the first note of bar 1, so wait through an intro that the sheet doesn't have. The game works out how often you tap in a bar, and you can correct it under **Taps in a bar**.
-   After eight taps or more, choose **Listen how it fits**. The piano and the recording play together. If the piano is off, move it by a little or by a beat. If they drift apart later in the song, drag the line there and tap along again for a few bars.
+3. The screen **Line up the recording** opens, and the game looks for the song in the recording by itself. That takes a few seconds, or up to a minute on a slow computer. Then the piano and the recording play together, so you can hear whether they agree.
+   If they don't, move the piano by a little or by a beat. If only one part is off, drag the line there and tap Space or any piano key along with the recording: the bars around it move to your taps. The game also tells you when the recording is in another key than the sheet, when it ends early, and where the two may not agree.
+   When it can't find the song, or if you like it better, choose **Tap along**. After a count of 3 the recording starts, and you tap along with it, once a bar or on every beat. Your first tap is the first note of bar 1, so wait through an intro that the sheet doesn't have. After eight taps or more, choose **Listen how it fits**.
 4. Choose **Save**. Back on the first screen, make sure that **Play my recording along with the notes** is on and that **Wait for me** is off. A recording can't stop and wait, so it stays silent while **Wait for me** is on.
 
 The notes then follow the recording, also when it is slowed down. If it feels off, choose **Line up recording** again. It keeps what you have, so you only correct what is wrong.
+
+**How well the game hears it.** We tried it on six recordings of piano concerts whose timing is known, and on four made-up band versions with guitar, bass, drums, a voice, an unsteady tempo and one in another key. It found all ten. Half of the beats were off by 10 to 32 thousandths of a second or less. With free playing, single beats can be off by much more, for example at a long held note. A version that leaves out or repeats a part of the sheet goes wrong there, and a recording of another arrangement may not be found at all.
 
 ## Code map
 What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGELOG.md).
@@ -251,6 +254,7 @@ What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGEL
 | `scripts/music_xml.gd`, `midi_file.gd`, `chord_sheet.gd` | The other formats |
 | `scripts/engraver.gd`, `score_strip.gd` | The staff: what to write, and drawing it |
 | `scripts/recording.gd` | Lines the recording up with the bars |
+| `scripts/matcher.gd` | Finds the bars in a recording by listening: harmony first, then where the notes begin |
 | `scripts/synth.gd`, `music.gd` | Piano sound, and the selected song in the menus |
 | `scripts/theory.gd` | Names of notes and keys |
 | `scripts/scales.gd`, `training.gd` | Scale exercises and what counts as learned |

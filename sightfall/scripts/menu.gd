@@ -97,6 +97,7 @@ func _add_views() -> void:
 	panel.add_child(box)
 	add_child(panel)
 	App.view_changed.connect(_explain_view)
+	App.song_renewed.connect(_renewed)
 	_explain_view()
 
 
@@ -269,6 +270,16 @@ func _refresh() -> void:
 	if _songs:
 		_select(at)
 		_buttons[at].grab_focus.call_deferred()
+	App.renew(_songs)
+
+
+## A song that an older version had read was read again.
+func _renewed(s: Dictionary) -> void:
+	for i in _songs.size():
+		if _songs[i].dir == s.dir:
+			_songs[i] = s
+			if App.song.get("dir", "") == s.dir:
+				_select(i)
 
 
 func _select(i: int) -> void:
@@ -302,6 +313,8 @@ func _show_song() -> void:
 	var unsure: Array = s.get("check", [])
 	if unsure:
 		_note.text = "The rhythm in bar%s %s may be wrong. Check %s against the sheet." % ["s" if unsure.size() > 1 else "", ", ".join(unsure.slice(0, 12).map(func(b): return str(int(b)))) + (" and more" if unsure.size() > 12 else ""), "them" if unsure.size() > 1 else "it"]
+	if App.is_old(s):
+		_note.text = "The game reads this sheet once more, because it has learned to read better. One moment."
 	if _counts[App.settings.diff][2] == 0:
 		App.settings.diff = "Easy"
 	if _counts[App.settings.diff][App.settings.hand] == 0:
@@ -395,7 +408,9 @@ func _show_tools() -> void:
 		return
 	_tools.add_child(App.button("Change recording" if Recording.path(App.song) else "Add a recording", func(): _audio.popup_centered_ratio(0.7)))
 	if Recording.path(App.song):
-		_tools.add_child(App.button("Line up recording", App.open_screen.bind("line_up")))
+		var line_up := App.button("Line up recording", App.open_screen.bind("line_up"))
+		line_up.disabled = App.is_old(App.song)  # its bars may change
+		_tools.add_child(line_up)
 	if not App.song.has("sheet"):
 		_tools.add_child(App.button("Swap hands", func():
 			App.song["swap"] = not App.song.get("swap", false)
@@ -494,6 +509,9 @@ func _attach(p: String) -> void:
 	var problem := Recording.attach(App.song, p)
 	if problem:
 		_note.text = problem
+	elif App.is_old(App.song):
+		_show_song()
+		_tell("The recording is added. Line it up as soon as the sheet is read again.", App.GOLD)
 	else:
 		App.open_screen("line_up")
 

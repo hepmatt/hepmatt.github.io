@@ -14,6 +14,7 @@ const SHARP_ROWS := [0, 3, -1, 2, 5, 1, 4]  # F C G D A E B on a treble staff
 const FLAT_ROWS := [4, 1, 5, 2, 6, 3, 7]  # B E A D G C F
 const CLEFS := {"gclef": {"row": 6, "top": 38, "shift": 0}, "fclef": {"row": 2, "top": 26, "shift": 2}, "cclef": {"row": 4, "top": 32, "shift": 1}}
 
+static var stop := false  # when the game closes
 static var _symbols := {}
 
 var _p: PackedByteArray  # darkness, 0 to 255
@@ -24,13 +25,14 @@ var _to := 0
 
 
 ## Returns a score like MusicXml does, with "check" listing the bars whose
-## notes do not add up, or a sentence saying what went wrong.
-static func read(images: Array) -> Variant:
+## notes do not add up, or a sentence saying what went wrong. Fast takes all
+## processors, and otherwise it leaves most of them to the game.
+static func read(images: Array, fast := true) -> Variant:
 	_load_symbols()
 	var results := []
 	results.resize(images.size())
-	var job := func(i: int) -> void: results[i] = SheetReader.new()._read_image(images[i])
-	var task := WorkerThreadPool.add_group_task(job, images.size())
+	var job := func(i: int) -> void: results[i] = [] if stop else SheetReader.new()._read_image(images[i])
+	var task := WorkerThreadPool.add_group_task(job, images.size(), -1, fast)
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	var systems := []
 	for r in results:
@@ -313,8 +315,9 @@ func _dark(x: int, y: int) -> int:
 	return _p[y * _w + x] if x >= 0 and x < _w and y >= 0 and y < _h else 0
 
 
-## A small round dot on its own, as used for dotted notes and repeats.
-func _is_dot(x: int, y: int, sure := true) -> bool:
+## A small round dot on its own, as used for dotted notes and repeats. The dot
+## of a long rest may come right beside the block that the rest is.
+func _is_dot(x: int, y: int, sure := true, beside := false) -> bool:
 	# Solid to the core, unlike the leftovers of a flag or tie.
 	var core := _dark(x - 1, y) + _dark(x + 1, y) + _dark(x, y - 1) + _dark(x, y + 1)
 	if _dark(x, y) < 200 or core < (760 if sure else 480):
@@ -334,15 +337,15 @@ func _is_dot(x: int, y: int, sure := true) -> bool:
 		return false
 	for q in [Vector2i(0, -5), Vector2i(0, 5), Vector2i(-5, 0), Vector2i(5, 0), Vector2i(-3, -4), Vector2i(3, 4), Vector2i(3, -4), Vector2i(-3, 4),
 			Vector2i(5, 2), Vector2i(5, -2), Vector2i(-5, 2), Vector2i(-5, -2)]:
-		if _dark(x + q.x, y + q.y) > 100:
+		if _dark(x + q.x, y + q.y) > 100 and not (beside and q.x == -5):
 			return false
 	return true
 
 
-func _find_dot(x0: int, x1: int, y: int, sure := true) -> int:
+func _find_dot(x0: int, x1: int, y: int, sure := true, beside := false) -> int:
 	for x in range(x0, x1 + 1):
 		for dy in [0, -1, 1, -2, 2]:
-			if _is_dot(x, y + dy, sure):
+			if _is_dot(x, y + dy, sure, beside):
 				return x
 	return -1
 
@@ -380,13 +383,26 @@ func _barlines(a: Dictionary, b: Dictionary) -> Array:
 					n += 1 if _dark(x + d, y) > 90 else 0
 				widths.append(n)
 			widths.sort()
-			if widths[widths.size() * 9 / 10] - widths[widths.size() / 10] > 4:
+			if widths[widths.size() * 9 / 10] - widths[widths.size() / 10] > 4 and not _only_ties(x, y0, y1):
 				continue
 		if out and x - out[-1].x1 <= 9:
 			out[-1].x1 = x
 		else:
 			out.append({"x0": x, "x1": x})
 	return out
+
+
+## Whether what lies beside a line is thin: ties cross a barline, while note
+## heads, beams and digits are thicker than that.
+func _only_ties(x: int, y0: int, y1: int) -> bool:
+	for d in range(3, 10):
+		for side in [-1, 1]:
+			var run := 0
+			for y in range(y0, mini(y1 + 1, _h)):
+				run = run + 1 if _dark(x + d * side, y) > 90 else 0
+				if run > 5:
+					return false
+	return true
 
 
 # --- One system -------------------------------------------------------------
@@ -585,7 +601,7 @@ func _find_heads(staff: Dictionary, lo: int, hi: int) -> Array:
 			for s in _symbols[kind[0]]:
 				var mid: int = s.x + s.w / 2
 				var solid: bool = kind[0] == "black"
-				var rim := 4 if solid else 6
+				var rim: int = 4 if solid else maxi(6, s.w / 2 - 3)
 				# Half notes differ most from font to font: thin or thick, with
 				# a wide or narrow hole, and a ledger line may cross the hole.
 				var half: bool = kind[0] == "half"
@@ -804,7 +820,7 @@ func _rests(staff: Dictionary, x0: int, x1: int, heads: Array) -> Array:
 			continue
 		if heads.any(func(h): return absi(h.x - r.x) < 11 and absi(h.y - r.y) < 14):
 			continue
-		if _find_dot(r.x + 8, r.x + 22, roundi(staff.top + 18) + (0 if r.has("whole_rest") else r.y - mid)) >= 0:
+		if _find_dot(r.x + 8, r.x + 22, roundi(staff.top + 18) + (0 if r.has("whole_rest") else r.y - mid), true, r.has("whole_rest")) >= 0:
 			r.beats *= 1.5
 		out.append(r)
 	return out
@@ -1205,12 +1221,13 @@ static func _squeeze(staves: Array, s: int, end: float, nominal: float, notes: A
 			if absf(total - nominal) < 0.02:
 				ruler = staves[o].events
 	var moved := {}
+	var by := 0.0  # how far the ruler moved the last one, and so what follows
 	for e in staves[s].events:
 		var b: float = e.b * nominal / end if end > nominal else e.b
-		for r in ruler:
-			if absi(r.x - e.x) < 7:
-				b = r.b
-		moved[e.b] = b
+		var on := ruler.filter(func(r): return absi(r.x - e.x) < 7)
+		if on:
+			by = on[0].b - b
+		moved[e.b] = clampf(b + by, 0.0, nominal)
 	for n in notes:
 		if n.h == s and moved.has(n.b):
 			n.b = moved[n.b]

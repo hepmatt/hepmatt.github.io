@@ -2,7 +2,9 @@ class_name Recording
 ## The player's own audio file for a song, and how it lines up with the sheet.
 ## Lining up is stored as taps: [place, second in the audio]. A place is the bar
 ## as played, counted from 0, and the part of it that has gone by: 2.5 is the
-## middle of the third bar. Between taps time runs evenly, so a band that speeds up is followed.
+## middle of the third bar. Between taps time runs evenly, so a band that
+## speeds up is followed. Taps are found by the game (see Matcher) or made by
+## the player.
 
 const EXT := ["mp3", "ogg", "wav"]
 const APPLE := ["m4a", "m4p", "aac"]
@@ -49,6 +51,7 @@ static func attach(song: Dictionary, from: String) -> String:
 	if DirAccess.copy_absolute(from, song.dir.path_join("recording." + ext)) != OK:
 		return "The recording could not be copied into the song folder."
 	song["taps"] = []
+	song["found"] = false
 	App.save_song(song)
 	return ""
 
@@ -62,7 +65,7 @@ static func sync(song: Dictionary, chart: Dictionary) -> Array:
 		var t := time_of(chart, tap[0])
 		if out.is_empty() or (t > out[-1][0] and tap[1] > out[-1][1]):
 			out.append([t, float(tap[1])])
-	return _smooth(out)
+	return out if song.get("found", false) else _smooth(out)
 
 
 ## The second of the written music at which a place comes.

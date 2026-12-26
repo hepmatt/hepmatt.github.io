@@ -4,11 +4,12 @@ extends Node
 signal key_down(midi: int, velocity: float)
 signal key_up(midi: int)
 signal view_changed
+signal song_renewed(song: Dictionary)
 
 const DIFFS := ["Easy", "Medium", "Hard"]
 const HANDS := ["Right hand", "Left hand", "Both hands"]
 const SHEET_EXT := ["musicxml", "xml", "mxl", "mid", "midi", "pdf", "txt"]
-const FORMAT := 2  # raise this to make the library read every original file again
+const FORMAT := 3  # raise this to have the library read every original file again
 
 const PAPER := Color("e9ece5")
 const INK := Color("1b241f")
@@ -80,6 +81,7 @@ var _usual := settings.duplicate(true)  # how a new player begins
 var _pc_down := {}
 var _last_scan := 0.0
 var _midi_open := false
+var _renewal: Thread  # reads an old song again
 var _tried: Array = []  # loose files in the songs folder that were read already
 
 
@@ -360,18 +362,10 @@ func list_songs() -> Array:
 	for d in DirAccess.get_directories_at(songs_dir):
 		var dir := songs_dir.path_join(d)
 		var s = read_json(dir.path_join("song.json"))
-		if not s is Dictionary or s.get("format", 0) != FORMAT:
-			var old = s
-			s = null
-			for f in DirAccess.get_files_at(dir):
-				if f.get_extension().to_lower() in SHEET_EXT:
-					s = read_sheet(dir.path_join(f))
+		if not s is Dictionary:
+			s = _read_original(dir)
 			if not s is Dictionary:
 				continue
-			if old is Dictionary:
-				s["title"] = old.get("title", s.title)
-				s["swap"] = old.get("swap", false)
-				s["taps"] = old.get("taps", [])
 			s["dir"] = dir
 			save_song(s)
 		s["dir"] = dir
@@ -380,15 +374,70 @@ func list_songs() -> Array:
 	return songs + starter
 
 
+## Whether the song was read by an older version, which knew less.
+func is_old(s: Dictionary) -> bool:
+	return s.dir != "" and s.get("format", 0) != FORMAT
+
+
+## Reads the old ones among these songs again, one after the other, beside
+## whatever else goes on. The one that is selected goes first and fast.
+func renew(songs: Array) -> void:
+	if _renewal:
+		return
+	var old := songs.filter(is_old)
+	while old:
+		var at := maxi(0, old.find_custom(func(s): return s.dir == song.get("dir", "")))
+		var dir: String = old.pop_at(at).dir
+		_renewal = Thread.new()
+		_renewal.start(_read_original.bind(dir, song.get("dir", "") == dir))
+		while _renewal.is_alive():
+			await get_tree().process_frame
+		var new = _renewal.wait_to_finish()
+		_renewal = null
+		var had = read_json(dir.path_join("song.json"))
+		if not had is Dictionary:
+			continue  # It was removed meanwhile.
+		if new is Dictionary:
+			for k in ["title", "swap", "beats", "bpm"]:
+				if had.has(k):
+					new[k] = had[k]
+			# What the game found goes by the bars it read, so it has to look
+			# again if there are more or fewer now.
+			var same: bool = had.get("bars", []).size() == new.get("bars", []).size()
+			new["found"] = had.get("found", false) and same
+			new["taps"] = had.get("taps", []) if same or not had.get("found", false) else []
+		else:
+			new = had
+		new["dir"] = dir
+		new["format"] = FORMAT
+		save_song(new)
+		song_renewed.emit(new)
+
+
+func _read_original(dir: String, fast := true) -> Variant:
+	var s: Variant
+	for f in DirAccess.get_files_at(dir):
+		if f.get_extension().to_lower() in SHEET_EXT:
+			s = read_sheet(dir.path_join(f), fast)
+	return s
+
+
+func _exit_tree() -> void:
+	if _renewal:
+		SheetReader.stop = true
+		_renewal.wait_to_finish()
+
+
 func save_song(s: Dictionary) -> Error:
 	if s.dir == "":
 		return OK
-	s["format"] = FORMAT
+	if not s.has("format"):
+		s["format"] = FORMAT
 	return write_json(s.dir.path_join("song.json"), s)
 
 
 ## Reads any supported file. Returns a score, or a sentence saying why not.
-func read_sheet(path: String) -> Variant:
+func read_sheet(path: String, fast := true) -> Variant:
 	var ext := path.get_extension().to_lower()
 	if ext in ["mscz", "mscx"]:
 		return "MuseScore's own files can't be read here. In MuseScore, choose File, Export, then MusicXML."
@@ -404,7 +453,7 @@ func read_sheet(path: String) -> Variant:
 		"mid", "midi":
 			score = MidiFile.read(bytes)
 		"pdf":
-			score = _read_pdf(bytes)
+			score = _read_pdf(bytes, fast)
 		"txt":
 			score = ChordSheet.read(bytes.get_string_from_utf8())
 		_:
@@ -415,13 +464,13 @@ func read_sheet(path: String) -> Variant:
 
 
 ## A PDF can hold pictures of a score, or chords over lyrics as text.
-func _read_pdf(bytes: PackedByteArray) -> Variant:
+func _read_pdf(bytes: PackedByteArray, fast: bool) -> Variant:
 	var pdf := PdfText.read(bytes)
 	if not pdf.ok:
 		return pdf.error
 	var score: Variant = "No music could be found in this PDF. A MIDI or MusicXML file of the song always works."
 	if pdf.images:
-		score = SheetReader.read(pdf.images)
+		score = SheetReader.read(pdf.images, fast)
 		if score is Dictionary:
 			var lines := Array(pdf.text.split("\n", false)).map(func(l): return l.strip_edges()).filter(func(l): return l != "")
 			if lines and lines[0].length() < 80:
