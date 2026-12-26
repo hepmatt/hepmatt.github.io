@@ -8,6 +8,7 @@ also in the file details of Sightfall.exe (right click, Properties, Details).
 - The fireworks of the bowl grow with the crowd as well as with the playing. The big finish needs a full hillside.
 - Developer mode calls the crowds First night, Half full and Sold out, and they are exactly that many.
 - The menu music also waits when the game opens behind another window.
+- At the end of a stream every emoji has its own sound: bells for hearts, wood for thumbs, clapping for clapping hands, a grumble for mad faces. The friendly ones are in the key of the song.
 
 ## 3.8 (2026-12-24, commit 9f0318d)
 - The selected song plays in the menus, and the pianist on the stage plays along. Settings has a volume for it.

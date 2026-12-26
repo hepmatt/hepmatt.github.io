@@ -10,10 +10,14 @@ enum {HEART, UP, SMILE, CLAP, DOWN, CRY, MAD}
 const GOOD := [HEART, HEART, HEART, UP, UP]
 const SAD := [CRY, CRY, DOWN]
 const LAST := [[CLAP, CLAP, SMILE, SMILE, HEART, HEART, UP], [CLAP], [MAD, MAD, DOWN]]  # by Audience's verdict
-## Every last word pops, the friendly ones high and the others low.
-const PITCH := {HEART: 1.5, UP: 1.26, SMILE: 1.12, CLAP: 1.0, DOWN: 0.62, CRY: 0.7, MAD: 0.75}
-const POP := -5.0  # decibels
-const POPS := 0.05  # seconds between two of them at least
+## What the last words sound like. The friendly ones that have a note take one
+## of five that go together, in the key of the song.
+const SOUNDS := {HEART: ["heart"], UP: ["up"], SMILE: ["smile"], CLAP: ["clap_1", "clap_2", "clap_3"], DOWN: ["down"], MAD: ["mad_1", "mad_2"]}
+const TUNED := [HEART, UP, SMILE]
+const STEPS := [3.0 / 4.0, 5.0 / 6.0, 1.0, 9.0 / 8.0, 3.0 / 2.0]
+const LOUD := -5.0  # decibels
+const MANY_LESS := 4.0  # and so much softer each when they are hundreds
+const SOUNDS_APART := 0.05  # seconds between two of them at least
 const PICTURE := preload("res://art/reactions.png")
 const CELL := 192.0
 const COLUMNS := 4
@@ -30,6 +34,7 @@ var top := 180.0  # where the free part of the screen begins
 var covered := 0.0  # how much of the middle the report covers
 var judge: Judge
 var audience: Audience
+var tonic := 1.0  # how far the key of the song is from C, as a pitch
 
 var _up: Array = []  # on the way: {"kind", "at", "age", "life", "rise", "size", "turn", "sway", "aside"}
 var _last := []  # when the last words come, in seconds
@@ -41,7 +46,8 @@ var _owed := []  # what comes at once, for something they have just heard
 var _next := 1.0  # until the next one, in shares of the usual wait
 var _wait := 0.0
 var _clock := 0.0
-var _popped := -1.0
+var _heard_at := -1.0
+var _loud := LOUD
 var _trend := 0.0
 var _shown := 0.0
 
@@ -92,6 +98,11 @@ func _at_once(kinds: Array) -> void:
 		_owed.append(kinds.pick_random())
 
 
+## The key of the song, as its number of sharps, or of flats below zero.
+func in_key(fifths: int) -> void:
+	tonic = pow(2.0, (posmod(fifths * 7 + 6, 12) - 6) / 12.0)
+
+
 ## The performance is over, and the audience has made up its mind.
 func finish() -> void:
 	_owed = []
@@ -100,7 +111,8 @@ func finish() -> void:
 	for i in many:
 		_last.append(0.1 + over * pow((i + randf()) / many, 1.5))
 	_clock = 0.0
-	_popped = -1.0
+	_heard_at = -1.0
+	_loud = LOUD - MANY_LESS * minf(1.0, many / 260.0)
 
 
 func _process(delta: float) -> void:
@@ -112,9 +124,10 @@ func _process(delta: float) -> void:
 			_last.pop_front()
 			var kind: int = LAST[audience.verdict].pick_random()
 			_send(kind, true)
-			if _clock - _popped >= POPS:
-				_popped = _clock
-				Stage.crowd.say("pop", PITCH[kind] * randf_range(0.95, 1.06), POP)
+			if _clock - _heard_at >= SOUNDS_APART:
+				_heard_at = _clock
+				var pitch: float = STEPS.pick_random() * tonic if kind in TUNED else randf_range(0.92, 1.09)
+				Stage.crowd.say("chat_" + SOUNDS[kind].pick_random(), pitch, _loud)
 	else:
 		_react(delta)
 	for r in _up:

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dy320cgk62bnt"
-path="res://.godot/imported/pop.wav-e351ca219e45c5b55237e51dcc8a21f5.sample"
+uid="uid://jdp8rb1m13hg"
+path="res://.godot/imported/chat_mad_2.wav-64e171208b2d9c63d2ef061f77f715cb.sample"
 
 [deps]
 
-source_file="res://sounds/crowd/pop.wav"
-dest_files=["res://.godot/imported/pop.wav-e351ca219e45c5b55237e51dcc8a21f5.sample"]
+source_file="res://sounds/crowd/chat_mad_2.wav"
+dest_files=["res://.godot/imported/chat_mad_2.wav-64e171208b2d9c63d2ef061f77f715cb.sample"]
 
 [params]
 

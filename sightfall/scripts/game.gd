@@ -109,6 +109,7 @@ func _ready() -> void:
 		add_child(_meter)
 	if _audience and _audience.venue.has("live"):
 		_reactions = Reactions.new(judge, _audience)
+		_reactions.in_key(int(chart.sheet.keys[-1][1]) if chart.sheet.keys else 0)
 		_reactions.top = _strip.offset_bottom if _strip else HEADER
 		add_child(_reactions)
 	add_child(_recording)
