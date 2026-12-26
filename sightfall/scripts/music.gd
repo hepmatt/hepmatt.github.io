@@ -19,7 +19,7 @@ var _at := 0
 var _sounding: Array = []
 var _quiet := 0.0
 var _away := false  # another program is in front
-var _told := false  # the system has said at least once which program is in front
+var _told := false  # it is certain which program is in front
 var _recording := AudioStreamPlayer.new()
 var _sync: Array = []
 
@@ -31,9 +31,42 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_IN:
-		_away = what == NOTIFICATION_APPLICATION_FOCUS_OUT
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_away = true
 		_told = true
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _told:
+		_away = false
+
+
+## Keys and clicks only reach the window in front.
+func _input(event: InputEvent) -> void:
+	if not _told and event.is_pressed() and (event is InputEventKey or event is InputEventMouseButton):
+		_away = false
+		_told = true
+
+
+## Windows also says so to a game that opens behind another window. Until it is
+## certain, it has to be on the screen in use and not covered.
+func _in_front() -> bool:
+	if not DisplayServer.window_is_focused():
+		return false
+	return OS.get_name() != "Windows" or (DisplayServer.get_keyboard_focus_screen() == DisplayServer.window_get_current_screen() and _seen() > 0.9)
+
+
+## How much of the window can be seen, from 0 to 1.
+func _seen() -> float:
+	var from := DisplayServer.window_get_position()
+	var size := DisplayServer.window_get_size()
+	var screen := DisplayServer.window_get_current_screen()
+	var area := Rect2i(DisplayServer.screen_get_position(screen), DisplayServer.screen_get_size(screen))
+	var all := 0
+	var ours := 0
+	for i in 25:
+		var at := from + Vector2i(size.x * (2 * (i % 5) + 1) / 10, size.y * (2 * (i / 5) + 1) / 10)
+		if area.has_point(at):
+			all += 1
+			ours += int(DisplayServer.get_window_at_screen_position(at) == DisplayServer.MAIN_WINDOW_ID)
+	return ours / maxf(all, 1.0)
 
 
 ## Goes on with the same song, or begins with another one.
@@ -84,8 +117,8 @@ func _process(delta: float) -> void:
 		return
 	_quiet = maxf(0.0, _quiet - delta)
 	var volume: float = App.settings.menu_volume
-	if not _told:  # a window that opens behind another program is never told
-		_away = not DisplayServer.window_is_focused()
+	if not _told:
+		_away = not _in_front()
 	_recording.stream_paused = _away or _quiet > 0.0
 	if _away or _quiet > 0.0:
 		if _sounding:

@@ -1508,6 +1508,18 @@ func test_music() -> void:
 		Music._process(1.0 / 60)
 		var sounding: Array = heard.call()
 		cut += Music.notes.filter(func(n): return n.t + 0.03 < Music.now and Music.now < n.t + n.d - 0.03 and not n.m in sounding).size()
+	Music._told = false
+	var key := InputEventKey.new()
+	key.pressed = true
+	Music._away = true
+	Music.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	check(Music._away and not Music._told, "a game that has just opened does not take the system's word for being in front")
+	Music._input(key)
+	check(not Music._away and Music._told, "a key proves it")
+	Music.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(Music._away, "another program comes to the front")
+	Music.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	check(not Music._away, "and goes again")
 	check(cut == 0, "every note is held as long as it is written, also the second of two on one key: %d frames without one" % cut)
 	at = Music.now
 	var place: Control = load("res://scenes/venues.tscn").instantiate()

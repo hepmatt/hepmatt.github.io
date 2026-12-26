@@ -4,10 +4,12 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## Next version
+- The menu music stays quiet when the game opens behind another window, until you click it or it is uncovered. Windows had told the game it was in front.
+
 ## 3.9 (2026-12-26, commit 5c974a9)
 - The fireworks of the bowl grow with the crowd as well as with the playing. The big finish needs a full hillside.
 - Developer mode calls the crowds First night, Half full and Sold out, and they are exactly that many.
-- The menu music also waits when the game opens behind another window.
 - At the end of a stream every emoji has its own sound: bells for hearts, wood for thumbs, hands for clapping hands, a fist on the table for mad faces. The friendly ones are in the key of the song.
 - Everybody who talks, claps, cheers, boos or coughs is a real recording now. The concert hall has its own voices and applause, and its silence has two coughs and one chair.
 - Boos and cheers in the bar and the club can no longer be mixed up.
