@@ -33,6 +33,11 @@ func _init(place: Dictionary, come: int) -> void:
 	most = here()
 
 
+## 0 for as few as come to a first night, 1 for as many as there is room for.
+func house() -> float:
+	return clampf(inverse_lerp(venue.crowd[0], venue.crowd[1], most), 0.0, 1.0)
+
+
 func here() -> int:
 	return roundi(_here)
 

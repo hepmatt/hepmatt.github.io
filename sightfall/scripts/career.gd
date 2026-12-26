@@ -109,6 +109,14 @@ static func draw(data: Dictionary, i: int) -> int:
 	return roundi(minf(crowd * (1.0 + 0.06 * sin(fame * 7.0 + i)), v.crowd[1]))
 
 
+## How well known the player has to be to fill this share of the place.
+static func fame_for(i: int, share: float) -> float:
+	var known := {"career": {"fame": VENUES.map(func(_v): return 0.0)}}
+	while draw(known, i) < VENUES[i].crowd[1] * share:
+		known.career.fame[i] += 0.1
+	return known.career.fame[i]
+
+
 ## 0 for a poor performance, 1 for a great one.
 static func quality(accuracy: float) -> float:
 	return clampf(inverse_lerp(POOR, GREAT, accuracy), 0.0, 1.0)

@@ -5,7 +5,7 @@ extends CanvasLayer
 ## it is always off at the start. It works on a copy of the scores, the look and
 ## the learned scales, so nothing that happens here is kept.
 
-const CROWDS := {"Few": 0.0, "Half full": 0.5, "Full": 1.0}  # how well known the player is, 1 as well as can be
+const CROWDS := {"First night": 0.0, "Half full": 0.5, "Sold out": 1.0}  # the share of the places that is taken, or as few as come at first
 ## A clip is a piece of a song that plays itself. before and now: the share of
 ## the notes that is hit until it begins, and in it. ends: it goes on to the last
 ## note and to what the audience makes of it.
@@ -24,7 +24,7 @@ const CLIPS := {
 const SONG := "Ode to Joy"  # long enough for all of them
 
 var kept := {}  # what comes back afterwards: scores, look and learned
-var _many := "Full"
+var _many := "Sold out"
 var _song := {}  # the one chosen before the clip
 var _panel: Control
 
@@ -101,7 +101,7 @@ func _watch(clip: Dictionary) -> void:
 
 func _gather() -> void:
 	for i in Career.VENUES.size():
-		App.scores.career.fame[i] = CROWDS[_many] * Career.VENUES[i].climb
+		App.scores.career.fame[i] = Career.fame_for(i, CROWDS[_many])
 
 
 func _forget_clip() -> void:

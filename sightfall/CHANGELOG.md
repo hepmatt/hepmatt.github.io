@@ -5,6 +5,8 @@ brings back the source of 3.7, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
 ## Next version
+- The fireworks of the bowl grow with the crowd as well as with the playing. The big finish needs a full hillside.
+- Developer mode calls the crowds First night, Half full and Sold out, and they are exactly that many.
 - The menu music also waits when the game opens behind another window.
 
 ## 3.8 (2026-12-24, commit 9f0318d)

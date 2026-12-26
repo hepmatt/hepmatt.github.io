@@ -916,17 +916,23 @@ func test_verdicts() -> void:
 	var sky := Fireworks.new()
 	add_child(sky)
 	sky.build("Low")
-	var sent := func(how: float) -> int:
+	# How many shells there are, how many are in the air at once, whether there is a heart, and how long it takes.
+	var sent := func(how: float, budget: float) -> Array:
 		seed(3)
-		sky.start(how, AABB(Vector3(-50, 40, -90), Vector3(90, 40, 40)), Vector3.ZERO)
-		var most := 0
-		for i in 120:
+		var takes: float = sky.start(how, budget, AABB(Vector3(-50, 40, -90), Vector3(90, 40, 40)), Vector3.ZERO)
+		var out := [sky._plan.filter(func(p): return p[1] != "cheer").size(), 0, sky._plan.any(func(p): return p[1] == "heart"), takes]
+		for i in 130:
 			sky.live(0.1)
-			most = maxi(most, sky._shells.filter(func(s): return s.life > 0.0).size())
-		return most
-	var little: int = sent.call(0.0)
-	var full: int = sent.call(1.0)
-	check(little >= 3 and full >= little + 5 and full <= Fireworks.SHELLS, "the better it was, the more goes up: %d, then %d at once" % [little, full])
+			out[1] = maxi(out[1], sky._shells.filter(func(s): return s.life > 0.0).size())
+		return out
+	var little: Array = sent.call(0.0, 1.0)
+	var full: Array = sent.call(1.0, 1.0)
+	check(little[1] >= 3 and full[1] >= little[1] + 5 and full[1] <= Fireworks.SHELLS, "the better it was, the more goes up: %s, then %s" % [little, full])
+	var first: Array = sent.call(1.0, 0.0)
+	var half: Array = sent.call(1.0, 0.35)
+	check(first[0] in [4, 5, 6] and half[0] >= first[0] * 2 and full[0] >= half[0] * 2, "and the more people paid for it: %s, %s, %s" % [first, half, full])
+	check(full[2] and not half[2] and not little[2], "the heart is for a perfect night in front of a full house")
+	check(first[3] < half[3] and half[3] < full[3] and sent.call(0.0, 0.0)[0] == 3, "a small show is over sooner, and even the smallest has three shells")
 	sky.stop()
 	check(sky._shells.all(func(s): return not s.node.visible) and sky.flash == Vector3.ZERO, "and the sky is dark again")
 	sky.free()
@@ -1217,10 +1223,15 @@ func test_dev_mode() -> void:
 	var real: Dictionary = App.scores
 	App.set_dev(true)
 	check(App.dev != null and App.dev.is_open() and App.scores != real and range(5).all(func(i): return Career.is_open(App.scores, i)), "every place is open")
-	check(range(5).all(func(i): return Career.draw(App.scores, i) >= Career.VENUES[i].goal * 0.9), "and sold out")
-	App.dev._many = "Few"
-	App.dev._gather()
-	check(Career.draw(App.scores, 4) < 5000, "or nearly empty")
+	var come := func(many: String) -> Array:
+		App.dev._many = many
+		App.dev._gather()
+		return range(5).map(func(i): return Career.draw(App.scores, i))
+	check(App.dev._many == "Sold out" and range(5).map(func(i): return Career.draw(App.scores, i)) == Career.VENUES.map(func(v): return v.crowd[1]), "and sold out to the last seat")
+	var half: Array = come.call("Half full")
+	check(range(5).all(func(i): return absf(half[i] / float(Career.VENUES[i].crowd[1]) - 0.5) < 0.05), "or half full: %s" % [half])
+	var first: Array = come.call("First night")
+	check(range(5).all(func(i): return absf(first[i] / float(Career.VENUES[i].crowd[0]) - 1.0) < 0.07), "or as on the first night: %s" % [first])
 	Purse.pay(App.scores, 5000)
 	Purse.buy(App.scores, "Suit jacket")
 	App.scores.total = 999999
@@ -1268,7 +1279,7 @@ func test_clips() -> void:
 				var where: String = "%s, %s" % [Career.VENUES[place].name, name_]
 				if App.clip.ends:
 					check(game._audience.verdict == verdicts[name_] and absf(game.judge.hit_rate() * 100 - name_.split(" ")[1].to_int()) < 2.0, "%s: verdict %d at %.2f" % [where, game._audience.verdict, game.judge.hit_rate()])
-					check((game._finale == true) == (place == 4 and verdicts[name_] == 0), "%s: fireworks only after a good one" % where)
+					check((game._finale > 0.0) == (place == 4 and verdicts[name_] == 0), "%s: fireworks only after a good one" % where)
 				else:
 					check(game._audience.verdict < 0 and game.now < game.chart.length - 3.0, "%s: stops before the end" % where)
 					check(game._audience.hush > hush + 0.3 if App.clip.now else game._audience.hush < hush - 0.3, "%s: %.2f, then %.2f" % [where, hush, game._audience.hush])

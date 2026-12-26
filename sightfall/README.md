@@ -154,7 +154,7 @@ The viewers of your stream also react while you play: hearts and thumbs up rise 
 
 ![Ode to Joy in the bedroom: hearts and thumbs up rise from the laptop at the side, under a sign that says LIVE, 2,676 watching](docs/stream.jpg)
 
-The fireworks grow with the accuracy. **Enter** skips them.
+The tickets pay for the fireworks. A great first night in front of 4,000 people gets a few small shells, half a hillside a real show. The big finish takes a sold-out bowl and a performance close to perfect. **Enter** skips them.
 
 ![Fireworks over the packed hillside of the Halfmoon Bowl, with the performer in white and gold at the grand piano](docs/fireworks.jpg)
 
@@ -164,7 +164,7 @@ The fireworks grow with the accuracy. **Enter** skips them.
 
 For seeing every place and every reaction without earning it first. **Ctrl+Shift+D** switches it on and off, and it is always off when the game starts. **F1** opens and closes its menu.
 
-- Every place is open, with few people, half a house or a full one.
+- Every place is open, as on the first night, half full or sold out. The fireworks of the bowl go by that as well.
 - **Watch a clip** plays a piece of a song by itself, with sound, in the place you chose. Two clips are from the middle of a song: they listen in, or they lose interest. Four are endings: perfect, good, average and poor. **Esc** ends a clip.
 - You can also close the menu and play there yourself.
 

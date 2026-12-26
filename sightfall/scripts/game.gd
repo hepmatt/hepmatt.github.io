@@ -8,7 +8,6 @@ const QUALITY := ["Perfect", "Good", "OK"]
 const HELD_BREATH := 1.0  # seconds between the last note and the applause
 const APPLAUSE := 1.6  # seconds before the report covers it
 const SILENCE := 3.6  # the same when nobody claps, so that it can be felt
-const FINALE := 13.0  # and when there are fireworks
 const WIDE := 880  # the report
 const CLIP := 15.0  # seconds that a clip of the playing lasts
 const RUN_UP := 6.0  # seconds before the last note where a clip of the ending begins
@@ -56,7 +55,7 @@ var _offer := -1  # the number of a place that wants the player from now on
 var _meter: Meter
 var _audience: Audience  # only for a performance that counts
 var _reactions: Reactions  # only on the stream
-var _finale := false
+var _finale := 0.0  # how many seconds the fireworks take, when there are any
 var _switch: Button
 var _heard: Array = []  # song notes sounding because the player hit them
 
@@ -483,7 +482,7 @@ func _end(since: float) -> void:
 			_hear_verdict()
 		return
 	var silent: bool = _audience.verdict == Audience.POOR and _audience.venue.get("poor", "boo") != "boo"
-	if since > (HELD_BREATH + (FINALE if _finale else CLIP_END if _clip else SILENCE if silent else APPLAUSE)) * rate:
+	if since > (HELD_BREATH + (_finale if _finale else CLIP_END if _clip else SILENCE if silent else APPLAUSE)) * rate:
 		_finish()
 
 
@@ -493,8 +492,7 @@ func _hear_verdict() -> void:
 	if _reactions:
 		_reactions.finish()
 	if _audience.verdict == Audience.GREAT and _audience.venue.has("fireworks"):
-		_finale = true
-		Stage.show_finale(inverse_lerp(Audience.GREAT_FROM, 100, judge.accuracy() * 100))
+		_finale = Stage.show_finale(clampf(inverse_lerp(Audience.GREAT_FROM, 100, judge.accuracy() * 100), 0.0, 1.0), _audience.house())
 		for part in [_strip, _meter, _switch]:
 			if part:
 				part.visible = false

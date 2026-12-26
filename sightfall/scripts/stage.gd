@@ -319,15 +319,16 @@ func show_song(from: int, to: int, names: Array, colorful: bool, played: Mood, n
 
 
 ## The bowl says thank you. The camera steps back for the sky, also in practice
-## view, because this is what the whole way was for. how: 0 to 1.
-func show_finale(how: float) -> void:
+## view, because this is what the whole way was for. how and budget: 0 to 1, see
+## Fireworks. Returns how many seconds it takes.
+func show_finale(how: float, budget: float) -> float:
 	_shot = FINALE
 	lane.hide_notes()
 	if practice:
 		set_practice(false)
 	var sky: AABB = _look().sky
 	_fireworks.build(level)
-	_fireworks.start(how, AABB(_band.position + sky.position, sky.size), _band.position + sky.position + Vector3(sky.size.x / 2, -sky.position.y, 0))
+	return _fireworks.start(how, budget, AABB(_band.position + sky.position, sky.size), _band.position + sky.position + Vector3(sky.size.x / 2, -sky.position.y, 0))
 
 
 ## Where the webcam is on the screen, or INF where there is none.

@@ -1,13 +1,17 @@
 class_name Fireworks
 extends Node3D
-## What the bowl sends into the sky after a great performance. The better it
-## was, the more goes up, and it ends with everything at once.
+## What the bowl sends into the sky after a great performance. The tickets pay
+## for it: a first night gets a few small shells one after the other. The fuller
+## the hillside and the better the performance, the more goes up, and it ends
+## with everything at once.
 ##
 ## Every shell is the same handful of stars, moved by shaders/firework.gdshader.
 
 const SHELLS := 22  # in the air at the same time
-const SHOW := 8.5  # seconds until the big finish
-const AFTER := 24.0  # seconds that single ones follow it
+const SHOW := [4.0, 8.5]  # seconds until the big finish: the smallest show, and the biggest
+const AFTER := 24.0  # seconds that single ones follow the biggest
+const ENOUGH := 4.5  # seconds after the finish until there is nothing more to wait for
+const SOLD_OUT := 0.95
 const COLORS := [Color("ff4a3d"), Color("ffb42e"), Color("5ad1ff"), Color("b07bff"), Color("57e08a"), Color("ff6fb5"), Color("fff0cf")]
 const GOLD := Color("ffb347")
 
@@ -17,6 +21,7 @@ var heard := Callable()  # called with the name of a sound, its pitch and volume
 var _shells: Array = []  # {"node", "look", "age", "rise", "life", "color", "power"}
 var _plan: Array = []  # [seconds, kind], the soonest first
 var _clock := 0.0
+var _budget := 1.0
 var _where := AABB()  # where they open
 var _ground := Vector3.ZERO
 
@@ -58,25 +63,30 @@ func _chance(i: int, k: float) -> float:
 	return fposmod(sin(i * 12.9898 * k + k) * 43758.5453, 1.0)
 
 
-## how: 0 for a performance that was just great, 1 for a perfect one. where: the
-## part of the sky they open in. ground: where they are sent up.
-func start(how: float, where: AABB, ground: Vector3) -> void:
+## how: 0 for a performance that was just great, 1 for a perfect one. budget: 0
+## for as few people as come to a first night, 1 for a full house. where: the
+## part of the sky they open in. ground: where they are sent up. Returns how many
+## seconds the show takes.
+func start(how: float, budget: float, where: AABB, ground: Vector3) -> float:
 	stop()
+	_budget = budget
 	_where = where
 	_ground = ground
-	var many := roundi(lerpf(9.0, 30.0, how))
+	var show := lerpf(SHOW[0], SHOW[1], budget)
+	var many := roundi(lerpf(lerpf(3.0, 5.0, how), lerpf(9.0, 30.0, how), budget))
 	for i in many:
-		_plan.append([SHOW * pow((i + randf() * 0.6) / many, 0.85), ""])
-	for i in roundi(lerpf(3.0, 13.0, how)):
-		_plan.append([SHOW + 0.5 + randf() * 0.9, "last"])
-	if how > 0.7:
-		_plan.append([SHOW + 0.2, "heart"])
-	_plan.append([SHOW + 1.9, "cheer"])
-	var t := SHOW + 4.0
-	while t < SHOW + AFTER:
+		_plan.append([show * pow((i + randf() * 0.6) / many, 0.85), ""])
+	for i in roundi(lerpf(3.0, 13.0, how) * budget):
+		_plan.append([show + 0.5 + randf() * 0.9, "last"])
+	if how > 0.7 and budget >= SOLD_OUT:
+		_plan.append([show + 0.2, "heart"])
+	_plan.append([show + 1.9, "cheer"])
+	var t := show + 4.0
+	while t < show + AFTER * budget:
 		_plan.append([t, ""])
 		t += randf_range(1.2, 3.4 - 1.6 * how)
 	_plan.sort_custom(func(a, b): return a[0] < b[0])
+	return show + ENOUGH
 
 
 func stop() -> void:
@@ -121,7 +131,7 @@ func _send_up(kind: String) -> void:
 		return
 	var s: Dictionary = free[0]
 	var heart := kind == "heart"
-	var at := _where.position + _where.size * Vector3(randf(), pow(randf(), 0.8), randf())
+	var at := _where.position + _where.size * Vector3(randf(), pow(randf(), 0.8) * lerpf(0.6, 1.0, _budget), randf())
 	if heart:
 		at = _where.position + _where.size * Vector3(0.5, 0.62, 0.5)
 	var willow := not heart and randf() < (0.45 if kind == "last" else 0.22)
@@ -136,7 +146,7 @@ func _send_up(kind: String) -> void:
 	var look: ShaderMaterial = s.look
 	var values := {
 		"at": at, "ground": Vector3(lerpf(at.x, _ground.x, 0.4), _ground.y, lerpf(at.z, _ground.z, 0.4)),
-		"size": _where.size.y * (0.72 if heart else 0.36 + 0.46 * s.power * randf_range(0.75, 1.1)),
+		"size": _where.size.y * (0.72 if heart else (0.36 + 0.46 * s.power * randf_range(0.75, 1.1)) * lerpf(0.6, 1.0, _budget)),
 		"rise": s.rise, "age": s.age, "life": s.life, "crackle": 1.0 if s.crackle else 0.0,
 		"fall": 0.17 if willow else 0.03 if heart else 0.09, "tail": 0.55 if willow else 0.10 if heart else 0.17,
 		"shape": 2 if heart else 1 if not willow and randf() < 0.2 else 0,
