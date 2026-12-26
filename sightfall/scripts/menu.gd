@@ -192,6 +192,7 @@ func _build_song() -> Control:
 	_use_recording.toggled.connect(func(on):
 		App.settings.recording = on
 		Music.play(App.song))
+	_use_recording.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_use_recording)
 	_timing.add_theme_constant_override("separation", 10)
 	col.add_child(_timing)
@@ -446,10 +447,14 @@ func _show_recording() -> void:
 func _ask_remove() -> void:
 	var ask := ConfirmationDialog.new()
 	ask.title = "Remove song"
+	var parts := App.parts_of(App.song)
 	ask.dialog_text = "Move \"%s\" to the recycle bin?" % App.song.title
+	if parts.size() > 1:
+		ask.dialog_text += "\nThe file it was made from goes along: " + parts[1].get_file()
 	ask.ok_button_text = "Remove"
 	ask.confirmed.connect(func():
-		OS.move_to_trash(ProjectSettings.globalize_path(App.song.dir))
+		for part in parts:
+			OS.move_to_trash(ProjectSettings.globalize_path(part))
 		App.song = {}
 		_refresh())
 	add_child(ask)

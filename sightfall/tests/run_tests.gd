@@ -662,6 +662,27 @@ func test_library() -> void:
 	await get_tree().process_frame
 	check(menu._added.visible and menu._added.text.begins_with("Loose.pdf was not added. "), "says why a file could not be added: %s" % menu._added.text)
 	check(App.loose_sheets().is_empty(), "and does not try again until the next start")
+	# A name too long for a folder, and signs that a folder can't have: known by what is in the file.
+	var long := App.songs_dir.path_join("(1) OFFICIAL SONG CHORDS & TABS by The Band of Somebody @ Some-Site.Com.txt")
+	DirAccess.copy_absolute("user://my_tune.txt", long)
+	App._tried.clear()
+	check(App.loose_sheets() == PackedStringArray([App.songs_dir.path_join("Loose.pdf")]), "a loose file is in the library if a song was made from the very same one: %s" % [App._tried])
+	f = FileAccess.open(long, FileAccess.WRITE)
+	f.store_string("[Verse]\nG D Em C")
+	f.close()
+	App._tried.clear()
+	check(long in App.loose_sheets(), "another one is not")
+	var twin = App.import_sheet(long)
+	App._tried.clear()
+	check(twin is Dictionary and not long in App.loose_sheets() and App.parts_of(twin) == PackedStringArray([twin.dir, long]) and App.parts_of(s).size() == 1, "and it is added once, and goes when its song goes")
+	var third = App.import_sheet(long)
+	check(third.dir != twin.dir and App.parts_of(twin).size() == 1, "but stays while another song holds it")
+	for t in [twin, third]:
+		for x in DirAccess.get_files_at(t.dir):
+			DirAccess.remove_absolute(t.dir.path_join(x))
+		DirAccess.remove_absolute(t.dir)
+	DirAccess.remove_absolute(long)
+	App._tried = ["Loose.pdf", "my_tune.txt"]
 	# Leaving the menu does not stop the reading, and the next menu says what came of it.
 	menu._import(["user://my_tune.txt"])
 	menu.free()

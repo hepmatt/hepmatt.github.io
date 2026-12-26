@@ -560,9 +560,39 @@ func loose_sheets() -> PackedStringArray:
 	var out := PackedStringArray()
 	for f in DirAccess.get_files_at(songs_dir):
 		var kept := songs_dir.path_join(f.get_basename()).path_join("original." + f.get_extension().to_lower())
-		if f.get_extension().to_lower() in SHEET_EXT and not f in _tried and not FileAccess.file_exists(kept):
+		var path := songs_dir.path_join(f)
+		if f.get_extension().to_lower() in SHEET_EXT and not f in _tried and not FileAccess.file_exists(kept) and not _is_added(path):
 			_tried.append(f)
-			out.append(songs_dir.path_join(f))
+			out.append(path)
+	return out
+
+
+## Whether a song in the library holds the very same file. The name doesn't
+## tell, because a folder can't have every name that a file has.
+func _is_added(path: String, but := "") -> bool:
+	for d in DirAccess.get_directories_at(songs_dir):
+		var dir := songs_dir.path_join(d)
+		if dir != but and _sheets_in(dir).any(_are_same.bind(path)):
+			return true
+	return false
+
+
+func _sheets_in(dir: String) -> Array:
+	return Array(DirAccess.get_files_at(dir)).filter(func(f): return f.get_extension().to_lower() in SHEET_EXT).map(func(f): return dir.path_join(f))
+
+
+func _are_same(a: String, b: String) -> bool:
+	return FileAccess.get_size(a) == FileAccess.get_size(b) and FileAccess.get_md5(a) == FileAccess.get_md5(b)
+
+
+## What goes when a song goes: its folder, and the file it was made from if that
+## still lies straight in the songs folder. It would be added again otherwise.
+func parts_of(s: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray([s.dir])
+	var own := _sheets_in(s.dir)
+	for path in _sheets_in(songs_dir):
+		if own.any(_are_same.bind(path)) and not _is_added(path, s.dir):
+			out.append(path)
 	return out
 
 
