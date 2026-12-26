@@ -460,9 +460,10 @@ func _read_system(staves: Array) -> Dictionary:
 							h.shift = o.shift
 			_ties(side.events, bar)
 			bar.staves.append(side)
-		for b in bars.size():
-			if staff.top > 0 and s == 0:
-				bars[b].rest = _long_rest(staff, bars[b])
+	for bar in bars:
+		# Only a bar without notes: a beam looks like a long rest as well.
+		if staves[0].top > 0 and not bar.staves.any(func(side): return side.events.any(func(e): return e.has("heads"))):
+			bar.rest = _long_rest(staves[0], bar)
 	_tempo_marks(staves[0], bars)
 	_endings(staves[0], bars)
 	return {"bars": bars}

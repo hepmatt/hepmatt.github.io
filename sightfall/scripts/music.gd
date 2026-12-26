@@ -16,6 +16,7 @@ var _song := ""
 var _length := 0.0
 var _on := false
 var _at := 0
+var _begun := false  # the recording has been started since the song began
 var _sounding: Array = []
 var _quiet := 0.0
 var _away := false  # another program is in front
@@ -109,6 +110,7 @@ func _hush() -> void:
 func _rewind(wait: float) -> void:
 	_hush()
 	_at = 0
+	_begun = false
 	now = -wait
 
 
@@ -148,7 +150,10 @@ func _process(delta: float) -> void:
 ## The recording is the clock, from its first second to its last.
 func _follow(volume: float) -> void:
 	_recording.volume_db = linear_to_db(maxf(volume, 0.001))
-	if not _recording.playing and now >= -0.02 and _at == 0 and now < 0.5:
+	if not _begun and now >= 0.0:
+		_begun = true
 		_recording.play()
 	if _recording.playing:
 		now = Recording.to_score(_sync, _recording.get_playback_position())
+	elif _begun:
+		now = maxf(now, _length)  # it may end before the sheet does

@@ -52,7 +52,8 @@ static func attach(song: Dictionary, from: String) -> String:
 		return "The recording could not be copied into the song folder."
 	song["taps"] = []
 	song["found"] = false
-	song.erase("tapped")
+	for k in ["tapped", "ear"]:
+		song.erase(k)
 	App.save_song(song)
 	return ""
 
@@ -67,6 +68,26 @@ static func sync(song: Dictionary, chart: Dictionary) -> Array:
 		if out.is_empty() or (t > out[-1][0] and tap[1] > out[-1][1]):
 			out.append([t, float(tap[1])])
 	return out if song.get("found", false) else _smooth(out)
+
+
+## Whether the game has yet to look for this song in its recording by itself:
+## nobody has tapped much of it, and it has not tried as well as it can now.
+static func is_unheard(song: Dictionary) -> bool:
+	if path(song) == "" or int(song.get("ear", 1 if song.get("found", false) else 0)) >= Matcher.EAR:
+		return false
+	return song.get("found", false) or song.get("taps", []).size() < song.get("bars", []).size() / 4
+
+
+## The bar to begin with, as an index: the first one, or the one where the
+## recording comes in if it leaves out the start of the sheet.
+static func first_bar(song: Dictionary, chart: Dictionary) -> int:
+	var s := sync(song, chart)
+	if s.size() < 2:
+		return 0
+	var from: float = s[0][0] if song.get("found", false) else to_score(s, 0.0)
+	if from < 4.0:
+		return 0
+	return maxi(0, chart.bars.find_custom(func(b): return b.t > from - 0.3))
 
 
 ## All the notes there are to line a recording up with.

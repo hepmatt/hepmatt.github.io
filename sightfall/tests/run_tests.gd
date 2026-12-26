@@ -509,6 +509,13 @@ func test_matcher() -> void:
 	r = look.call(-3, chart)
 	off = r[0].taps.map(func(p): return absf(p[1] - r[1].call(Recording.time_of(chart, p[0]))))
 	check(r[0].sure and r[0].key == -3 and off.max() < 0.05, "also in another key: %s, %d ms" % [r[0].key, off.max() * 1000])
+	# The recording leaves out the first eight bars.
+	var part := Section.begin_at(chart, 8)
+	var later: Array = part.notes.map(func(n): var c: Dictionary = n.duplicate(); c.t -= chart.bars[8].t; return c)
+	var from_eight := _play_to_file({"notes": later, "length": chart.length - chart.bars[8].t}, "user://played.wav", 0)
+	var m2 := Matcher.new()._find(Recording.load_file("user://played.wav"), chart.notes.map(func(n): return [n.t, n.d, n.m]), chart.length, PackedFloat64Array(chart.bars.map(func(b): return b.t)))
+	off = range(8, chart.bars.size()).map(func(i): return absf(m2.seconds[i] - from_eight.call(chart.bars[i].t - chart.bars[8].t)))
+	check(m2.sure and absf(m2.begin - chart.bars[8].t) < 3.0 and off.max() < 0.08, "notices that the recording begins later: at %.1f of %.1f, %d ms" % [m2.begin, chart.bars[8].t, off.max() * 1000])
 	r = look.call(0, App.arrange(song("Greensleeves"), "Hard", 2))
 	check(not r[0].sure, "says so if it is another song: %s" % [r[0].get("fit")])
 	# A guitar that stays on a chord for bars and strikes far more often than
@@ -569,6 +576,44 @@ func test_matcher() -> void:
 	s = App.read_json(s.dir.path_join("song.json")).merged({"dir": s.dir})
 	var again := Recording.sync(s, chart)
 	check(s.ear == Matcher.EAR and s.found and range(places.size()).all(func(p): return absf(Recording.to_audio(again, Recording.time_of(chart, p)) - when.call(Recording.time_of(chart, p))) < 0.05), "found again by a version that hears better")
+	# Also a song that nobody has lined up yet. Its recording leaves out the first eight bars.
+	_play_to_file({"notes": later, "length": chart.length - chart.bars[8].t}, "user://played.wav", 0)
+	Recording.attach(s, "user://played.wav")
+	check(Recording.is_unheard(s), "a new recording has not been listened to")
+	App.renew([s])
+	while App._ear:
+		await get_tree().process_frame
+	s = App.read_json(s.dir.path_join("song.json")).merged({"dir": s.dir})
+	check(s.found and not Recording.is_unheard(s) and Recording.first_bar(s, chart) == 8, "lined up without a word, from bar %d on" % (Recording.first_bar(s, chart) + 1))
+	App.song = s
+	App.demo = false
+	App.settings.merge({"mode": "Virtuoso", "diff": "Hard", "hand": 2, "tempo": 1.0, "wait": false, "recording": true}, true)
+	var game: Control = load("res://scenes/game.tscn").instantiate()
+	add_child(game)
+	check(is_equal_approx(game.now, chart.bars[8].t - 3.0) and game.judge.notes.size() == part.notes.size() and game._done() < 0.0, "the song starts where the recording does: at %.1f, %d notes" % [game.now, game.judge.notes.size()])
+	game.now = chart.bars[8].t
+	game._follow_recording()
+	check(game._recording.playing and game._recording.get_playback_position() < 1.2, "and they play together: %.2f" % game._recording.get_playback_position())
+	game.free()
+	get_tree().paused = false
+	App.section = {"from": 0, "to": 1, "speed": 1.0, "wait": false}
+	game = load("res://scenes/game.tscn").instantiate()
+	add_child(game)
+	check(game._from == 0.0 and game.judge.notes[0].t < 1.0, "bars before that can still be practiced")
+	game.free()
+	App.section = {}
+	get_tree().paused = false
+	Music.set_process(false)
+	Music.stop()
+	Music.play(s)
+	for i in 120:
+		Music._process(1.0 / 60)
+	check(Music._recording.playing and Music.now > chart.bars[8].t - 1.5, "the menu plays the recording as well: %.1f" % Music.now)
+	Music._recording.stop()
+	Music._process(1.0 / 60)
+	check(Music.now >= chart.length, "and goes on to the end when it stops early")
+	Music.stop()
+	Music.set_process(true)
 	Synth.silence()
 	for x in DirAccess.get_files_at(s.dir):
 		DirAccess.remove_absolute(s.dir.path_join(x))
@@ -610,13 +655,24 @@ func test_library() -> void:
 	App._tried.clear()
 	var menu: Control = load("res://scenes/menu.tscn").instantiate()
 	add_child(menu)
-	check(menu._busy and menu._added.text.contains("Loose.pdf") and App._tried == ["Loose.pdf"], "finds a loose file, but not one it has already: %s" % [App._tried])
-	while menu._busy:
+	check(App.reading.size() == 1 and menu._added.text.contains("Loose.pdf") and App._tried == ["Loose.pdf"], "finds a loose file, but not one it has already: %s" % [App._tried])
+	while App.reading:
 		await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
 	check(menu._added.visible and menu._added.text.begins_with("Loose.pdf was not added. "), "says why a file could not be added: %s" % menu._added.text)
 	check(App.loose_sheets().is_empty(), "and does not try again until the next start")
+	# Leaving the menu does not stop the reading, and the next menu says what came of it.
+	menu._import(["user://my_tune.txt"])
+	menu.free()
+	while App.reading:
+		await get_tree().process_frame
+	menu = load("res://scenes/menu.tscn").instantiate()
+	add_child(menu)
+	check(menu._added.text == "Added my tune." and App.read.is_empty() and App.song.dir != s.dir, "goes on reading when the menu is left: %s" % menu._added.text)
+	for x in DirAccess.get_files_at(App.song.dir):
+		DirAccess.remove_absolute(App.song.dir.path_join(x))
+	DirAccess.remove_absolute(App.song.dir)
 	# A song that an older version read, with a bar too few, is read again beside the menu.
 	s["title"] = "My own name"
 	s["format"] = App.FORMAT - 1

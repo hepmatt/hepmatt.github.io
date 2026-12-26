@@ -44,9 +44,10 @@ func _ready() -> void:
 	_page.choose(clampi(int(kept[0]), 0, _chart.bars.size() - 1), clampi(int(kept[1]), 0, _chart.bars.size() - 1))
 	_show()
 	_play.grab_focus()
-	await get_tree().process_frame
-	await get_tree().process_frame
-	_look_at_choice()
+	for i in 2:
+		await App.get_tree().process_frame  # not its own: it may have been left by then
+	if is_inside_tree():
+		_look_at_choice()
 
 
 func _song() -> String:

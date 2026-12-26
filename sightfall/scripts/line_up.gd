@@ -200,6 +200,9 @@ func _take_result(r: Dictionary) -> void:
 	_news = "Found it."
 	if r.key:
 		_news += " The recording is %d half step%s %s than the sheet, so the piano will clash with it." % [absi(r.key), "" if absi(r.key) == 1 else "s", "higher" if r.key > 0 else "lower"]
+	var first := Recording.first_bar({"taps": _taps, "found": true}, _chart)
+	if first > 0:
+		_news += " The recording comes in at bar %s of the sheet, so the song will start there." % _chart.bars[first].n
 	if r.end < _chart.length:
 		_news += " The recording ends at bar %s." % bar.call(r.end)
 	if r.doubt:

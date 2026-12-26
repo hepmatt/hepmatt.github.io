@@ -6,27 +6,31 @@ extends RefCounted
 ## First it compares the harmony: which of the twelve notes sound at a time in
 ## the recording, and which should by the sheet. The best way through both of
 ## them together (dynamic time warping) says about when each bar comes. Then it
-## compares the attacks: where notes begin, the sound jumps, and that places
-## the bars to within a few hundredths of a second. It does so in two ways, for
-## music that keeps a tempo and for music that is played freely, and takes the
-## one that meets more attacks.
+## compares the attacks: where notes begin, the sound jumps, and most of all it
+## jumps at the pitch of those notes. That places the bars to within a few
+## hundredths of a second, and tells one sixteenth from the next. It does so in
+## two ways, for music that keeps a tempo and for music that is played freely,
+## and takes the one that meets more attacks.
 
 const EAR := 2  # raise this when it hears better, to have old songs lined up again
 const RATE := 5512.0  # enough to hear the notes that carry a harmony
 const LONG := 2048  # samples for the harmony, about a third of a second
 const SHORT := 256  # samples for the attacks
+const MIDDLE := 512  # and for the attacks note by note
 const HOP := 0.1  # seconds between two looks at the harmony
 const FINE := 0.01  # and at the attacks
 const LOW := 60.0
 const HIGH := 2100.0
 const COARSE := 4  # looks taken together the first time
 const WAY := 20  # how far the second time may stray from the first
-const BEND := 0.08  # what it costs to go faster or slower for a moment
+const BEND := [0.3, 0.08]  # what it costs to go faster or slower for a moment, the first time and the second
 const SKIP := 0.03  # to leave out a look at the start or end of the recording
-const CUT := 0.3  # to leave out one at the end of the sheet
+const CUT := 0.3  # to leave out one at the start or end of the sheet, and to leave out both at once
+const REST := 0.3  # a rest in the sheet fits everything about so well
 const FAR := 1e9
 const GRID := 0.5  # seconds between the points of the curve of time
-const STIFF := [1.0, 10.0, 100.0, 1000.0]  # from free playing to a steady band
+const STIFF := [1.0, 10.0]  # for free playing, more or less so
+const STEADIER := [10.0, 1000.0]  # and for music with a tempo, up to a band that plays to a click
 const PASSES := [[0.2, 4.0], [0.1, 3.0], [0.06, 2.0]]  # how far to look for the attacks, and how many seconds agree on it
 const CLOSE := [[0.06, 3.0], [0.04, 2.0]]  # when it is almost there
 const STEP := 1.0  # seconds of the sheet that keep one speed
@@ -37,12 +41,22 @@ const SPEEDS := [0.7, 1.6]  # the quickest and the slowest, next to the middle o
 const TURN := 2  # speeds it may change by from step to step
 const STEADY := 0.6  # what the change to the next speed costs, and four times that for the one after
 const STRIKE := 1.5  # what a met attack is worth
+const PITCH := 0.6  # and one at the pitch of the notes
+const BASS := 1.2  # and one of the bass, which tells a beat from what comes between
+const DEEP := 8  # samples made into one for the bass
+const DEEP_BELL := 64
+const NARROW := 256  # of those for the attacks of the bass
+const LOWEST := 55  # notes under this are the bass
+const APART := 3  # ticks before and after an attack that are compared for that
+const LOUDEST := 6.0  # as much as such an attack can count, next to the middle one
 const TONE := 25.0  # and a second in the right harmony
 const TAPPED := 0.12  # seconds by which people miss when they tap
 const TRUST := 4.0  # the most that a tap far from everything can say against it
-const TIE := 1.05
+const TIE := 1.03
 const JOLT := 1.2  # a speed so far from the ones around it is odd
-const CLEAR := [8.0, 3.0, 4.5, 0.7]  # seconds to each side, and how far the attacks of the notes have to stand out there: between these, by the middle of the song
+const CLEAR := 8.0  # seconds to each side that say whether the notes are in the right place
+const AWAY := 100  # ticks to each side where the notes are tried as well
+const CERTAIN := 0.85  # how well they have to fit there, next to the best place a little earlier or later
 const MOST := 900.0  # seconds of a recording that are looked at
 const BLOCK := 64  # looks done in one piece of work
 const EDGE := 60  # looks of silence around the attacks
@@ -57,6 +71,13 @@ var _chunks: Array = []
 var _thin := 1  # samples made into one
 var _rate := RATE
 var _sound := PackedFloat32Array()
+var _attack := PackedFloat32Array()  # how much the sound jumps at every fine look
+var _jump := PackedFloat32Array()  # and each of the twelve notes at every tick
+var _thump := PackedFloat32Array()  # the same in the low octaves only
+var _begins := PackedFloat64Array()  # when notes begin in the sheet
+var _weights := PackedFloat64Array()  # how much these count
+var _notes: Array[PackedInt32Array] = []  # and which of the twelve they are, as the recording has them
+var _low := PackedInt32Array()  # which one is the bass, or -1
 
 
 ## Begins to look for the notes of a chart. The result holds taps for these
@@ -104,27 +125,35 @@ func _find(stream: AudioStream, notes: Array, length: float, times: PackedFloat6
 	var heard := _harmony(int(seconds / HOP))
 	if _stop or heard.first >= heard.last:
 		return {"sure": false}
-	# The sheet gets as many looks as the recording between its silent ends.
-	var hop := clampf(length / (heard.last + 1 - heard.first), HOP * 0.45, HOP * 2.2)
-	var written := _written(notes, length, hop)
-	var sheet := _level(_every(_soften(written, 2 * COARSE), COARSE))
+	# The sheet is stretched to be as long as the recording between its silent
+	# ends, and also taken at its own tempo. The recording may be in another
+	# key, so the first time all twelve are tried, and then the best few.
 	var sound := _level(_every(_soften(heard.notes, 2 * COARSE), COARSE))
-	# The recording may be in another key, so all twelve are tried.
-	var keys := []
-	keys.resize(12)
-	_share(12, func(k: int): keys[k] = _path(sheet, sound, k), 0.7)
-	if _stop:
-		return {}
+	var keys := range(12)
+	var hop := 0.0
 	var key := 0
-	for k in 12:
-		if keys[k].cost < keys[key].cost:
-			key = k
 	var next := FAR
-	for k in 12:
-		if k != key:
-			next = minf(next, keys[k].cost)
-	var path: Array = _path(_level(written), _level(heard.notes), key, keys[key].path).path
-	progress = 0.75
+	var cost := FAR
+	var rough := []
+	for h in [clampf(length / (heard.last + 1 - heard.first), HOP * 0.45, HOP * 2.2), HOP]:
+		var sheet := _level(_every(_soften(_written(notes, length, h), 2 * COARSE), COARSE))
+		var ways := []
+		ways.resize(keys.size())
+		_share(keys.size(), func(i: int): ways[i] = _path(sheet, sound, keys[i]), 0.5 if hop == 0.0 else 0.6)
+		if _stop:
+			return {}
+		var order := range(keys.size())
+		order.sort_custom(func(a, b): return ways[a].cost < ways[b].cost)
+		if ways[order[0]].cost < cost:
+			cost = ways[order[0]].cost
+			next = ways[order[1]].cost
+			rough = ways[order[0]].path
+			key = keys[order[0]]
+			hop = h
+		keys = order.slice(0, 4).map(func(i): return keys[i])
+	var written := _written(notes, length, hop)
+	var path: Array = _path(_level(written), _level(heard.notes), key, rough).path
+	progress = 0.65
 	# The path tells the time where the harmony changes, but not while it stays.
 	var at := PackedFloat64Array()
 	var to := PackedFloat64Array()
@@ -139,55 +168,89 @@ func _find(stream: AudioStream, notes: Array, length: float, times: PackedFloat6
 			for q in 12:
 				same += calm[(p.x - 3) * 12 + q] * calm[(p.x + 3) * 12 + q]
 		say.append(clampf(1.0 - same, 0.0, 1.0) + 0.01)
-	var attacks := _attacks(int(seconds / FINE))
+	_attack = _attacks(int(seconds / FINE))
+	_jump = _jumps(int(seconds / TICK), heard.tune, _sound, _rate, MIDDLE, 75.0, HIGH, APART, LOUDEST)
+	_thump = _jumps(int(seconds / TICK), heard.tune, _deepened(), _rate / DEEP, NARROW, 38.0, 240.0, APART + 1, LOUDEST + 2.0)
 	if _stop:
 		return {}
-	var starts := {}
-	for n in notes:
-		var t := snappedf(n[0], 0.001)
-		starts[t] = starts.get(t, 0) + 1
-	var begins := PackedFloat64Array(starts.keys())
-	begins.sort()
-	var weights := PackedFloat64Array()
-	for t in begins:
-		weights.append(sqrt(minf(starts[t], 3)))
-	var end: float = path[-1].x * hop
+	# Which part of the sheet the recording holds.
+	var begin: float = rough[0].x * COARSE * hop
+	var end: float = rough[-1].x * COARSE * hop
+	if begin < 4.0:
+		begin = 0.0
 	if end >= length - 4.0:
 		end = length
+	var starts := {}
+	var lows := {}
+	for n in notes:
+		var t := snappedf(n[0], 0.001)
+		if t >= begin - 0.3 and t <= end:
+			var p := posmod(int(n[2]) + key, 12)
+			if not starts.has(t):
+				starts[t] = PackedInt32Array()
+			if not p in starts[t]:
+				starts[t].append(p)
+			if n[2] < LOWEST:
+				lows[t] = mini(lows.get(t, LOWEST), int(n[2]))
+	_begins = PackedFloat64Array(starts.keys())
+	_begins.sort()
+	for t in _begins:
+		_notes.append(starts[t])
+		_weights.append(sqrt(minf(starts[t].size(), 3)))
+		_low.append(posmod(lows[t] + key, 12) if lows.has(t) else -1)
 	# Played freely, more or less so.
 	var tries := []
 	tries.resize(STIFF.size())
-	_share(STIFF.size(), func(i: int): tries[i] = _settle(_curve(at, to, say, length, STIFF[i], 0.15), PASSES, STIFF[i], begins, weights, attacks, length), 0.85)
+	_share(STIFF.size(), func(i: int): tries[i] = _settle(_curve(at, to, say, length, STIFF[i], 0.15), PASSES, STIFF[i], length), 0.8)
 	if _stop:
 		return {}
 	# With a tempo.
-	var steps := _track(_middle(at, to, hands, length), end, written, hop, heard.notes, key, begins, weights, attacks, hands)
+	at.clear()
+	to.clear()
+	for p in rough:
+		at.append(p.x * COARSE * hop)
+		to.append(p.y * COARSE * HOP)
+	# Taps that would have the song played at half or twice its speed were
+	# not made on every beat.
+	if hands.size() > 1:
+		var middle := _middle(at, to, [], length)
+		var by: float = (hands[-1].y - hands[0].y) / maxf(_on(middle, hands[-1].x) - _on(middle, hands[0].x), 0.001)
+		if by < 0.65 or by > 1.5:
+			hands = []
+	var steps := _track(_middle(at, to, hands, length), begin, end, _level(_soften(written, 3)), hop, _level(_soften(heard.notes, 3)), key, hands)
 	if _stop:
 		return {}
 	if steps:
 		var ones := PackedFloat64Array()
 		ones.resize(steps.size())
 		ones.fill(1.0)
-		var on := PackedFloat64Array(range(steps.size()).map(func(i): return i * STEP))
-		tries.append(_settle(_curve(on, steps, ones, length, 10.0, 0.1), CLOSE, 10.0, begins, weights, attacks, length))
+		var on := PackedFloat64Array(range(steps.size()).map(func(i): return (int(begin / STEP) + i) * STEP))
+		var more := [{}, {}]
+		_share(2, func(i: int): more[i] = _settle(_curve(on, steps, ones, length, STEADIER[i], 0.1), CLOSE, STEADIER[i], length), 0.98)
+		if _stop:
+			return {}
+		tries += more
 	progress = 1.0
 	# The right one meets the most attacks. Close to a tie the free way is
 	# right: with a tempo to keep to, the other one would do much better.
+	# A band that plays to a click is best held to it.
 	var best: Dictionary = tries[0]
 	for o in tries:
 		if o.hits > best.hits * (TIE if best == tries[0] else 1.0):
 			best = o
-	var stiff: float = (STIFF + [10.0])[tries.find(best)]
+	if best != tries[0] and tries[-1].hits * TIE > best.hits:
+		best = tries[-1]
 	return {
 		"seconds": PackedFloat64Array(Array(times).map(func(t): return _on(best.curve, t))),
 		"audio": seconds,
-		"sure": keys[key].cost < next * SURE,
+		"sure": cost < next * SURE,
 		"key": key if key < 7 else key - 12,  # half steps the recording lies above the sheet
 		"tune": heard.tune,  # and what is left of a half step
-		"end": end,  # where the recording stops, in the written music
-		"doubt": _doubt(best.curve, begins, weights, attacks, end) if stiff >= 10.0 else [],
-		"curve": 1, "clear": seen,
-		"fit": [keys[key].cost, next, best.hits, tries.find(best), tries.map(func(o): return snappedf(o.hits, 0.01))],
+		"begin": begin,  # where the recording comes in, in the written music
+		"end": end,  # and where it stops
+		"doubt": _doubt(best.curve, begin, end) if best != tries[0] else [],
+		"curve": best.curve,
+		"fit": [cost, next, tries.find(best), tries.map(func(o): return snappedf(o.hits, 0.01))],  # to look into
 	}
 
 
@@ -244,7 +307,7 @@ func _thinned(c: int, bell: PackedFloat32Array) -> PackedFloat32Array:
 
 ## How loud each pitch is at every look, as logarithms, from one bin to
 ## another. Two looks go through one Fourier transform.
-func _spectra(size: int, hop: float, first: int, count: int, low: int, high: int, table: Dictionary) -> PackedFloat32Array:
+func _spectra(sound: PackedFloat32Array, rate: float, size: int, hop: float, first: int, count: int, low: int, high: int, table: Dictionary) -> PackedFloat32Array:
 	var bins := high - low
 	var out := PackedFloat32Array()
 	out.resize(count * bins)
@@ -256,15 +319,15 @@ func _spectra(size: int, hop: float, first: int, count: int, low: int, high: int
 	var turn: PackedInt32Array = table.turn
 	var cosine: PackedFloat32Array = table.cosine
 	var sine: PackedFloat32Array = table.sine
-	var total := _sound.size()
+	var total := sound.size()
 	for look in range(0, count, 2):
-		var a := int((first + look) * hop * _rate) - size / 2
-		var b := int((first + look + 1) * hop * _rate) - size / 2
+		var a := int((first + look) * hop * rate) - size / 2
+		var b := int((first + look + 1) * hop * rate) - size / 2
 		for i in size:
 			var w := bell[i]
 			var to := turn[i]
-			re[to] = _sound[a + i] * w if a + i >= 0 and a + i < total else 0.0
-			im[to] = _sound[b + i] * w if b + i >= 0 and b + i < total else 0.0
+			re[to] = sound[a + i] * w if a + i >= 0 and a + i < total else 0.0
+			im[to] = sound[b + i] * w if b + i >= 0 and b + i < total else 0.0
 		var half := 1
 		while half < size:
 			var step := size / (2 * half)
@@ -323,7 +386,7 @@ func _harmony(looks: int) -> Dictionary:
 	turns.resize(blocks)
 	_share(blocks, func(b: int):
 		if not _stop:
-			spectra[b] = _spectra(LONG, HOP, b * BLOCK, mini(BLOCK, looks - b * BLOCK), low, high, table)
+			spectra[b] = _spectra(_sound, _rate, LONG, HOP, b * BLOCK, mini(BLOCK, looks - b * BLOCK), low, high, table)
 			turns[b] = _out_of_tune(spectra[b], bins, low), 0.4)
 	if _stop:
 		return {"first": 0, "last": 0}
@@ -331,23 +394,10 @@ func _harmony(looks: int) -> Dictionary:
 	for t in turns:
 		sum += t
 	var tune := sum.angle() / TAU
-	# Every bin goes to its note, the less the farther it lies from the middle.
-	var note := PackedInt32Array()
-	var share := PackedFloat32Array()
-	for k in range(low, high):
-		var m := 69.0 + 12.0 * log(k * _rate / LONG / 440.0) / log(2.0) - tune
-		note.append(posmod(roundi(m), 12))
-		share.append(pow(cos(PI * (m - roundf(m))), 2))
+	var fold := _fold(_rate, LONG, low, high, tune)
 	var parts := []
 	parts.resize(blocks)
-	_share(blocks, func(b: int):
-		var from: PackedFloat32Array = spectra[b]
-		var out := PackedFloat32Array()
-		out.resize(from.size() / bins * 12)
-		for l in from.size() / bins:
-			for k in bins:
-				out[l * 12 + note[k]] += from[l * bins + k] * share[k]
-		parts[b] = out, 0.45)
+	_share(blocks, func(b: int): parts[b] = _folded(spectra[b], fold), 0.45)
 	var notes := PackedFloat32Array()
 	for p in parts:
 		notes.append_array(p)
@@ -367,6 +417,28 @@ func _harmony(looks: int) -> Dictionary:
 	while first < last and loud[last] <= least:
 		last -= 1
 	return {"notes": notes, "tune": tune, "first": first, "last": last}
+
+
+## Every bin goes to its note, the less the farther it lies from the middle.
+func _fold(rate: float, size: int, low: int, high: int, tune: float) -> Dictionary:
+	var out := {"note": PackedInt32Array(), "share": PackedFloat32Array()}
+	for k in range(low, high):
+		var m := 69.0 + 12.0 * log(k * rate / size / 440.0) / log(2.0) - tune
+		out.note.append(posmod(roundi(m), 12))
+		out.share.append(pow(cos(PI * (m - roundf(m))), 2))
+	return out
+
+
+static func _folded(from: PackedFloat32Array, fold: Dictionary) -> PackedFloat32Array:
+	var note: PackedInt32Array = fold.note
+	var share: PackedFloat32Array = fold.share
+	var bins := note.size()
+	var out := PackedFloat32Array()
+	out.resize(from.size() / bins * 12)
+	for l in from.size() / bins:
+		for k in bins:
+			out[l * 12 + note[k]] += from[l * bins + k] * share[k]
+	return out
 
 
 ## Adds up where the peaks lie between two notes, as angles.
@@ -395,7 +467,7 @@ func _attacks(looks: int) -> PackedFloat32Array:
 		if _stop:
 			return
 		var count := mini(BLOCK, looks - b * BLOCK)
-		var s := _spectra(SHORT, FINE, b * BLOCK - 1, count + 2, 3, 3 + bins, table)
+		var s := _spectra(_sound, _rate, SHORT, FINE, b * BLOCK - 1, count + 2, 3, 3 + bins, table)
 		var out := PackedFloat32Array()
 		for l in count:
 			var sum := 0.0
@@ -404,7 +476,7 @@ func _attacks(looks: int) -> PackedFloat32Array:
 				if d > 0.0:
 					sum += d
 			out.append(sum)
-		parts[b] = out, 0.95)
+		parts[b] = out, 0.7)
 	var jump := PackedFloat32Array()
 	for p in parts:
 		if p:
@@ -421,6 +493,75 @@ func _attacks(looks: int) -> PackedFloat32Array:
 		if i >= 25:
 			var level := near / 51.0
 			out[EDGE + i - 25] = maxf(0.0, jump[i - 25] - level) / (level + 0.1 * mean + 0.001)
+	return out
+
+
+## How much each of the twelve notes jumps at every tick, next to the middle,
+## when only what sounds between two pitches counts.
+func _jumps(ticks: int, tune: float, sound: PackedFloat32Array, rate: float, size: int, from: float, to: float, apart: int, most: float) -> PackedFloat32Array:
+	var low := ceili(from * size / rate)
+	var high := floori(to * size / rate) + 1
+	var table := _table(size)
+	var fold := _fold(rate, size, low, high, tune)
+	var blocks := ceili(ticks / float(BLOCK))
+	var parts := []
+	parts.resize(blocks)
+	_share(blocks, func(b: int):
+		if not _stop:
+			parts[b] = _folded(_spectra(sound, rate, size, TICK, b * BLOCK, mini(BLOCK, ticks - b * BLOCK), low, high, table), fold), 0.72)
+	var notes := PackedFloat32Array()
+	for p in parts:
+		if p:
+			notes.append_array(p)
+	var out := PackedFloat32Array()
+	out.resize(notes.size())
+	var mean := 0.000001
+	for i in range(apart * 12, notes.size() - apart * 12):
+		out[i] = maxf(0.0, notes[i + apart * 12] - notes[i - apart * 12])
+		mean += out[i] / notes.size()
+	for i in out.size():
+		out[i] = minf(out[i] / mean, most)
+	return out
+
+
+## The sound without anything high, at a rate that is enough for the bass.
+func _deepened() -> PackedFloat32Array:
+	var bell := PackedFloat32Array()
+	var all := 0.0
+	for i in DEEP_BELL:
+		var x := i - (DEEP_BELL - 1) / 2.0
+		bell.append(sin(TAU * 250.0 / _rate * x) / x * (0.5 - 0.5 * cos(TAU * (i + 0.5) / DEEP_BELL)))
+		all += bell[i]
+	var blocks := ceili(_sound.size() / float(DEEP * 4096))
+	var parts := []
+	parts.resize(blocks)
+	_share(blocks, func(b: int):
+		var out := PackedFloat32Array()
+		for k in range(b * 4096, mini((b + 1) * 4096, _sound.size() / DEEP)):
+			var sum := 0.0
+			var from := k * DEEP - DEEP_BELL / 2
+			for i in range(maxi(0, -from), mini(DEEP_BELL, _sound.size() - from)):
+				sum += _sound[from + i] * bell[i]
+			out.append(sum / all)
+		parts[b] = out, 0.73)
+	var out := PackedFloat32Array()
+	for p in parts:
+		if p:
+			out.append_array(p)
+	return out
+
+
+## The same for some of the notes together, from one tick on. More than 0 is
+## more than usual.
+func _jumps_of(notes: PackedInt32Array, from: int, count: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(count)
+	var by := 1.0 / notes.size()
+	for t in range(maxi(from, 0), mini(from + count, _jump.size() / 12)):
+		var sum := -1.0
+		for p in notes:
+			sum += _jump[t * 12 + p] * by
+		out[t - from] = sum
 	return out
 
 
@@ -490,8 +631,10 @@ func _path(sheet: PackedFloat32Array, sound: PackedFloat32Array, key: int, rough
 	var m := sound.size() / 12
 	var from := PackedInt32Array()
 	var wide := m
+	var start := 0
 	if rough:
 		wide = 2 * WAY + 1
+		start = rough[0].x * COARSE
 		var i := 0
 		if rough[-1].x * COARSE < n - COARSE - 1:
 			n = rough[-1].x * COARSE + 1  # the recording ends there
@@ -516,9 +659,10 @@ func _path(sheet: PackedFloat32Array, sound: PackedFloat32Array, key: int, rough
 	var gone := PackedFloat32Array()  # the costs of the row before
 	gone.resize(m)
 	gone.fill(FAR)
+	var bend: float = BEND[1 if rough else 0]
 	var ends := FAR
 	var end := Vector2i(n - 1, 0)
-	for i in n:
+	for i in range(start, n):
 		if _stop:
 			return {"cost": FAR, "path": [Vector2i.ZERO]}
 		var now := blank.duplicate()
@@ -529,44 +673,54 @@ func _path(sheet: PackedFloat32Array, sound: PackedFloat32Array, key: int, rough
 			w.append(sheet[i * 12 + posmod(p - key, 12)])
 		var w0 := w[0]; var w1 := w[1]; var w2 := w[2]; var w3 := w[3]; var w4 := w[4]; var w5 := w[5]
 		var w6 := w[6]; var w7 := w[7]; var w8 := w[8]; var w9 := w[9]; var w10 := w[10]; var w11 := w[11]
+		var rest := sheet.slice(i * 12, i * 12 + 12).count(0.0) == 12
 		var first := from[i]
 		for j in range(maxi(0, first), mini(m, first + wide)):
 			var o := j * 12
 			var cost := 1.0 - (w0 * sound[o] + w1 * sound[o + 1] + w2 * sound[o + 2] + w3 * sound[o + 3] + w4 * sound[o + 4] + w5 * sound[o + 5]
 				+ w6 * sound[o + 6] + w7 * sound[o + 7] + w8 * sound[o + 8] + w9 * sound[o + 9] + w10 * sound[o + 10] + w11 * sound[o + 11])
+			if rest:
+				cost = REST
 			costs[j] = cost
-			if i == 0:
+			if i == start:
 				now[j + 2] = cost + (0.0 if rough else SKIP * j)
+				ways[i * wide + j - first] = 3
 				continue
 			var best := one[j + 1] + cost
 			var way := 0
-			var fast := one[j] + cost + BEND
+			if not rough and cost + SKIP * j + CUT * (i + mini(i, j)) < best:
+				best = cost + SKIP * j + CUT * (i + mini(i, j))  # the recording begins there
+				way = 3
+			var fast := one[j] + cost + bend
 			if fast < best:
 				best = fast
 				way = 1
 			if j > 0:
-				var slow := two[j + 1] + gone[j] + cost + BEND
+				var slow := two[j + 1] + gone[j] + cost + bend
 				if slow < best:
 					best = slow
 					way = 2
 			now[j + 2] = best
 			ways[i * wide + j - first] = way
-		if not rough and now[m + 1] + CUT * (n - 1 - i) < ends:
-			ends = now[m + 1] + CUT * (n - 1 - i)
-			end = Vector2i(i, m - 1)
+		if not rough:
+			for j in m:
+				var all := now[j + 2] + SKIP * (m - 1 - j) + CUT * (n - 1 - i + mini(n - 1 - i, m - 1 - j))
+				if all < ends:
+					ends = all
+					end = Vector2i(i, j)
 		two = one
 		one = now
 		gone = costs
-	for j in m:
-		var all := one[j + 2] + (0.0 if rough else SKIP * (m - 1 - j))
-		if all < ends:
-			ends = all
-			end = Vector2i(n - 1, j)
+	if rough:
+		for j in m:
+			if one[j + 2] < ends:
+				ends = one[j + 2]
+				end = Vector2i(n - 1, j)
 	var path: Array = [end]
 	var at := end
-	while at.x > 0 and at.y > 0:
+	while at.x > start and at.y > 0 and ways[at.x * wide + at.y - from[at.x]] < 3:
 		at -= [Vector2i(1, 1), Vector2i(1, 2), Vector2i(2, 1)][ways[at.x * wide + at.y - from[at.x]]]
-		at = at.max(Vector2i.ZERO)
+		at = at.max(Vector2i(start, 0))
 		path.append(at)
 	path.reverse()
 	return {"cost": ends / n, "path": path}
@@ -597,21 +751,20 @@ static func _middle(at: PackedFloat64Array, to: PackedFloat64Array, hands: Array
 ## rarely, or an attack that is no note of the sheet, can lead the free way
 ## astray for some bars. Here that would cost a change of speed. Gives the
 ## second in the recording for every step of the sheet.
-func _track(middle: PackedFloat64Array, end: float, written: PackedFloat32Array, hop: float, notes: PackedFloat32Array, key: int, begins: PackedFloat64Array, weights: PackedFloat64Array, attacks: PackedFloat32Array, hands: Array) -> PackedFloat64Array:
+func _track(middle: PackedFloat64Array, begin: float, end: float, sheet: PackedFloat32Array, hop: float, sound: PackedFloat32Array, key: int, hands: Array) -> PackedFloat64Array:
+	var head := int(begin / STEP)
 	var count := int(end / STEP)
 	var wide := 2 * REACH + 1
 	var lengths := []
-	for k in count:
+	for k in range(head, count):
 		lengths.append(_on(middle, (k + 1) * STEP) - _on(middle, k * STEP))
 	lengths.sort()
-	var usual: float = maxf(lengths[count / 2] / TICK, 8.0)
+	var usual: float = maxf(lengths[lengths.size() / 2] / TICK, 8.0)
 	var speeds := PackedInt32Array([int(usual * SPEEDS[0])])
 	while speeds[-1] < usual * SPEEDS[1]:
 		speeds.append(maxi(speeds[-1] + 1, roundi(speeds[-1] * FASTER)))
 	var many := speeds.size()
-	var hits := _ticks(attacks)
-	var sheet := _level(_soften(written, 3))
-	var sound := _level(_soften(notes, 3))
+	var hits := _ticks(_attack)
 	var looks := sound.size() / 12
 	var per := roundi(HOP / TICK)
 	var bases := PackedInt32Array()  # the first tick at every step
@@ -623,18 +776,18 @@ func _track(middle: PackedFloat64Array, end: float, written: PackedFloat32Array,
 		zero.resize(wide)
 		sums.append(zero)
 	var ways := []
-	var i := 0
-	for k in count:
+	var i := _begins.bsearch(head * STEP - 0.000001)
+	for k in range(head, count):
 		if _stop:
 			return PackedFloat64Array()
-		var due := PackedFloat32Array()  # the attacks of this step
-		var by := PackedFloat32Array()
-		while i < begins.size() and begins[i] < (k + 1) * STEP - 0.000001:
-			due.append(begins[i] / STEP - k)
-			by.append(weights[i] * STRIKE)
+		var here := bases[k]
+		var due := PackedFloat32Array()  # when notes begin in this step
+		var worth := []  # and what it is worth if they do so at a tick
+		while i < _begins.size() and _begins[i] < (k + 1) * STEP - 0.000001:
+			due.append(_begins[i] / STEP - k)
+			worth.append(_worth(i, here, wide + speeds[-1] + 1, hits))
 			i += 1
 		var said := hands.filter(func(h): return h.x >= k * STEP - 0.000001 and h.x < (k + 1) * STEP - 0.000001)
-		var here := bases[k]
 		var next := bases[k + 1]
 		# How well the sheet goes with the sound, early and late in the step.
 		var like := []
@@ -658,7 +811,7 @@ func _track(middle: PackedFloat64Array, end: float, written: PackedFloat32Array,
 			for j in range(g, many, 8):
 				var take := PackedByteArray()
 				take.resize(wide)
-				after[j] = _step(j, speeds, from, here, next, first, per, due, by, like, hits, said.map(func(h): return Vector2(h.x / STEP - k, h.y)), take)
+				after[j] = _step(j, speeds, from, here, next, first, per, due, worth, like, said.map(func(h): return Vector2(h.x / STEP - k, h.y)), take)
 				way[j] = take
 		_share(mini(8, many), group, lerpf(0.85, 0.98, (k + 1.0) / count))
 		sums = after
@@ -675,8 +828,8 @@ func _track(middle: PackedFloat64Array, end: float, written: PackedFloat32Array,
 	if best < -FAR / 2.0:
 		return PackedFloat64Array()  # No way at any of these speeds.
 	var out := PackedFloat64Array([(bases[count] + at) * TICK])
-	for k in range(count - 1, -1, -1):
-		var turn: int = ways[k][j][at] - TURN
+	for k in range(count - 1, head - 1, -1):
+		var turn: int = ways[k - head][j][at] - TURN
 		at = bases[k + 1] + at - speeds[j] - bases[k]
 		j += turn
 		out.append((bases[k] + at) * TICK)
@@ -684,9 +837,22 @@ func _track(middle: PackedFloat64Array, end: float, written: PackedFloat32Array,
 	return out
 
 
+## What it is worth if the notes that begin together at one time in the sheet
+## begin at a tick, for so many ticks from one on.
+func _worth(i: int, from: int, count: int, hits: PackedFloat32Array) -> PackedFloat32Array:
+	var out := _jumps_of(_notes[i], from, count)
+	for t in count:
+		var o := from + t + EDGE
+		out[t] = _weights[i] * (out[t] * PITCH + (hits[o] * STRIKE if o >= 0 and o < hits.size() else 0.0))
+	if _low[i] >= 0:
+		for t in range(maxi(from, 0), mini(from + count, _thump.size() / 12)):
+			out[t - from] += (_thump[t * 12 + _low[i]] - 1.0) * BASS
+	return out
+
+
 ## One step at one speed, from every tick: the best sum before it, at this
 ## speed or close to it, and what the step itself is worth.
-static func _step(j: int, speeds: PackedInt32Array, sums: Array, here: int, next: int, first: int, per: int, due: PackedFloat32Array, by: PackedFloat32Array, like: Array, hits: PackedFloat32Array, said: Array, take: PackedByteArray) -> PackedFloat32Array:
+static func _step(j: int, speeds: PackedInt32Array, sums: Array, here: int, next: int, first: int, per: int, due: PackedFloat32Array, worth: Array, like: Array, said: Array, take: PackedByteArray) -> PackedFloat32Array:
 	var wide := 2 * REACH + 1
 	var speed := speeds[j]
 	var out := PackedFloat32Array()
@@ -709,10 +875,10 @@ static func _step(j: int, speeds: PackedInt32Array, sums: Array, here: int, next
 				most[t] = v
 				take[t] = turn + TURN
 	for n in due.size():
-		var o := here + roundi(due[n] * speed) + EDGE
-		var w := by[n]
-		for t in range(maxi(from, -o), mini(to, hits.size() - o)):
-			most[t] += hits[o + t] * w
+		var o := roundi(due[n] * speed)
+		var line: PackedFloat32Array = worth[n]
+		for t in range(from, to):
+			most[t] += line[o + t]
 	var early: PackedFloat32Array = like[0]
 	var late: PackedFloat32Array = like[1]
 	var o1 := here + roundi(0.25 * speed) - first * per
@@ -750,14 +916,18 @@ static func _ticks(attacks: PackedFloat32Array) -> PackedFloat32Array:
 # --- The curve of time ------------------------------------------------------
 
 ## Starts from a rough curve, then listens for the attacks, closer each time.
-func _settle(curve: PackedFloat64Array, passes: Array, stiff: float, begins: PackedFloat64Array, weights: PackedFloat64Array, attacks: PackedFloat32Array, length: float) -> Dictionary:
+func _settle(curve: PackedFloat64Array, passes: Array, stiff: float, length: float) -> Dictionary:
 	for p in passes:
+		var r := roundi(p[0] / FINE)
+		var lines := []
+		for i in _begins.size():
+			lines.append(_strikes(i, roundi(_on(curve, _begins[i]) / FINE) - r, 2 * r + 1))
 		var x := PackedFloat64Array()
 		var y := PackedFloat64Array()
 		var w := PackedFloat64Array()
 		var t := 0.0
 		while t < length:
-			var near := _nearest(t, p[0], p[1], curve, begins, weights, attacks)
+			var near := _nearest(t, p[1], lines)
 			x.append(t)
 			y.append(_on(curve, t) + near.x)
 			w.append(near.y * 0.3)
@@ -765,26 +935,42 @@ func _settle(curve: PackedFloat64Array, passes: Array, stiff: float, begins: Pac
 		curve = _curve(x, y, w, length, stiff * 0.3, 0.05)
 	var sum := 0.0
 	var all := 0.0
-	for i in begins.size():
-		var o := clampi(roundi(_on(curve, begins[i]) / FINE) + EDGE, 1, attacks.size() - 2)
-		sum += weights[i] * maxf(attacks[o], maxf(attacks[o - 1], attacks[o + 1]))
-		all += weights[i]
+	for i in _begins.size():
+		var line := _strikes(i, roundi(_on(curve, _begins[i]) / FINE) - 1, 3)
+		sum += _weights[i] * maxf(line[1], maxf(line[0], line[2]))
+		if _low[i] >= 0:
+			sum += _thump[clampi(roundi(_on(curve, _begins[i]) / TICK), 0, _thump.size() / 12 - 1) * 12 + _low[i]] * BASS * 0.5
+		all += _weights[i]
 	return {"curve": curve, "hits": sum / all}
+
+
+## How well the notes that begin together at one time in the sheet would begin
+## at every fine look from one on.
+func _strikes(i: int, from: int, count: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(count)
+	var by := TICK / FINE
+	var first := floori(from / by)
+	var own := _jumps_of(_notes[i], first, ceili(count / by) + 2)
+	for k in count:
+		var o := from + k + EDGE
+		var on := (from + k) / by - first
+		out[k] = (_attack[o] if o >= 0 and o < _attack.size() else 0.0) + PITCH * maxf(0.0, 1.0 + lerpf(own[int(on)], own[int(on) + 1], on - int(on)))
+	return out
 
 
 ## How far the notes around a time have to move to meet the attacks, and how
 ## clear that is.
-func _nearest(t: float, reach: float, seconds: float, curve: PackedFloat64Array, begins: PackedFloat64Array, weights: PackedFloat64Array, attacks: PackedFloat32Array) -> Vector2:
-	var r := roundi(reach / FINE)
+func _nearest(t: float, seconds: float, lines: Array) -> Vector2:
 	var sums := PackedFloat32Array()
-	sums.resize(2 * r + 1)
-	var i := begins.bsearch(t - seconds)
-	while i < begins.size() and begins[i] < t + seconds:
-		var w := weights[i] * (1.0 - absf(begins[i] - t) / seconds)
-		var o := roundi(_on(curve, begins[i]) / FINE) + EDGE - r
-		if o >= 0 and o + 2 * r < attacks.size():
-			for k in 2 * r + 1:
-				sums[k] += attacks[o + k] * w
+	sums.resize(lines[0].size())
+	var r := sums.size() / 2
+	var i := _begins.bsearch(t - seconds)
+	while i < _begins.size() and _begins[i] < t + seconds:
+		var w := _weights[i] * (1.0 - absf(_begins[i] - t) / seconds)
+		var line: PackedFloat32Array = lines[i]
+		for k in 2 * r + 1:
+			sums[k] += line[k] * w
 		i += 1
 	var mean := 0.0
 	var best := 0.0
@@ -857,47 +1043,53 @@ static func _on(curve: PackedFloat64Array, t: float) -> float:
 ## to rush or drag, or where few notes meet an attack: the recording leaves
 ## something out there or plays it again, the sheet was read wrong, or the
 ## sound is too thick to tell. Someone who plays freely does that all the time.
-static var seen := PackedFloat64Array()
-static func _doubt(curve: PackedFloat64Array, begins: PackedFloat64Array, weights: PackedFloat64Array, attacks: PackedFloat32Array, end: float) -> Array:
+func _doubt(curve: PackedFloat64Array, begin: float, end: float) -> Array:
 	var speeds := PackedFloat64Array()
-	var t := 2.0
+	var t := begin + 2.0
 	while t < end - 2.0:
 		speeds.append((_on(curve, t + 2.0) - _on(curve, t - 2.0)) / 4.0)
 		t += 1.0
+	var lines := []
+	var hits := _ticks(_attack)
+	for i in _begins.size():
+		lines.append(_worth(i, roundi(_on(curve, _begins[i]) / TICK) - AWAY, 2 * AWAY + 1, hits))
 	var clear := PackedFloat64Array()
-	var sums := PackedFloat64Array([0.0])
-	for v in attacks:
-		sums.append(sums[-1] + v)
 	for i in speeds.size():
-		clear.append(_clear(maxf(0.0, i + 2.0 - CLEAR[0]), i + 2.0 + CLEAR[0], curve, begins, weights, attacks, sums))
-	seen = clear
-	var order := clear.duplicate()
-	order.sort()
-	var least := clampf(order[order.size() / 2] * CLEAR[3], CLEAR[1], CLEAR[2]) if order else 0.0
+		clear.append(_clear(maxf(begin, begin + i + 2.0 - CLEAR), begin + i + 2.0 + CLEAR, lines))
 	var out := []
 	for i in speeds.size():
 		var near := speeds.slice(maxi(0, i - 20), i + 21)
 		near.sort()
 		var by := speeds[i] / near[near.size() / 2]
-		if by > JOLT or by < 1.0 / JOLT or clear[i] < least:
-			if out and i <= out[-1][1]:
-				out[-1][1] = i + 4.0
+		if by > JOLT or by < 1.0 / JOLT or clear[i] < CERTAIN:
+			if out and begin + i <= out[-1][1]:
+				out[-1][1] = begin + i + 4.0
 			else:
-				out.append([float(i), i + 4.0])
+				out.append([begin + i, begin + i + 4.0])
 	return out
 
 
-## How much louder the attacks are where notes begin than anywhere in that
-## stretch. Notes in the wrong place meet them only by chance.
-static func _clear(from: float, to: float, curve: PackedFloat64Array, begins: PackedFloat64Array, weights: PackedFloat64Array, attacks: PackedFloat32Array, sums: PackedFloat64Array) -> float:
-	var met := 0.0
-	var all := 0.0
-	var i := begins.bsearch(from)
-	while i < begins.size() and begins[i] < to:
-		var o := clampi(roundi(_on(curve, begins[i]) / FINE) + EDGE, 1, attacks.size() - 2)
-		met += weights[i] * maxf(attacks[o], maxf(attacks[o - 1], attacks[o + 1]))
-		all += weights[i]
+## How well the notes of a stretch meet their attacks where they are, next to
+## where they would meet them best a little earlier or later.
+func _clear(from: float, to: float, lines: Array) -> float:
+	var sums := PackedFloat32Array()
+	sums.resize(2 * AWAY + 1)
+	var first := _begins.bsearch(from)
+	var i := first
+	while i < _begins.size() and _begins[i] < to:
+		var line: PackedFloat32Array = lines[i]
+		for k in sums.size():
+			sums[k] += line[k]
 		i += 1
-	var a := clampi(roundi(_on(curve, from) / FINE) + EDGE, 0, attacks.size() - 1)
-	var b := clampi(roundi(_on(curve, to) / FINE) + EDGE, a + 1, attacks.size())
-	return met / all / ((sums[b] - sums[a]) / (b - a) + 0.000001) if all > 0.0 else FAR
+	if i - first < 8:
+		return 1.0  # Hardly a note to be wrong about.
+	var mean := 0.0
+	var here := -FAR
+	var there := -FAR
+	for k in sums.size():
+		mean += sums[k] / sums.size()
+		if absi(k - AWAY) <= 2:
+			here = maxf(here, sums[k])
+		elif absi(k - AWAY) > 5:
+			there = maxf(there, sums[k])
+	return (here - mean) / maxf(there - mean, 0.000001)

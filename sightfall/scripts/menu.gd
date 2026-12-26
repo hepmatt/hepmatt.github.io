@@ -49,7 +49,6 @@ var _watch: Button
 var _bars: Button
 var _sheets := FileDialog.new()
 var _audio := FileDialog.new()
-var _busy := false
 var _counts := {}
 
 
@@ -73,6 +72,8 @@ func _ready() -> void:
 	var loose := App.loose_sheets()
 	if loose:
 		_import(loose)
+	elif App.reading or App.read:
+		_show_read()
 
 
 ## In the corner over the stage, where the change shows at once.
@@ -98,6 +99,7 @@ func _add_views() -> void:
 	add_child(panel)
 	App.view_changed.connect(_explain_view)
 	App.song_renewed.connect(_renewed)
+	App.sheet_read.connect(_show_read)
 	_explain_view()
 
 
@@ -424,11 +426,18 @@ func _show_recording() -> void:
 	_use_recording.visible = has
 	if not has:
 		return
-	var ready: bool = App.song.get("taps", []).size() >= 2
+	var ready: bool = App.song.get("taps", []).size() >= 2 and not Recording.is_unheard(App.song)
 	var waits: bool = App.settings.wait and not _live
 	_use_recording.disabled = not ready or waits
 	_use_recording.text = "Play my recording along with the notes"
-	if not ready:
+	if ready:
+		var chart := Recording.chart(App.song)
+		var bar := Recording.first_bar(App.song, chart)
+		if bar > 0:
+			_use_recording.text += ". It comes in at bar %s, so the song starts there." % chart.bars[bar].n
+	if Recording.is_unheard(App.song):
+		_use_recording.text = "The game is finding this song in your recording. One moment."
+	elif not ready:
 		_use_recording.text = "Your recording needs lining up before it can play"
 	elif waits:
 		_use_recording.text = "The recording can't play while the game waits for you"
@@ -466,28 +475,27 @@ func _dropped(paths: PackedStringArray) -> void:
 		_import(sheets)
 
 
-## Reading a PDF takes a while, so it runs beside the menu.
 func _import(paths: PackedStringArray) -> void:
-	if _busy:
+	App.read_in(paths)
+	_show_read()
+
+
+## What became of the files, once all of them are read.
+func _show_read() -> void:
+	if App.reading:
+		_tell("Reading %s. A long PDF can take a minute." % App.reading[0].get_file(), App.IVORY)
 		return
-	_busy = true
 	var errors := []
 	var new := []
-	for p in paths:
-		_tell("Reading %s. A long PDF can take a minute." % p.get_file(), App.IVORY)
-		var thread := Thread.new()
-		thread.start(App.import_sheet.bind(p))
-		while thread.is_alive():
-			await get_tree().process_frame
-		var r = thread.wait_to_finish()
-		if not is_inside_tree():
-			return
-		if r is Dictionary:
-			App.song = r
-			new.append(r.title)
+	for r in App.read:
+		if r[1] is Dictionary:
+			App.song = r[1]
+			new.append(r[1].title)
 		else:
-			errors.append("%s was not added. %s" % [p.get_file(), r])
-	_busy = false
+			errors.append("%s was not added. %s" % [r[0].get_file(), r[1]])
+	if not errors and not new:
+		return
+	App.read = []
 	_refresh()
 	if errors:
 		_tell("\n".join(errors), App.WRONG)

@@ -7,6 +7,14 @@ const MOST_NOTES := 2500
 const TIMES := [10, 40]
 
 
+## The chart of a whole song without what comes before a bar.
+static func begin_at(chart: Dictionary, bar: int) -> Dictionary:
+	var out := chart.duplicate()
+	for k in ["notes", "rest"]:
+		out[k] = chart[k].filter(func(n): return n.t > chart.bars[bar].t - 0.01)
+	return out
+
+
 ## The chart of a whole song, cut down to the bars from the one index to the
 ## other. now runs from -gap. Every time around lasts span and then gap, and
 ## together they are its period. from_t is where the bars begin in the song.

@@ -4,10 +4,14 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## Next
-- Lining a recording up by listening keeps a tempo now. With a band, or where the harmony stays the same for bars, the game used to let the beat jump around, so that the sheet raced or stood still at times. Taps you made by hand show it the way, and are kept.
-- Recordings that 3.10 lined up are lined up again beside the menu, at the first start.
+## 3.11 (2026-12-26)
+- Lining a recording up by listening keeps a tempo now. With a band, or where the harmony stays the same for bars, the game used to let the beat jump around, so that the sheet raced or stood still at times. It also listens for the bass notes of the left hand, which tell a beat from what comes between two beats. Taps you made by hand show it the way, and are kept.
+- Every song that has a recording is lined up beside the menu, without opening it. Those that 3.10 lined up are done again, at the first start.
+- When the recording leaves out the beginning of the sheet, the song starts at the bar where the recording comes in. The bars before it can still be practiced.
 - It names the bars it is not sure of, also when only the sound is too thick to tell.
+- A recording whose first note comes right away plays in the menu as well.
+- The PDF reader no longer takes a beam next to a bar number for a rest of several bars, which put empty bars into a sheet. Songs you added before are read again beside the menu.
+- Leaving the menu while a PDF was being read made the game stand still and write the same line into its log a hundred thousand times. It goes on reading now, whatever screen is open.
 - The cap has no blue patches on its bill any more, and a ponytail comes out at the back of it. It used to float behind.
 
 ## 3.10 (2026-12-26, commit 479022e)

@@ -58,6 +58,7 @@ var _audience: Audience  # only for a performance that counts
 var _reactions: Reactions  # only on the stream
 var _finale := 0.0  # how many seconds the fireworks take, when there are any
 var _switch: Button
+var _from := 0.0  # where the song begins, later if its recording does
 var _part := {}  # the bars being practiced, see Section
 var _turns: Array = []  # how every time around went
 var _tick_at := 0
@@ -84,6 +85,14 @@ func _ready() -> void:
 	var live: bool = _clip or (not t and not _part and Career.is_live(App.scores))
 	rate = t.speed if t else _part.speed if _part else 1.0 if live else App.settings.tempo
 	var waiting: bool = (_part.wait if _part else App.settings.wait) and not App.demo and not live
+	if App.settings.recording and not waiting and not t and not _clip:
+		_recording.stream = Recording.stream(App.song)
+		_sync = Recording.sync(App.song, whole)
+		var bar := Recording.first_bar(App.song, whole) if _recording.stream and not _part else 0
+		if bar > 0:
+			chart = Section.begin_at(chart, bar)
+			_from = chart.bars[bar].t
+			now = _from - LEAD_IN
 	_fold = chart.get("fold", false)
 	App.muted = App.settings.mute == "Always" or (App.settings.mute == "In Arcade" and _fold)
 	# In Arcade every key is taken as the letter it is, in any octave, so the
@@ -132,13 +141,10 @@ func _ready() -> void:
 		_reactions.top = _strip.offset_bottom if _strip else HEADER
 		add_child(_reactions)
 	add_child(_recording)
-	if App.settings.recording and not waiting and not App.training and not _clip:
-		_recording.stream = Recording.stream(App.song)
-		_sync = Recording.sync(App.song, whole)
-		if _recording.stream:
-			_recording.volume_db = linear_to_db(maxf(App.settings.rest_volume * 1.6, 0.0001))
-			_recording.pitch_scale = rate
-			_recording.bus = Recording.bus(rate)
+	if _recording.stream:
+		_recording.volume_db = linear_to_db(maxf(App.settings.rest_volume * 1.6, 0.0001))
+		_recording.pitch_scale = rate
+		_recording.bus = Recording.bus(rate)
 	_add_view_switch()
 	if _clip:
 		_begin_clip()
@@ -281,7 +287,7 @@ func _process(delta: float) -> void:
 	if not over and not get_tree().paused:
 		_advance(delta)
 	if _audience and not over:
-		_audience.update(_mood.form, _mood.heat, now / maxf(chart.length, 1.0), delta)
+		_audience.update(_mood.form, _mood.heat, _done(), delta)
 	_word_age += delta
 	_switch.text = ("Running slowly? " if Stage.slow and not Stage.practice else "") + App.other_view() + " view (V)"
 	_guide_stage(delta)
@@ -321,6 +327,11 @@ func _guide_stage(delta: float) -> void:
 ## the speed is turned down.
 func _lag() -> float:
 	return App.settings.offset_ms / 1000.0 * rate
+
+
+## The share of the song that has gone by.
+func _done() -> float:
+	return (now - _from) / maxf(chart.length - _from, 1.0)
 
 
 func _advance(delta: float) -> void:
@@ -618,7 +629,7 @@ func _keep_score(report: Dictionary, head: Control, list: Control) -> String:
 	var from := Scores.total(App.scores)
 	var how := Scores.way("Arcade" if _fold else "Virtuoso", App.settings.diff, App.settings.hand)
 	var beat := Scores.add(App.scores, Scores.song_key(App.song), how, roundi(rate * 100), report)
-	var night := Career.perform(App.scores, Scores.song_key(App.song), Career.LEVEL["Arcade" if _fold else "Virtuoso"][App.settings.diff], roundi(rate * 100), chart.length, report.accuracy, _audience.most, beat.full)
+	var night := Career.perform(App.scores, Scores.song_key(App.song), Career.LEVEL["Arcade" if _fold else "Virtuoso"][App.settings.diff], roundi(rate * 100), chart.length - _from, report.accuracy, _audience.most, beat.full)
 	Purse.pay(App.scores, night.pay)
 	App.save_scores()
 	var old: Dictionary = beat.before
@@ -789,7 +800,7 @@ func _draw() -> void:
 
 func _draw_header() -> void:
 	draw_rect(Rect2(0, 0, size.x, HEADER), Color(0.016, 0.026, 0.022, 0.9))
-	draw_rect(Rect2(0, HEADER - 2, size.x * clampf(now / maxf(chart.length, 1.0), 0, 1), 2), App.GOLD)
+	draw_rect(Rect2(0, HEADER - 2, size.x * clampf(_done(), 0, 1), 2), App.GOLD)
 	_text(Vector2(20, 37), App.song.title, _shrink(App.song.title, App.display, 25, size.x * 0.42), App.IVORY, App.display)
 	var mode: String = "Arcade, " + App.settings.diff
 	if App.training:

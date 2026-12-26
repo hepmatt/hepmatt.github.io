@@ -5,11 +5,12 @@ signal key_down(midi: int, velocity: float)
 signal key_up(midi: int)
 signal view_changed
 signal song_renewed(song: Dictionary)
+signal sheet_read
 
 const DIFFS := ["Easy", "Medium", "Hard"]
 const HANDS := ["Right hand", "Left hand", "Both hands"]
 const SHEET_EXT := ["musicxml", "xml", "mxl", "mid", "midi", "pdf", "txt"]
-const FORMAT := 3  # raise this to have the library read every original file again
+const FORMAT := 4  # raise this to have the library read every original file again
 
 const PAPER := Color("e9ece5")
 const INK := Color("1b241f")
@@ -81,6 +82,10 @@ var _usual := settings.duplicate(true)  # how a new player begins
 var _pc_down := {}
 var _last_scan := 0.0
 var _midi_open := false
+var screen := "menu"
+var reading := PackedStringArray()  # sheets to be read into the library, the first one right now
+var read := []  # [path, song or error text] of the ones the menu has not shown yet
+var _reader: Thread
 var _renewal: Thread  # reads an old song again
 var _ear: Matcher  # lines one up again
 var _tried: Array = []  # loose files in the songs folder that were read already
@@ -380,6 +385,24 @@ func is_old(s: Dictionary) -> bool:
 	return s.dir != "" and s.get("format", 0) != FORMAT
 
 
+## Reads files into the library, one after the other. It can take a while, so
+## it goes on whatever screen is shown.
+func read_in(paths: PackedStringArray) -> void:
+	reading.append_array(paths)
+	if _reader:
+		return
+	while reading:
+		_reader = Thread.new()
+		_reader.start(import_sheet.bind(reading[0]))
+		await get_tree().process_frame
+		while _reader.is_alive():
+			await get_tree().process_frame
+		read.append([reading[0], _reader.wait_to_finish()])
+		reading.remove_at(0)
+		_reader = null
+		sheet_read.emit()
+
+
 ## Reads the old ones among these songs again, one after the other, beside
 ## whatever else goes on. The one that is selected goes first and fast.
 func renew(songs: Array) -> void:
@@ -408,7 +431,7 @@ func renew(songs: Array) -> void:
 			new["found"] = had.get("found", false) and same
 			new["taps"] = had.get("taps", []) if same or not had.get("found", false) else []
 			for k in ["ear", "tapped"]:
-				if had.has(k):
+				if had.has(k) and (same or k != "ear"):
 					new[k] = had[k]
 		else:
 			new = had
@@ -419,29 +442,42 @@ func renew(songs: Array) -> void:
 	_listen_again(songs)
 
 
-## Lines up again what an older version found by listening, which it did worse.
+## Looks for songs in their recordings beside the menu, also again for those
+## that an older version found, which it did worse. Not while somebody plays:
+## it takes every processor for some seconds.
 func _listen_again(songs: Array) -> void:
 	for old in songs.duplicate():
+		while screen == "game":
+			await get_tree().process_frame
 		var s = read_json(old.dir.path_join("song.json")) if old.dir else null
-		if not s is Dictionary or not s.get("found", false) or s.get("ear", 1) >= Matcher.EAR:
+		if not s is Dictionary:
 			continue
 		s["dir"] = old.dir
+		if not Recording.is_unheard(s):
+			continue
 		var sound := Recording.stream(s)
 		if sound == null:
+			s["ear"] = Matcher.EAR  # nothing there to hear
+			save_song(s)
+			song_renewed.emit(s)
 			continue
 		var chart := Recording.chart(s)
 		_ear = Matcher.new()
-		_ear.start(sound, chart, Recording.places(chart, Recording.ways_to_tap(chart)[-1]), s.get("tapped", []))
+		var tapped: Array = s.get("tapped", []) if s.get("found", false) else s.get("taps", [])
+		_ear.start(sound, chart, Recording.places(chart, Recording.ways_to_tap(chart)[-1]), tapped)
 		while _ear.result.is_empty():
 			await get_tree().process_frame
 		var r := _ear.result
 		_ear.stop()
 		_ear = null
 		var now = read_json(old.dir.path_join("song.json"))
-		if not now is Dictionary or now.get("taps") != s.taps:
+		if not now is Dictionary or now.get("taps") != s.get("taps"):
 			continue  # It was removed or lined up meanwhile.
 		if r.get("sure", false) and r.get("taps", []).size() >= 2:
 			s["taps"] = r.taps
+			s["found"] = true
+			if tapped:
+				s["tapped"] = tapped
 		s["ear"] = Matcher.EAR
 		save_song(s)
 		song_renewed.emit(s)
@@ -456,9 +492,10 @@ func _read_original(dir: String, fast := true) -> Variant:
 
 
 func _exit_tree() -> void:
-	if _renewal:
-		SheetReader.stop = true
-		_renewal.wait_to_finish()
+	for t in [_reader, _renewal]:
+		if t:
+			SheetReader.stop = true
+			t.wait_to_finish()
 	if _ear:
 		_ear.stop()
 
@@ -578,10 +615,11 @@ func arrange(s: Dictionary, diff: String, hand: int, mode := "Virtuoso") -> Dict
 	return Arranger.arrange(s, diff, hand, keys[0], keys[1], mode == "Arcade")
 
 
-func open_screen(screen: String) -> void:
+func open_screen(to: String) -> void:
 	Synth.silence()
 	muted = false
-	get_tree().change_scene_to_file("res://scenes/%s.tscn" % screen)
+	screen = to
+	get_tree().change_scene_to_file("res://scenes/%s.tscn" % to)
 
 
 # --- Helpers ----------------------------------------------------------------
