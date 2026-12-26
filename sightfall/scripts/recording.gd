@@ -52,6 +52,7 @@ static func attach(song: Dictionary, from: String) -> String:
 		return "The recording could not be copied into the song folder."
 	song["taps"] = []
 	song["found"] = false
+	song.erase("tapped")
 	App.save_song(song)
 	return ""
 
@@ -66,6 +67,12 @@ static func sync(song: Dictionary, chart: Dictionary) -> Array:
 		if out.is_empty() or (t > out[-1][0] and tap[1] > out[-1][1]):
 			out.append([t, float(tap[1])])
 	return out if song.get("found", false) else _smooth(out)
+
+
+## All the notes there are to line a recording up with.
+static func chart(song: Dictionary) -> Dictionary:
+	var all := App.arrange(song, "Hard", 2)
+	return App.arrange(song, "Easy", 2) if all.notes.is_empty() else all  # only chords are known
 
 
 ## The second of the written music at which a place comes.

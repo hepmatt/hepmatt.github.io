@@ -460,12 +460,12 @@ func test_recording() -> void:
 
 
 ## Plays a chart with plain tones, unevenly, and says when each second of it comes.
-func _play_to_file(chart: Dictionary, path: String, up: int) -> Callable:
+func _play_to_file(chart: Dictionary, path: String, up: int, extra: Array = []) -> Callable:
 	var when := func(t: float): return 0.7 + t * 1.1 + 0.25 * sin(t / 5.0)
 	var rate := 16000
 	var x := PackedFloat32Array()
 	x.resize(int((when.call(chart.length) + 1.0) * rate))
-	for n in chart.notes:
+	for n in chart.notes + extra:
 		var from := int(when.call(n.t) * rate)
 		var f := TAU * 440.0 * pow(2.0, (n.m + up - 69) / 12.0) / rate
 		for i in int(minf(n.d + 0.1, 0.8) * rate):
@@ -511,6 +511,29 @@ func test_matcher() -> void:
 	check(r[0].sure and r[0].key == -3 and off.max() < 0.05, "also in another key: %s, %d ms" % [r[0].key, off.max() * 1000])
 	r = look.call(0, App.arrange(song("Greensleeves"), "Hard", 2))
 	check(not r[0].sure, "says so if it is another song: %s" % [r[0].get("fit")])
+	# A guitar that stays on a chord for bars and strikes far more often than
+	# the sheet says, under a loud singer. Only the tempo leads through it.
+	var strums := {"notes": [], "length": 28 * 2.4, "bars": range(28).map(func(i): return {"t": i * 2.4})}
+	var more := []
+	seed(3)
+	for bar in 28:
+		var chord: Array = [[57, 64, 69], [57, 62, 66], [57, 64, 69], [52, 59, 64]][bar / 4 % 4]
+		for eighth in 6:
+			var t := (bar * 6 + eighth) * 0.4
+			var written: bool = eighth in [0, 1, 3, 4] if bar % 2 else eighth in [0, 2, 3, 5]
+			for m in chord:
+				if written:
+					strums.notes.append({"t": t, "d": 0.4, "m": m})
+				elif randf() < 0.7:
+					more.append({"t": t, "d": 0.4, "m": m})
+			if randf() < 0.7:
+				more.append({"t": t + randfn(0.0, 0.08) + 0.1, "d": 0.5, "m": [69, 71, 73, 74, 76].pick_random()})
+	var played := _play_to_file(strums, "user://played.wav", 0, more)
+	var hands := range(6).map(func(i): return Vector2(i * 2.4, played.call(i * 2.4) + 0.05))
+	for tapped in [[], hands]:
+		var heard := Matcher.new()._find(Recording.load_file("user://played.wav"), strums.notes.map(func(n): return [n.t, n.d, n.m]), strums.length, PackedFloat64Array(strums.bars.map(func(b): return b.t)), tapped)
+		off = range(28).map(func(i): return absf(heard.seconds[i] - played.call(i * 2.4)))
+		check(heard.sure and off.max() < 0.08 and heard.doubt.is_empty(), "a tempo leads through strums that the sheet leaves out%s: %d ms %s %s" % [", with some taps" if tapped else "", off.max() * 1000, heard.fit, heard.doubt])
 	# On the screen, and kept with the song.
 	var keep := App.songs_dir
 	App.songs_dir = "user://test_songs"
@@ -534,6 +557,18 @@ func test_matcher() -> void:
 	page.free()
 	App.save_song(App.song)
 	check(Recording.sync(App.read_json(s.dir.path_join("song.json")), chart).size() == s.taps.size(), "kept as found")
+	# What an older version found is looked for again, beside the menu.
+	s = App.song.duplicate(true)
+	s["ear"] = Matcher.EAR - 1
+	for p in s.taps:
+		p[1] += sin(p[0])
+	App.save_song(s)
+	App.renew([s])
+	while App._ear:
+		await get_tree().process_frame
+	s = App.read_json(s.dir.path_join("song.json")).merged({"dir": s.dir})
+	var again := Recording.sync(s, chart)
+	check(s.ear == Matcher.EAR and s.found and range(places.size()).all(func(p): return absf(Recording.to_audio(again, Recording.time_of(chart, p)) - when.call(Recording.time_of(chart, p))) < 0.05), "found again by a version that hears better")
 	Synth.silence()
 	for x in DirAccess.get_files_at(s.dir):
 		DirAccess.remove_absolute(s.dir.path_join(x))

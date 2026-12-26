@@ -5,6 +5,9 @@ brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
 ## Next
+- Lining a recording up by listening keeps a tempo now. With a band, or where the harmony stays the same for bars, the game used to let the beat jump around, so that the sheet raced or stood still at times. Taps you made by hand show it the way, and are kept.
+- Recordings that 3.10 lined up are lined up again beside the menu, at the first start.
+- It names the bars it is not sure of, also when only the sound is too thick to tell.
 - The cap has no blue patches on its bill any more, and a ponytail comes out at the back of it. It used to float behind.
 
 ## 3.10 (2026-12-26, commit 479022e)

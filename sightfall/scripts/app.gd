@@ -82,6 +82,7 @@ var _pc_down := {}
 var _last_scan := 0.0
 var _midi_open := false
 var _renewal: Thread  # reads an old song again
+var _ear: Matcher  # lines one up again
 var _tried: Array = []  # loose files in the songs folder that were read already
 
 
@@ -382,7 +383,7 @@ func is_old(s: Dictionary) -> bool:
 ## Reads the old ones among these songs again, one after the other, beside
 ## whatever else goes on. The one that is selected goes first and fast.
 func renew(songs: Array) -> void:
-	if _renewal:
+	if _renewal or _ear:
 		return
 	var old := songs.filter(is_old)
 	while old:
@@ -406,12 +407,44 @@ func renew(songs: Array) -> void:
 			var same: bool = had.get("bars", []).size() == new.get("bars", []).size()
 			new["found"] = had.get("found", false) and same
 			new["taps"] = had.get("taps", []) if same or not had.get("found", false) else []
+			for k in ["ear", "tapped"]:
+				if had.has(k):
+					new[k] = had[k]
 		else:
 			new = had
 		new["dir"] = dir
 		new["format"] = FORMAT
 		save_song(new)
 		song_renewed.emit(new)
+	_listen_again(songs)
+
+
+## Lines up again what an older version found by listening, which it did worse.
+func _listen_again(songs: Array) -> void:
+	for old in songs.duplicate():
+		var s = read_json(old.dir.path_join("song.json")) if old.dir else null
+		if not s is Dictionary or not s.get("found", false) or s.get("ear", 1) >= Matcher.EAR:
+			continue
+		s["dir"] = old.dir
+		var sound := Recording.stream(s)
+		if sound == null:
+			continue
+		var chart := Recording.chart(s)
+		_ear = Matcher.new()
+		_ear.start(sound, chart, Recording.places(chart, Recording.ways_to_tap(chart)[-1]), s.get("tapped", []))
+		while _ear.result.is_empty():
+			await get_tree().process_frame
+		var r := _ear.result
+		_ear.stop()
+		_ear = null
+		var now = read_json(old.dir.path_join("song.json"))
+		if not now is Dictionary or now.get("taps") != s.taps:
+			continue  # It was removed or lined up meanwhile.
+		if r.get("sure", false) and r.get("taps", []).size() >= 2:
+			s["taps"] = r.taps
+		s["ear"] = Matcher.EAR
+		save_song(s)
+		song_renewed.emit(s)
 
 
 func _read_original(dir: String, fast := true) -> Variant:
@@ -426,6 +459,8 @@ func _exit_tree() -> void:
 	if _renewal:
 		SheetReader.stop = true
 		_renewal.wait_to_finish()
+	if _ear:
+		_ear.stop()
 
 
 func save_song(s: Dictionary) -> Error:

@@ -33,6 +33,7 @@ var _places: Array = []
 var _sync: Array = []
 var _state := REST
 var _found := false  # by the game, so the taps are exact
+var _hands: Array = []  # what the player tapped before the game looked
 var _finder: Matcher
 var _news := ""  # what the finder has to say
 var _wait := 0.0
@@ -60,9 +61,7 @@ var _save: Button
 func _ready() -> void:
 	Stage.show_menu()
 	Music.stop()  # the recording is what counts here
-	_chart = App.arrange(App.song, "Hard", 2)
-	if _chart.notes.is_empty():  # only chords are known
-		_chart = App.arrange(App.song, "Easy", 2)
+	_chart = Recording.chart(App.song)
 	_notes = _chart.notes
 	_player.stream = Recording.stream(App.song)
 	_player.volume_db = -7
@@ -72,6 +71,7 @@ func _ready() -> void:
 	_taps = App.song.get("taps", []).duplicate(true)
 	_found = App.song.get("found", false)
 	_read_taps()
+	_hands = (App.song.get("tapped", []) if _found else _taps).duplicate(true)
 	if _player.stream and not _found and _taps.size() < _chart.bars.size() / 4:
 		find()
 	else:
@@ -171,9 +171,10 @@ func _focus() -> void:
 ## The game looks for the song in the recording by itself.
 func find() -> void:
 	_forget()
-	var ways := Recording.ways_to_tap(_chart)
+	if not _found:
+		_hands = _taps.duplicate(true)
 	_finder = Matcher.new()
-	_finder.start(_player.stream, _chart, Recording.places(_chart, ways[-1]))
+	_finder.start(_player.stream, _chart, Recording.places(_chart, Recording.ways_to_tap(_chart)[-1]), _hands)
 	_go(FIND)
 	get_viewport().gui_release_focus()
 
@@ -203,7 +204,7 @@ func _take_result(r: Dictionary) -> void:
 		_news += " The recording ends at bar %s." % bar.call(r.end)
 	if r.doubt:
 		var list: Array = r.doubt.slice(0, 3).map(func(d): return "%s to %s" % [bar.call(d[0]), bar.call(d[1])])
-		_news += " The two may not agree at bars %s, so listen there." % " and ".join(list)
+		_news += " It is not sure of bars %s, so listen there, and tap along if the piano is off." % " and ".join(list)
 	_go(CHECK)
 	_focus()
 
@@ -501,6 +502,10 @@ func _play_along() -> void:
 func _finish() -> void:
 	App.song["taps"] = _taps
 	App.song["found"] = _found
+	App.song["ear"] = Matcher.EAR
+	App.song.erase("tapped")
+	if _found and _hands:
+		App.song["tapped"] = _hands
 	App.save_song(App.song)
 	App.settings.recording = true
 	App.save_settings()
