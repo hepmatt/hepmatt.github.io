@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher"]
 
 var failed := 0
 var ran := 0
@@ -166,6 +166,77 @@ func test_builtin_songs() -> void:
 				if s.dir == "":
 					check(a.notes.size() > 0, "%s %s hand %d has notes" % [s.title, d, h])
 				check(range(1, a.notes.size()).all(func(i): return a.notes[i].t >= a.notes[i - 1].t), "notes in order")
+
+
+## Names the chords of whole songs, where they begin and what is in them.
+func test_harmony() -> void:
+	var said := func(chords: Array) -> String: return " ".join(chords.map(func(c): return c.name))
+	var of := func(title: String) -> Array:
+		var s := song(title)
+		return Harmony.of(s, App.arrange(s, "Hard", 2).sheet.tempo)
+	var canon: Array = of.call("Canon")
+	check(said.call(canon.slice(0, 8)) == "D A Bm F♯m G D G A", "the eight chords of the Canon: " + said.call(canon.slice(0, 8)))
+	var bars: Array = App.arrange(song("Canon"), "Hard", 2).bars
+	check(canon[2].t == bars[1].t and absf(canon[2].end - canon[3].t) < 0.001 and canon[3].t > bars[1].t and canon[3].t < bars[2].t, "each from its beat to the next one")
+	var prelude: String = said.call(of.call("Prelude").slice(0, 8))
+	check(prelude == "C Dm7/C G7/B C Am/C D7/C G/B Cmaj7/B", "the bass is named where it is not the root: " + prelude)
+	check(said.call(of.call("Twinkle").slice(0, 6)) == "C F C F C G", "a tune over the chord does not change its name: " + said.call(of.call("Twinkle").slice(0, 6)))
+	check(said.call(of.call("Für").slice(0, 3)) == "Am E Am", "a tune alone is no chord")
+	for s in App.list_songs():
+		var list := Harmony.of(s, App.arrange(s, "Hard", 2).sheet.tempo)
+		check(list and range(1, list.size()).all(func(i): return list[i].t > list[i - 1].t and list[i].end > list[i].t and list[i].name != "") and list.all(func(c): return c.root in c.tones), "%s has chords, one after the other" % s.title)
+	# Written out by hand: beat, length, keys.
+	var made := func(fifths: int, count: int, parts: Array) -> Array:
+		var notes := []
+		for part in parts:
+			for m in part[2]:
+				notes.append({"b": float(part[0]), "d": float(part[1]), "m": m, "h": 0, "s": ""})
+		return Harmony.find(notes, range(count).map(func(i): return [i * 4.0, 4.0, 4.0, 1.0, i + 1]), [[0.0, fifths]])
+	var over := func(at: float, keys: Array) -> Array:  # a bass, and two halves of a chord in turns
+		var out := [[at, 2, [keys[0]]], [at + 2, 2, [keys[0]]]]
+		for i in 4:
+			out.append([at + i, 0.5, keys[1]])
+			out.append([at + i + 0.5, 0.5, keys[2]])
+		return out
+	var got: Array = made.call(-5, 4, over.call(0, [34, [58, 70], [61, 65]]) + over.call(4, [32, [56, 68], [61, 65]]) + over.call(8, [29, [56, 68], [61, 65]]) + over.call(12, [30, [58, 66], [61, 65]]))
+	check(said.call(got) == "B♭m D♭/A♭ D♭/F G♭maj7" and got.map(func(c): return c.b) == [0.0, 4.0, 8.0, 12.0], "broken chords in flats: " + said.call(got))
+	check(got[1].tones == [1, 5, 8] and got[1].bass == 8 and got[3].tones == [6, 10, 1, 5], "with their notes from the root upwards")
+	got = made.call(-2, 4, [[0, 4, [39, 51]], [4, 4, [41, 53]], [8, 4, [43, 55]], [12, 2, [46, 58]], [14, 2, [45, 57]]])
+	check(said.call(got) == "(E♭) (F) (Gm) (B♭) (F/A)" and got.all(func(c): return c.bare), "a bass alone stands for the chord of the key, in brackets: " + said.call(got))
+	got = made.call(0, 4, [[0, 4, [48, 55]], [4, 4, [57, 64]], [12, 4, [57, 64]]])
+	check(said.call(got) == "C Am Am" and got[1].end <= 8.0 and got[2].b == 12.0, "the key fills in a third, and a rest ends a chord: " + said.call(got))
+	got = made.call(0, 2, [[0, 1, [48, 60, 64, 67]], [1, 1, [43, 60, 64]], [2, 1, [48, 60, 64, 67]], [3, 1, [43, 60, 64]], [4, 1, [47, 59, 62, 67]], [5, 1, [43, 59, 62]], [6, 1, [47, 59, 62, 67]], [7, 1, [43, 59, 62]]])
+	check(got.size() == 2 and got[0].name == "C" and got[1].root == 7, "a bass that goes up and down is one chord: " + said.call(got))
+	check(made.call(0, 2, []).is_empty(), "nothing is no chord")
+	check(Harmony.key_name(10, -2) == "B♭" and Harmony.key_name(4, -5) == "E" and Harmony.key_name(5, 7) == "F", "white keys keep their letters")
+	# Printed in the sheet.
+	var g := Harmony.printed({"b": 0.0, "d": 4.0, "pos": 1, "triad": "maj", "name": "G/B"})
+	check(g.tones == [7, 11, 2] and g.bass == 11 and g.root == 7, "a chord symbol with its bass")
+	check(Harmony.printed({"b": 0.0, "d": 4.0, "pos": 3, "triad": "min", "name": "Am7"}).tones == [9, 0, 4, 7], "and one with a seventh")
+	# Bars for practice take what sounds in them.
+	var whole := App.arrange(song("Ode"), "Easy", 2)
+	whole.chords = [{"t": 0.0, "end": whole.bars[2].t, "name": "C"}, {"t": whole.bars[2].t, "end": whole.bars[3].t, "name": "G"}]
+	var part := Section.cut(whole, 1, 2)
+	check(part.chords.slice(0, 3).map(func(c): return c.name) == ["C", "G", "C"] and part.chords[0].t == 0.0 and absf(part.chords[2].t - part.period) < 0.001, "a chord that began before the bars is there from their start")
+	# On the screen.
+	var before: Dictionary = App.settings.duplicate()
+	App.song = song("Canon")
+	for how in [["Virtuoso", "Hard", true], ["Virtuoso", "Easy", false], ["Arcade", "Easy", true]]:
+		App.settings.merge({"mode": how[0], "diff": how[1], "sheet": how[2], "chords": true}, true)
+		var game: Control = load("res://scenes/game.tscn").instantiate()
+		add_child(game)
+		await get_tree().process_frame
+		check(game._band.at() == 0 and game._band.offset_top == (game._strip.offset_bottom if how[2] else game.HEADER) and Stage.clear_top == game._band.offset_bottom / game.size.y, "%s %s: the chords are under the sheet" % how.slice(0, 2))
+		game._band.now = game.chart.chords[3].t + 0.1
+		check(game._band.at() == 3 and game._band.letters(game.chart.chords[3]) == ["F♯", "A", "C♯"], "and go along with the song")
+		game.free()
+	App.settings.chords = false
+	var plain: Control = load("res://scenes/game.tscn").instantiate()
+	add_child(plain)
+	check(plain._band == null and plain.chart.chords.is_empty(), "they can be turned off")
+	plain.free()
+	App.settings.merge(before, true)
+	App.song = {}
 
 
 func test_difficulties() -> void:
@@ -390,7 +461,7 @@ func test_keeping_scores() -> void:
 			full.judge.press(n.m, n.t + 0.06 + 0.01 * (i % 3))
 		full.judge.update(n.t)
 	for i in 200:
-		full._audience.update(1.0, 1.0, 1.0, 0.1)
+		full._audience.update(1.0, 1.0, 1.0, 0.1, 0.3)
 	full.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	full.size = Vector2(1280, 660)
 	full._finish()
@@ -1059,15 +1130,29 @@ func test_career() -> void:
 	var live := Audience.new(Career.VENUES[0], 200)
 	check(live.here() == 3, "a stream starts with three viewers")
 	for i in 600:
-		live.update(0.98, 0.9, i / 600.0, 0.1)
+		live.update(0.98, 0.9, i / 600.0, 0.1, 0.2)
 	check(live.most > 190 and live.most <= 200 and live.hush > 0.95, "playing well keeps them all: %d" % live.most)
-	for i in 100:
-		live.update(0.2, 0.1, 1.0, 0.1)
+	for i in 300:
+		live.update(0.2, 0.1, 1.0, 0.1, 0.2)
 	check(live.here() < 10 and live.most > 190 and live.hush < 0.1, "and slips lose them, but the peak counts")
 	live = Audience.new(Career.VENUES[3], 500)
 	for i in 100:
-		live.update(0.2, 0.1, 0.5, 0.1)
+		live.update(0.2, 0.1, 0.5, 0.1, 0.2)
 	check(live.here() == 500 and live.most == 500, "a sold ticket stays sold")
+	# A slow song: a few notes, two of them missed, and then a long wait.
+	live = Audience.new(Career.VENUES[0], 400)
+	var mood := Mood.new([])
+	var seen := []
+	for i in 1200:
+		if i < 600 and i % 10 == 0:
+			if i < 580:
+				mood.hit({"t": i * 0.1}, 1.0)
+			else:
+				mood.miss({"t": i * 0.1})
+		live.update(mood.form, mood.heat, 0.7, 0.1, mood.judged())
+		seen.append(live.here())
+	var wait := seen.slice(610)
+	check(seen[579] > 380 and wait.max() - wait.min() <= 4 and seen[610] > 330, "nobody comes or goes while there is nothing to play: %d, then %d to %d" % [seen[579], wait.min(), wait.max()])
 
 
 ## They talk while it goes badly, listen while it goes well, and clap at the end.
@@ -1088,7 +1173,7 @@ func test_crowd() -> void:
 	crowd.listen(live)
 	var after := func(form: float, practice: bool) -> float:
 		for i in 80:
-			live.update(form, form, 0.5, 0.1)
+			live.update(form, form, 0.5, 0.1, 0.2)
 			crowd.hear(practice, 0.1)
 			crowd.live(Vector3.ZERO, form, 0.1)
 		return crowd._talk.volume_db if crowd._talk.playing else -99.0

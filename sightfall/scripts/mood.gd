@@ -17,6 +17,7 @@ var form: float:
 var _heat := 0.0
 var _form := START
 var _together := {}
+var _judged := 0.0
 
 
 ## A chord counts once, however many keys it has.
@@ -26,6 +27,7 @@ func _init(notes: Array) -> void:
 
 
 func hit(note: Dictionary, credit: float) -> void:
+	_judged += _share(note)
 	_heat = minf(1.0, _heat + BUILD * credit * _share(note))
 	_form = lerpf(_form, credit, MEMORY * _share(note))
 
@@ -51,7 +53,15 @@ func update(delta: float) -> void:
 	heat = lerpf(heat, _heat * (1.0 - 0.6 * rough), 1.0 - exp(-delta * 1.8))
 
 
+## How many notes were hit or missed since this was last asked.
+func judged() -> float:
+	var out := _judged
+	_judged = 0.0
+	return out
+
+
 func _slip(share: float) -> void:
+	_judged += share
 	_heat *= 1.0 - COOL * share
 	_form = lerpf(_form, 0.0, MEMORY * share)
 

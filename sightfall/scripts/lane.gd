@@ -172,7 +172,7 @@ func _build_keys() -> void:
 		_board.add_child(pivot)
 		_keys[m] = {"node": pivot, "mat": look, "press": 0.0}
 		if _colorful:
-			_add_inlay(pivot, _letter_color(m), dark, steps)
+			_add_inlay(pivot, letter_color(m), dark, steps)
 		if App.settings.hide_letters or (dark and _unit < 0.8):
 			continue
 		var name_ := _label(pivot, _names[m % 12])
@@ -245,11 +245,11 @@ func spot(midi: int) -> Vector2:
 
 
 func color_of(n: Dictionary) -> Color:
-	return _letter_color(n.m) if _colorful else App.PILL_COLORS[n.h]
+	return letter_color(n.m) if _colorful else App.PILL_COLORS[n.h]
 
 
 ## A key and its notes always agree, even where a song spells them two ways.
-func _letter_color(midi: int) -> Color:
+func letter_color(midi: int) -> Color:
 	return App.LETTER_COLORS[_names[midi % 12][0]]
 
 
@@ -342,7 +342,7 @@ func _write(i: int, text: String, at: Vector3, tall: float, strength: float) -> 
 
 
 ## Thin brass frets mark the bars, with the bar number beside them.
-func show_bars(bars: Array, from: int, now: float, view: float, names: Dictionary) -> void:
+func show_bars(bars: Array, from: int, now: float, view: float) -> void:
 	var used := 0
 	for i in range(maxi(from, 0), bars.size()):
 		var z: float = -(bars[i].t - now) * REACH / view
@@ -356,7 +356,7 @@ func show_bars(bars: Array, from: int, now: float, view: float, names: Dictionar
 		_frets[used].position = Vector3(0, 0.015, z)
 		_frets[used].scale.x = width
 		_bar_names[used].visible = true
-		_bar_names[used].text = names.get(i, str(bars[i].n) if bars[i].n else "")
+		_bar_names[used].text = str(bars[i].n) if bars[i].n else ""
 		_bar_names[used].position = Vector3(-width / 2 + 0.12, 0.02, z - 0.12)
 		used += 1
 	for i in range(used, _frets.size()):

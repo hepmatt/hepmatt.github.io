@@ -340,6 +340,14 @@ func webcam() -> Vector2:
 	return _camera.unproject_position(_band.to_global(_look().webcam))
 
 
+## The right edge of the lane on the screen, this share of its length away from
+## the keys, and how many pixels a unit takes there.
+func beside_lane(share: float) -> Vector3:
+	var at := lane.to_global(Vector3(lane.width / 2, 0.0, -share * Lane.REACH))
+	var here := _camera.unproject_position(at)
+	return Vector3(here.x, here.y, here.distance_to(_camera.unproject_position(at + _camera.global_basis.x)))
+
+
 func _play_along() -> void:
 	Music.play(App.song)
 	_perform(Music.notes)

@@ -85,6 +85,14 @@ After a song, the report offers the bars that went worst. Practice earns no mone
 
 The staff across the top shows what you are playing, in step with the falling notes: the orange line is now. Notes take their color when you hit them. The game writes this staff itself from the notes, so it shows the version you picked, and small details such as slurs and fingering from the original sheet are not on it. It can be switched off in Settings.
 
+## The chords
+
+Under the staff stands the name of every chord, from the beat where it begins to the beat where it ends, with its notes. The small keyboard on the left lights up the keys of the chord that is on now. The same names come down beside the lane, with the notes they begin with, so you see a change coming.
+
+The game finds the chords in the notes of the sheet, or takes the symbols that are printed there. In Arcade and in Virtuoso Hard they are those of the whole song, with sevenths and with the bass where it is another note: D♭/A♭ is a D♭ chord over an A♭. In Virtuoso Easy and Medium they are the plain chords you play, so Easy is the place to learn them. A name in brackets is a guess, because the sheet has only one bass note there. (Gm) is the chord that the key of the song has on G.
+
+**Name the chords** in Settings turns them off. With **Hide the letters** on, only the names are left, and you find the keys yourself.
+
 ## Train scales
 
 Choose **Train scales**, a root, a kind of scale and a hand. Three runs in a row without a mistake, at the same speed, and the scale counts as learned. That opens the patterns: thirds, groups of four and broken chords. Major and minor scales show a common fingering on the notes.
@@ -145,7 +153,7 @@ You start in your bedroom, in front of a webcam. Five places lie ahead, each wit
 | **Marigold Hall**, a concert hall | $1,000 to $8,000 | 650 seats, sold out |
 | **The Halfmoon Bowl**, under the open sky | $8,000 to $60,000 | nowhere further up |
 
-- **How many are there** stands under the meter, and beside a red LIVE sign while you stream. A stream starts with three viewers, and more come in while you play well. Playing well also makes you known, so the next stream finds more people. The room fills up with them, row by row.
+- **How many are there** stands under the meter, and beside a red LIVE sign while you stream. A stream starts with three viewers, and more come in while you play well. They judge by the notes you play, so nobody comes or goes while the song has nothing for you to play. Playing well also makes you known, so the next stream finds more people. The room fills up with them, row by row.
 - **Pay** goes by how well you play. A poor show still pays the least of the range. A very short piece, a low speed and a song you played there just before pay less. Virtuoso pays a little more than Arcade.
 - **Moving on:** the report tells you when the next place wants you. **Playing at**, on the first screen, is where you choose among the places that are open. You can always go back.
 - **Live is live.** Everywhere but in your bedroom a song plays at full speed, and nobody waits for you. In the bedroom you can slow it down or turn on **Wait for me** as before. **Practice at home**, on the song panel, takes you there, and your speed is still set the way you left it. Scales and **Practice bars** are practice, so they keep their own speed wherever you are.
@@ -249,6 +257,8 @@ What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGEL
 | `scripts/scores.gd`, `rank_bar.gd`, `score_board.gd` | Best scores and the rank: the rules, the bar, the table |
 | `scripts/judge.gd` | Which key press counts for which note |
 | `scripts/arranger.gd` | Chords, hands, and what each mode and level asks for |
+| `scripts/harmony.gd` | Finds the chords in the notes and names them |
+| `scripts/chord_band.gd`, `chord_tags.gd` | The chords under the staff and beside the lane |
 | `scripts/pdf_text.gd` | Text and pictures out of a PDF |
 | `scripts/sheet_reader.gd` | Notes out of pictures of sheet music |
 | `scripts/music_xml.gd`, `midi_file.gd`, `chord_sheet.gd` | The other formats |

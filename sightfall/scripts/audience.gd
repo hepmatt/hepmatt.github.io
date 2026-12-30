@@ -12,8 +12,9 @@ const FEW := 3
 const NOTED := 0.6  # the share of the piece after which everyone has noticed
 const GREAT_FROM := 80  # percent, as the report shows it
 const POOR_BELOW := 50
-const COME := 0.9  # how quickly people tune in, and out again
-const GO := 0.4
+const COME := 0.12  # how far one note moves the count to where it is going, up
+const GO := 0.07  # and down
+const SETTLE := 1.6  # how quickly the shown count follows
 
 var venue := {}
 var draw := 0  # how many could be listening
@@ -23,6 +24,7 @@ var verdict := -1  # once it is over
 var claps := 0.0  # how many of them applaud, 1 all
 
 var _here := 0.0
+var _mind := 0.0  # how many the last note left watching
 var _clock := 0.0
 
 
@@ -30,6 +32,7 @@ func _init(place: Dictionary, come: int) -> void:
 	venue = place
 	draw = come
 	_here = draw if venue.has("seats") else minf(FEW, draw)
+	_mind = _here
 	most = here()
 
 
@@ -43,16 +46,18 @@ func here() -> int:
 
 
 ## form is how the last several notes went, see Mood. done is the share of the
-## piece that is over.
-func update(form: float, heat: float, done: float, delta: float) -> void:
+## piece that is over, and played how many notes were hit or missed since the
+## last time. Only those change anybody's mind: while there is nothing to play,
+## the count stays where it is, but for the two or three who come and go.
+func update(form: float, heat: float, done: float, delta: float, played: float) -> void:
 	hush = lerpf(hush, smoothstep(0.35, 0.85, form) * lerpf(0.45, 1.0, smoothstep(0.1, 0.7, heat)), 1.0 - exp(-delta * 0.9))
 	if not venue.has("seats"):
 		var few := minf(FEW, draw)
 		var goal := few + (draw - few) * smoothstep(-0.12, NOTED, done) * smoothstep(0.3, 0.9, form)
-		# Somebody always comes or goes, even when all is well.
+		_mind = lerpf(_mind, goal, 1.0 - pow(1.0 - (COME if goal > _mind else GO), played))
 		_clock += delta
-		goal = few + (goal - few) * (0.985 + 0.010 * sin(_clock * 0.9) + 0.005 * sin(_clock * 2.3))
-		_here = lerpf(_here, goal, 1.0 - exp(-delta * (COME if goal > _here else GO)))
+		var away := minf(3.0, (_mind - few) * 0.03) * absf(sin(_clock * 0.31) * sin(_clock * 0.83))
+		_here = lerpf(_here, _mind - away, 1.0 - exp(-delta * SETTLE))
 	most = maxi(most, here())
 
 

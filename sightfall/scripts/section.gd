@@ -56,8 +56,11 @@ static func cut(chart: Dictionary, from: int, to: int) -> Dictionary:
 				c.hold = minf(c.get("hold", c.d), t + span + 0.3 - c.t)
 				part[1].append(c)
 		for c in chart.chords:
-			if c.t > t0 - 0.01 and c.t < t0 + span - 0.01:
-				out.chords.append({"t": c.t + t - t0, "name": c.name})
+			if c.end > t0 + 0.01 and c.t < t0 + span - 0.01:
+				var part: Dictionary = c.duplicate()
+				part.t = maxf(c.t, t0) + t - t0
+				part.end = minf(c.end, t0 + span) + t - t0
+				out.chords.append(part)
 		for i in range(from, to + 1):
 			out.bars.append({"t": chart.bars[i].t + t - t0, "n": chart.bars[i].n})
 			out.sheet.bars.append([bars[i][0] + b - b0] + bars[i].slice(1))

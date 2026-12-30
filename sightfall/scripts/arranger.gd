@@ -21,7 +21,8 @@ const KINDS := [
 
 ## Returns {notes, rest, chords, bars, length, fold}, with times in seconds.
 ## rest holds the written notes the player is not responsible for. fold says
-## that a key counts in any octave. A note's o is the pitch it has in the song,
+## that a key counts in any octave. chords are the plain ones that the easier
+## levels play, see Harmony for those of the whole song. A note's o is the pitch it has in the song,
 ## and side the hand it was written for where h no longer says so. force is how
 ## hard it is struck when the game plays it, and hold how long it sounds then.
 static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high := 108, arcade := false) -> Dictionary:
@@ -50,14 +51,13 @@ static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high 
 	var rest := written.filter(func(n): return not used.has("%.3f:%d" % [n.b, n.m]))
 	var out := {"notes": _finish(play, tempo, low, high), "rest": _finish(rest, tempo, 21, 108), "chords": [], "bars": [], "length": 0.0, "fold": arcade,
 		"sheet": {"bars": score.bars, "keys": score.keys, "tempo": tempo, "swing": score.get("swing", false)}}
-	for c in chords:
-		out.chords.append({"t": seconds(tempo, c.b), "name": c.name})
+	out.chords = Harmony.plain(chords, tempo)
 	for b in score.bars:
 		out.bars.append({"t": seconds(tempo, b[0]), "n": int(b[4])})
 	for n in out.notes + out.rest:
 		out.length = maxf(out.length, n.t + n.d)
 	_touch(out.notes + out.rest, out.bars)
-	_pedal(out.notes + out.rest, out.bars + out.chords, out.length)
+	_pedal(out.notes + out.rest, out.bars + chords.map(func(c): return {"t": seconds(tempo, c.b)}), out.length)
 	return out
 
 

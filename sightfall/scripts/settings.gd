@@ -13,7 +13,7 @@ func _ready() -> void:
 	center.add_child(panel)
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 900
-	col.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 8)
 	panel.add_child(col)
 	col.add_child(App.label("Settings", 38, App.IVORY, App.display))
 	var top := HBoxContainer.new()
@@ -42,6 +42,7 @@ func _ready() -> void:
 	var switches := _grid(col)
 	_switch(switches, "Hide the letters, to test yourself", "hide_letters")
 	_switch(switches, "Show the sheet music on top", "sheet")
+	_switch(switches, "Name the chords", "chords")
 	_switch(switches, "Fire follows my playing", "background")
 	_switch(switches, "Show all my keys in Virtuoso", "all_keys")
 	_switch(col, "Play my notes through this computer. Turn off if the piano makes its own sound.", "own_sound")
@@ -63,7 +64,7 @@ func _grid(col: Control) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 32)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("v_separation", 6)
 	col.add_child(grid)
 	return grid
 

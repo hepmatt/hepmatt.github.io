@@ -13,6 +13,7 @@ const KEY_ROWS := {1: [10, 7, 11, 8, 5, 9, 6], -1: [6, 9, 5, 8, 4, 7, 3]}
 
 var now := 0.0
 var colorful := false  # played notes take the color of their letter
+var line_from := 0.0  # how far from the left the line is at least
 
 var _music := {}
 var _notes: Array = []
@@ -40,6 +41,15 @@ func setup(notes: Array, sheet: Dictionary, hand: int, room: float) -> void:
 	gaps.sort()
 	_speed = clampf(34.0 / (gaps[gaps.size() / 8] if gaps else 1.0), 70, 240)
 	_fit(room)
+
+
+## Where the notes cross into the past, and how many pixels a second is wide.
+func line() -> float:
+	return _line
+
+
+func speed() -> float:
+	return _speed
 
 
 func written() -> Dictionary:
@@ -100,7 +110,7 @@ func _draw() -> void:
 		return
 	var lead: Dictionary = _music.bars[_bar]
 	var edge := _front(lead)
-	_line = edge + 56
+	_line = maxf(edge + 56, line_from)
 	_draw_staves(0, size.x)
 	draw_rect(Rect2(_line - 9, 0, 18, size.y), Color(App.FELT, 0.10))
 	var from := now - (_line - edge) / _speed - 1.0

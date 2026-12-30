@@ -34,14 +34,15 @@ var _first := 0
 var _word := ""
 var _word_color := App.IVORY
 var _word_age := 9.0
-var _word_y := 520.0
+var _word_at := Vector2(20, 520)
 var _overlay: Control
 var _recording := AudioStreamPlayer.new()
 var _sync: Array = []
 var _names := {}
 var _mood: Mood
 var _bar_at := 0
-var _chord_names := {}  # bar number in the chart -> the chord it starts with
+var _band: ChordBand  # the names of the chords, or null
+var _tags: ChordTags
 var _wrong_at: Array = []
 var _wrong_keys: Array = []  # {"t", "m"} for the report
 var _key_names: Array = []  # what is written on the twelve keys
@@ -77,6 +78,10 @@ func _ready() -> void:
 		chart = App.arrange(App.song, "Medium", 2, "Arcade")
 	else:
 		chart = App.arrange(App.song, App.settings.diff, App.settings.hand, App.settings.mode)
+	if t or not App.settings.chords:
+		chart.chords = []
+	elif App.settings.mode == "Arcade" or App.settings.diff == "Hard":
+		chart.chords = Harmony.of(App.song, chart.sheet.tempo)
 	var whole := chart
 	if App.section and not t and not _clip:
 		_part = App.section
@@ -109,23 +114,33 @@ func _ready() -> void:
 		add_child(_strip)
 		var hand: int = 0 if _fold else App.settings.hand
 		_strip.colorful = _fold
-		_strip.setup(judge.notes, chart.sheet, hand, 172.0 if hand == 2 else 112.0)
+		_strip.line_from = ChordBand.LINE if chart.chords else 0.0
+		_strip.setup(judge.notes, chart.sheet, hand, (172.0 if hand == 2 else 112.0) - (22.0 if chart.chords else 0.0))
 		_strip.position.y = HEADER
 		_strip.set_anchors_and_offsets_preset(PRESET_TOP_WIDE, PRESET_MODE_KEEP_HEIGHT)
 		_strip.offset_top = HEADER
 		_strip.offset_bottom = HEADER + _strip.custom_minimum_size.y
+	var top: float = _strip.offset_bottom if _strip else HEADER
+	_key_names = Theory.key_names(chart.notes, int(chart.sheet.keys[0][1]) if chart.sheet.keys else 0)
+	if chart.chords:
+		_tags = ChordTags.new(chart.chords)
+		add_child(_tags)
+		_band = ChordBand.new(chart.chords, _key_names, _strip, _fold)
+		add_child(_band)
+		_band.set_anchors_and_offsets_preset(PRESET_TOP_WIDE, PRESET_MODE_KEEP_HEIGHT)
+		_band.offset_top = top
+		top += ChordBand.TALL
+		_band.offset_bottom = top
 	_pick_range()
 	_pick_view()
-	_name_chords()
-	Stage.clear_top = (_strip.offset_bottom if _strip else HEADER) / size.y
+	Stage.clear_top = top / size.y
 	if not App.demo and not waiting and not t and not _part:
 		_audience = Audience.new(Career.venue(App.scores), Career.draw(App.scores, Career.at(App.scores)))
-	_key_names = Theory.key_names(chart.notes, int(chart.sheet.keys[0][1]) if chart.sheet.keys else 0)
 	Stage.show_song(_low, _high, _key_names, _fold, _mood, chart.notes + chart.rest, _audience)
 	if not App.demo:
 		_meter = Meter.new(judge, _audience)
-		_meter.position = Vector2(20, (_strip.offset_bottom if _strip else HEADER) + 18)
-		_word_y = _meter.position.y + _meter.size.y + 34
+		_meter.position = Vector2(20, top + (18 if not _band else 10))
+		_word_at = Vector2(20, _meter.position.y + _meter.size.y + 34)
 		add_child(_meter)
 	add_child(_click)
 	if _part:
@@ -133,12 +148,14 @@ func _ready() -> void:
 		if not App.demo:
 			_turn_list = TurnList.new()
 			_turn_list.position = _meter.position + Vector2(0, _meter.size.y + 10)
-			_word_y = _turn_list.position.y + _turn_list.size.y + 34
+			_word_at = Vector2(20, _turn_list.position.y + _turn_list.size.y + 34)
 			add_child(_turn_list)
+	if _meter and _word_at.y > size.y - 90:  # there it would be on the keys
+		_word_at = _meter.position + Vector2(_meter.size.x + 14, 30)
 	if _audience and _audience.venue.has("live"):
 		_reactions = Reactions.new(judge, _audience)
 		_reactions.in_key(int(chart.sheet.keys[-1][1]) if chart.sheet.keys else 0)
-		_reactions.top = _strip.offset_bottom if _strip else HEADER
+		_reactions.top = top
 		add_child(_reactions)
 	add_child(_recording)
 	if _recording.stream:
@@ -167,7 +184,7 @@ func _begin_clip() -> void:
 			_mood.miss(n)
 	for i in 80:
 		_mood.update(0.1)
-		_audience.update(_mood.form, _mood.heat, now / chart.length, 0.1)
+		_audience.update(_mood.form, _mood.heat, now / chart.length, 0.1, _mood.judged())
 
 
 ## Hits this share of the notes, spread evenly, and leaves out the others.
@@ -227,18 +244,6 @@ func _close_prompt() -> void:
 	_overlay = null
 
 
-## The chord a bar starts with, written beside the lane next to its number.
-func _name_chords() -> void:
-	if App.settings.diff == "Hard" or App.training or _fold:
-		return
-	var k := 0
-	for c in chart.chords:
-		while k + 1 < chart.bars.size() and chart.bars[k + 1].t <= c.t + 0.01:
-			k += 1
-		if k < chart.bars.size() and not _chord_names.has(k):
-			_chord_names[k] = "%d  %s" % [chart.bars[k].n, c.name]
-
-
 ## Shows whole octaves around the piece where they fit, three at least.
 ## Arcade is the one octave from middle C.
 func _pick_range() -> void:
@@ -287,12 +292,15 @@ func _process(delta: float) -> void:
 	if not over and not get_tree().paused:
 		_advance(delta)
 	if _audience and not over:
-		_audience.update(_mood.form, _mood.heat, _done(), delta)
+		_audience.update(_mood.form, _mood.heat, _done(), delta, _mood.judged())
 	_word_age += delta
 	_switch.text = ("Running slowly? " if Stage.slow and not Stage.practice else "") + App.other_view() + " view (V)"
 	_guide_stage(delta)
 	if _strip:
 		_strip.now = now
+	if _band:
+		_band.now = now
+		_tags.show_from(_band.at(), now, _view)
 	for m in _glow.keys():
 		_glow[m].a -= delta * 3.0
 		if _glow[m].a <= 0:
@@ -319,7 +327,7 @@ func _guide_stage(delta: float) -> void:
 			due[n.m] = Stage.lane.color_of(n).srgb_to_linear()
 	Stage.now = now
 	Stage.lane.show_notes(judge.notes, _first, now, _view, _down)
-	Stage.lane.show_bars(chart.bars, _bar_at, now, _view, _chord_names)
+	Stage.lane.show_bars(chart.bars, _bar_at, now, _view)
 	Stage.lane.show_keys(_down, due, _glow, delta)
 
 
@@ -556,7 +564,7 @@ func _hear_verdict() -> void:
 		_reactions.finish()
 	if _audience.verdict == Audience.GREAT and _audience.venue.has("fireworks"):
 		_finale = Stage.show_finale(clampf(inverse_lerp(Audience.GREAT_FROM, 100, judge.accuracy() * 100), 0.0, 1.0), _audience.house())
-		for part in [_strip, _meter, _switch]:
+		for part in [_strip, _band, _tags, _meter, _switch]:
 			if part:
 				part.visible = false
 
@@ -789,7 +797,7 @@ func _draw() -> void:
 	_draw_header()
 	if _word_age < 0.7:
 		var a := clampf(1.6 - _word_age / 0.45, 0, 1)
-		_text(Vector2(20, _word_y), _word, 24, Color(_word_color, a), App.display)
+		_text(_word_at, _word, 24, Color(_word_color, a), App.display)
 	if _part and not over:
 		if Section.counting(chart, now) and _tick_at > 0:
 			_text(Vector2(0, size.y * 0.5), str(chart.ticks[_tick_at - 1].left), 110, App.IVORY, App.display, HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.8)
