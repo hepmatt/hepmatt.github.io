@@ -4,7 +4,7 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## 3.12 (2026-12-30, commit XXXXXXX)
+## 3.12 (2026-12-30, commit bd0967a)
 - The chords have names now. Under the staff stands every chord from the beat where it begins to where it ends, with its notes, and a small keyboard lights up the keys of the one that is on. The names come down beside the lane as well, so you see each change before it is due. The game finds the chords in the notes of the sheet, in all modes and in bars you practice. Name the chords in Settings turns it off, and with Hide the letters on only the names are left.
 - The number of viewers follows the notes you play and nothing else. It used to run on toward a new number for seconds after the last note, so that it swung up or down while there was nothing to play, most of all in slow songs. One missed note also counts for less.
 
