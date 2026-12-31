@@ -4,7 +4,7 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## 3.13.1 (2026-12-31, commit PENDING)
+## 3.13.1 (2026-12-31, commit e37d176)
 - The man's arms have a normal size. They were thick, and the sleeves of the suit stood off them like balloons. All sleeves of both performers lie closer now.
 
 ## 3.13 (2026-12-31, commit 513eb16)
