@@ -175,7 +175,7 @@ func test_builtin_songs() -> void:
 	var elise := song("Für Elise")
 	check(elise.bars.size() == 18, "first and second endings are played out")
 	for s in App.list_songs():
-		for d in App.DIFFS:
+		for d in App.DIFFS.Virtuoso:
 			for h in 3:
 				var a := App.arrange(s, d, h)
 				if s.dir == "":
@@ -282,29 +282,43 @@ func test_arcade() -> void:
 	var ode := song("Ode")
 	check(names(App.arrange(ode, "Easy", 2, "Arcade").notes.slice(0, 4)) == "E4 E4 F4 G4", "Arcade starts with the tune")
 	for s in App.list_songs().filter(func(x): return x.dir == ""):
-		var sizes := []
-		for d in App.DIFFS:
+		var moments := {}
+		var twos := {}
+		var sizes := {}
+		var all := App.arrange(s, "Hard", 2)
+		for d in App.DIFFS.Arcade:
 			var a := App.arrange(s, d, 2, "Arcade")
 			var what := "%s, Arcade %s" % [s.title, d]
 			check(a.fold and a.notes.all(func(n): return n.m >= 60 and n.m <= 71 and posmod(n.m - n.o, 12) == 0), what + " keeps the letters in one octave")
 			check(a.notes.all(func(n): return n.h == 0), what + " has no hands")
 			var ends := {}
 			var clear := true
-			var most := 0
-			for i in a.notes.size():
-				var n: Dictionary = a.notes[i]
+			var times := []
+			var keys := []
+			for n in a.notes:
 				clear = clear and n.t > ends.get(n.m, -1.0)
 				ends[n.m] = n.t + n.d
-				most = maxi(most, a.notes.filter(func(x): return absf(x.t - n.t) < 0.02).size())
+				if times.is_empty() or n.t - times[-1] > 0.02:
+					times.append(n.t)
+					keys.append(0)
+				keys[-1] += 1
 			check(clear, what + " never has two notes on one key at once")
-			check(d == "Hard" or most <= (1 if d == "Easy" else 2), what + " asks for few keys at once")
-			if d == "Easy":
-				check(range(1, a.notes.size()).all(func(i): return a.notes[i].t - a.notes[i - 1].t > 0.25), what + " leaves time between notes")
-			sizes.append(a.notes.size())
-			var all := App.arrange(s, "Hard", 2)
-			check(d != "Hard" or a.notes.size() + a.rest.size() == all.notes.size(), what + " plays the whole song between player and game")
-		print("%-34s %s" % [s.title, sizes])
-		check(sizes[0] < sizes[1] and sizes[1] <= sizes[2], s.title + ": every level has more to play")
+			var nearest: float = range(1, times.size()).map(func(i): return times[i] - times[i - 1]).min()
+			if d == "Easy" or d == "Medium":
+				check(keys.max() == 1 and range(1, a.notes.size()).all(func(i): return a.notes[i].t >= a.notes[i - 1].t + a.notes[i - 1].d - 0.001), what + " asks for one key at a time")
+			if d == "Hard":
+				check(keys.max() == 2, what + " asks for two keys at most")
+			if d != "Expert":
+				check(nearest > (0.25 if d == "Easy" else 0.18), what + " leaves time between notes: %.2f" % nearest)
+			else:
+				check(a.notes.size() + a.rest.size() == all.notes.size(), what + " plays the whole song between player and game")
+			moments[d] = times.size()
+			twos[d] = keys.filter(func(k): return k > 1).size()
+			sizes[d] = a.notes.size()
+		print("%-34s %s, %d and %d moments with two keys" % [s.title, sizes.values(), twos.Hard, twos.Expert])
+		check(moments.Easy <= moments.Medium and moments.Medium == moments.Hard and moments.Hard <= moments.Expert, s.title + ": every level has more to play: %s" % moments)
+		check(moments.Medium >= 0.7 * moments.Expert, s.title + ": Medium has almost every note: %s" % moments)
+		check(twos.Hard * 20 >= moments.Hard and (sizes.Hard <= sizes.Expert or twos.Expert < 0.1 * moments.Expert), s.title + ": Hard has a second key now and then, and adds none that the song has not, unless it has next to none")
 
 
 func test_keyboard_size() -> void:
@@ -433,6 +447,12 @@ func test_scores() -> void:
 	check(Scores.rank(Scores.step(0)) == "Beginner I" and Scores.rank(Scores.step(4999)) == "Beginner I" and Scores.rank(Scores.step(5000)) == "Beginner II", "the first ranks")
 	check(Scores.rank(Scores.step(30000)) == "Student I" and Scores.rank(Scores.step(9e9)) == "Maestro III", "and the others")
 	check(Scores.STEPS.size() == Scores.RANKS.size() * 3, "three steps for every rank")
+	# Arcade Hard is Expert since there are four levels.
+	var old := {"total": 500, "songs": {"Ode": {"Arcade Hard": {"100": {"score": 9, "accuracy": 1.0, "streak": 1, "notes": 101, "runs": 2}}, "Arcade Medium": {}, "Virtuoso Hard, both hands": {}}}}
+	check(Scores.open(old) and old.songs.Ode.keys() == ["Arcade Medium", "Virtuoso Hard, both hands", "Arcade Expert"] and Scores.best(old, "Ode", "Arcade Expert", 100, 101).score == 9 and old.total == 500, "results on Hard move to Expert")
+	Scores.add(old, "Ode", "Arcade Hard", 100, run.call(5, 1.0))
+	check(not Scores.open(old) and old.songs.Ode.has("Arcade Hard") and int(old.songs.Ode["Arcade Expert"]["100"].score) == 9, "once")
+	check(not Scores.open({}), "and somebody new has nothing to move")
 	check(Scores.points(13375) == "13,375" and Scores.points(950) == "950" and Scores.points(1234567) == "1,234,567", "points are easy to read")
 
 
@@ -524,7 +544,9 @@ func test_chord_sheets() -> void:
 		var a := App.arrange(s, "Easy", 2)
 		check(a.notes.size() == 36, "chord sheets play on Easy")
 		check(App.arrange(s, "Easy", 2, "Arcade").notes.size() == 9, "and one root at a time in Arcade")
-		check(App.arrange(s, "Medium", 2, "Arcade").notes.size() == 27, "and plain chords on Medium there")
+		var broken: Array = App.arrange(s, "Medium", 2, "Arcade").notes
+		check(broken.size() == 36 and range(1, 36).all(func(i): return broken[i].t > broken[i - 1].t) and names(broken.slice(0, 4)) == "C4 E4 G4 E4", "one key of the chord after the other on Medium there: %d, %s" % [broken.size(), names(broken.slice(0, 4))])
+		check(App.arrange(s, "Hard", 2, "Arcade").notes.size() == 27 and App.arrange(s, "Expert", 2, "Arcade").notes.is_empty(), "plain chords on Hard, and nothing for Expert")
 		check(App.arrange(s, "Hard", 2).notes.is_empty(), "and hold nothing for Hard")
 	var pro = ChordSheet.read("[G]Words and [Em7]more words here\n[D]again")
 	check(pro is Dictionary and pro.chords.size() == 3, "chords in brackets")
@@ -1136,7 +1158,7 @@ func test_scales() -> void:
 
 func test_engraver() -> void:
 	for s in App.list_songs():
-		for d in App.DIFFS:
+		for d in App.DIFFS.Virtuoso:
 			var a := App.arrange(s, d, 2)
 			var w := Engraver.write(a.notes, a.sheet)
 			var seen := {}
@@ -1874,6 +1896,16 @@ func test_players() -> void:
 	check(App.signed_in and App.player.name == "Ann" and App.scores.total == 40000, "one player with a name is not asked again")
 	check(FileAccess.get_file_as_string(App.scores_path) == old and App.read_json("user://test_settings_before_players.json").look.Top == "Hibiscus shirt", "the old files are still there")
 	check(not App.read_json(App.settings_path).has("look") and App.read_json(App.settings_path).player == App.player.id, "the computer's settings are only that")
+	# Somebody who played Arcade Hard when it was the last level goes on with the same notes.
+	var kept := App.player
+	App.load_player(Roster.add(App.players_dir, "Cleo", {"total": 90, "songs": {"Ode|": {"Arcade Hard": {"100": {"score": 90, "accuracy": 0.9, "streak": 20, "notes": 101, "runs": 3}}}}}, {"mode": "Arcade", "diff": "Hard"}))
+	check(App.settings.diff == "Expert" and Scores.fastest(App.scores, "Ode|", "Arcade Expert").score == 90 and App.scores.total == 90, "Arcade Hard has become Expert")
+	App.settings.diff = "Hard"
+	App.save_settings()
+	App.load_player(on_disk())
+	check(App.settings.diff == "Hard" and Scores.fastest(App.scores, "Ode|", "Arcade Expert").score == 90, "once, and not when they choose the new Hard")
+	DirAccess.remove_absolute(App.players_dir.path_join(App.player.id + ".json"))
+	App.load_player(Roster.all(App.players_dir).filter(func(p): return p.id == kept.id)[0])
 	# Somebody else.
 	var ben := Roster.add(App.players_dir, "Ben")
 	App.sign_in(ben)

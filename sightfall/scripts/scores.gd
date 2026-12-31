@@ -12,6 +12,19 @@ const STEPS := [0, 5000, 15000, 30000, 50000, 80000, 120000, 180000, 260000, 360
 const REPLAY := 0.25
 
 
+## Arcade had three levels once. What was Hard then is Expert now, with the same
+## notes, so its results go there. Returns whether they were from before that.
+static func open(data: Dictionary) -> bool:
+	var before: bool = data.has("songs") and int(data.get("levels", 3)) < 4
+	if before:
+		for song in data.songs.values():
+			if song.has("Arcade Hard"):
+				song["Arcade Expert"] = song["Arcade Hard"]
+				song.erase("Arcade Hard")
+	data["levels"] = 4
+	return before
+
+
 static func song_key(song: Dictionary) -> String:
 	return "%s|%s" % [song.title, song.get("composer", "")]
 

@@ -4,6 +4,11 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## 3.15 (2026-12-31, commit XXXXXXX)
+- Arcade has four levels. Easy is as it was. Medium has almost every note of the song, but only one key at a time. Hard adds a second key on the beats. Expert has every note, which is what Hard was.
+- Your best results on Arcade Hard are under Expert now, because the notes are the same. Rank, money and places stay as they are. Medium has other notes than before, so a first run there counts as a new one.
+- A performance on Expert pays what Hard paid.
+
 ## 3.14.1 (2026-12-31, commit b8ffca1)
 - Movement is even. The game drew 60 frames a second, but some came 45 ms apart instead of 17. It now keeps to the rate of the screen it is on.
 - The hairline, the brows and the lashes fade softly into the skin.

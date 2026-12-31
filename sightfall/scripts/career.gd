@@ -33,7 +33,7 @@ const OFFERS := ["", "A bar saw your stream. The Sticky Key has a piano, a small
 const POOR := 0.5
 const GREAT := 0.95
 ## Harder ways to play impress a little more.
-const LEVEL := {"Arcade": {"Easy": 0.8, "Medium": 0.9, "Hard": 1.0}, "Virtuoso": {"Easy": 0.9, "Medium": 1.05, "Hard": 1.2}}
+const LEVEL := {"Arcade": {"Easy": 0.8, "Medium": 0.9, "Hard": 0.95, "Expert": 1.0}, "Virtuoso": {"Easy": 0.9, "Medium": 1.05, "Hard": 1.2}}
 ## What a piece still counts for when the same people heard it a moment ago.
 const AGAIN := 0.5
 const REMEMBER := 2  # performances

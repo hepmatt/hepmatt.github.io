@@ -2,7 +2,8 @@ extends Control
 ## Every song with the best result in each mode and level. A cell leads to the
 ## song, set up that way.
 
-const CELL := Vector2(136, 54)
+const CELL := Vector2(122, 54)
+const GAP := 6
 
 
 func _ready() -> void:
@@ -41,28 +42,28 @@ func _ready() -> void:
 
 func _line() -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", GAP)
 	return row
 
 
 func _name(text: String, px: int, color: Color) -> Label:
 	var l := App.label(text, px, color)
-	l.custom_minimum_size = Vector2(266, 0)
+	l.custom_minimum_size = Vector2(236, 0)
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.size_flags_vertical = SIZE_SHRINK_CENTER
 	return l
 
 
-## The modes, each over its three levels.
+## The modes, each over its levels.
 func _heads() -> VBoxContainer:
 	var both := VBoxContainer.new()
 	both.add_theme_constant_override("separation", 0)
-	for heads in [App.MODES, App.DIFFS + App.DIFFS]:
+	for heads in [App.MODES, App.DIFFS.Arcade + App.DIFFS.Virtuoso]:
 		var row := _line()
 		row.add_child(_name("", 15, App.DIM))
 		for text in heads:
 			var l := App.label(text, 15, App.IVORY if text in App.MODES else App.DIM)
-			l.custom_minimum_size.x = CELL.x * 3 + 12 if text in App.MODES else CELL.x
+			l.custom_minimum_size.x = (CELL.x + GAP) * App.DIFFS[text].size() - GAP if text in App.MODES else CELL.x
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			row.add_child(l)
 		both.add_child(row)
@@ -73,7 +74,7 @@ func _row(s: Dictionary) -> HBoxContainer:
 	var row := _line()
 	row.add_child(_name(s.title, 17, App.IVORY))
 	for mode in App.MODES:
-		for d in App.DIFFS:
+		for d in App.DIFFS[mode]:
 			row.add_child(_cell(s, mode, d))
 	return row
 
@@ -94,12 +95,12 @@ func _cell(s: Dictionary, mode: String, diff: String) -> Button:
 			notes.append(["right", "left"][hand])
 		if b.speed != 100:
 			notes.append("%sx" % (b.speed / 100.0))
-	var cell := App.button("%s\n%s" % [Scores.points(int(b.score)), ", ".join(notes)] if b else "", func():
+	var cell := App.button("%s\n%s" % [Scores.points(int(b.score)), " ".join(notes)] if b else "", func():
 		App.song = s
 		App.settings.merge({"mode": mode, "diff": diff, "hand": hand, "tempo": clampf(b.speed / 100.0, 0.3, 1.2) if b else App.settings.tempo}, true)
 		App.open_screen("menu"))
 	cell.custom_minimum_size = CELL
-	cell.add_theme_font_size_override("font_size", 15)
+	cell.add_theme_font_size_override("font_size", 14)
 	cell.tooltip_text = "%s, %s %s" % [s.title, mode, diff]
 	if b:
 		cell.tooltip_text += "%s, %d%% speed" % [", " + App.HANDS[hand].to_lower() if mode == "Virtuoso" else "", b.speed]

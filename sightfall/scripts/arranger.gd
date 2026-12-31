@@ -4,12 +4,15 @@ class_name Arranger
 ##   Easy: root notes in the left hand, plain three-note chords in the right.
 ##   Medium: the same roots, with a simplified melody. Hard: every written note.
 ## Arcade fits any song into the octave from middle C. Letters stay the same.
-##   Easy: one note at a time. Medium: a fuller tune with the bass under it.
-##   Hard: every note of the song.
+##   Easy: the tune on the beat, one key at a time. Medium: almost every note,
+##   still one key at a time. Hard: a second key with it on the beats.
+##   Expert: every note of the song.
 
 const MIDDLE_C := 60
 const EASY_GAP := 0.3  # seconds between two notes in Arcade, Easy
-const MEDIUM_GAP := 0.24
+const MEDIUM_GAP := 0.19  # and in Medium and Hard, about five keys a second
+const THIN := 0.1  # with fewer moments of two keys or more than this, a song has only single notes
+const BEAT := 0.4  # seconds between two beats at least, where a beat asks for more
 const REPEAT := 0.11  # a key can't be asked for again sooner than this
 
 const JOIN := 0.05  # seconds that a note goes on under the next one
@@ -314,9 +317,7 @@ static func _melody(score: Dictionary, notes: Array, tempo: Array) -> Array:
 	var i := 0
 	for k in score.bars.size():
 		var bar: Array = score.bars[k]
-		var unit: float = bar[3]
-		while seconds(tempo, bar[0] + unit) - seconds(tempo, bar[0]) < 0.4 and unit < bar[2]:
-			unit *= 2
+		var unit: float = _beat(bar, tempo)
 		var origin: float = bar[0] + bar[1] if k == 0 and bar[1] < bar[2] - 0.01 else bar[0]
 		while i < top.size() and top[i].b < bar[0] + bar[1] - 0.001:
 			var phase := fposmod(top[i].b - origin, unit)
@@ -340,13 +341,17 @@ static func _arcade(score: Dictionary, written: Array, chords: Array, diff: Stri
 	match diff:
 		"Easy":
 			out = _filled(_spaced(_melody(score, written, tempo), EASY_GAP, tempo), _bass(chords, written), EASY_GAP, tempo)
-		"Medium":
-			var tune := _spaced(_melody(score, written, tempo), MEDIUM_GAP, tempo)
-			tune = _filled(tune, _top(written), MEDIUM_GAP, tempo)
-			for i in tune.size() - 1:
-				if tune[i + 1].b - tune[i].b < 1.01:  # hold through the notes left out
-					tune[i].d = (tune[i + 1].b - tune[i].b) * 0.95
-			out = _under(tune if tune else _triads(chords), _bass(chords, written), tempo)
+		"Medium", "Hard":
+			if written.is_empty():  # only chords are known
+				out = _broken(chords, tempo) if diff == "Medium" else _triads(chords) + _roots(chords)
+			else:
+				# What matters most gets its place first: the beats of the tune,
+				# then the rest of it, then whatever else is struck.
+				out = _spaced(_melody(score, written, tempo), MEDIUM_GAP, tempo)
+				out = _filled(out, _top(written), MEDIUM_GAP, tempo)
+				out = _filled(out, _singles(written), MEDIUM_GAP, tempo)
+				if diff == "Hard":
+					out += _seconds(out, score, written, chords, tempo)
 		_:
 			out = written.map(func(n): return n.duplicate())
 	return _one_octave(out, tempo)
@@ -396,16 +401,102 @@ static func _filled(tune: Array, more: Array, gap: float, tempo: Array) -> Array
 	return out
 
 
-## The tune with the roots: together with a note of it, or well clear of it.
-static func _under(tune: Array, roots: Array, tempo: Array) -> Array:
-	var out := tune.duplicate()
-	var times := tune.map(func(n): return seconds(tempo, n.b))
-	for r in roots:
-		var t := seconds(tempo, r.b)
-		var i := times.bsearch(t - 0.02)
-		var together: bool = i < times.size() and times[i] - t < 0.02
-		if together or ((i == 0 or t - times[i - 1] >= 0.17) and (i == times.size() or times[i] - t >= 0.17)):
-			out.append(r)
+## One note for every moment at which something is struck: the highest of the
+## right hand, or else the lowest of the left.
+static func _singles(written: Array) -> Array:
+	var out := []
+	for n in written:
+		if out and n.b - out[-1].b < 0.06:
+			var o: Dictionary = out[-1]
+			if n.h < o.h or (n.h == o.h and (n.m > o.m) == (n.h == 0)):
+				out[-1] = n
+		else:
+			out.append(n)
+	return out
+
+
+## A second key for the notes on the beats: the lowest one that is struck with
+## it, or else the highest. A song of single notes gets one where a chord
+## begins: its root, or the fifth when the root is there already.
+static func _seconds(tune: Array, score: Dictionary, written: Array, chords: Array, tempo: Array) -> Array:
+	var out := []
+	var at := 0
+	var from := 0
+	var chord := 0
+	var thin := _is_thin(written)
+	for k in score.bars.size():
+		var bar: Array = score.bars[k]
+		var unit: float = _beat(bar, tempo)
+		var origin: float = bar[0] + bar[1] if k == 0 and bar[1] < bar[2] - 0.01 else bar[0]
+		while at < tune.size() and tune[at].b < bar[0] + bar[1] - 0.001:
+			var n: Dictionary = tune[at]
+			at += 1
+			var phase := fposmod(n.b - origin, unit)
+			if minf(phase, unit - phase) > 0.06:
+				continue
+			while from < written.size() and written[from].b < n.b - 0.03:
+				from += 1
+			var more := {}
+			for i in range(from, written.size()):
+				var w: Dictionary = written[i]
+				if w.b > n.b + 0.03:
+					break
+				if posmod(w.m - n.m, 12) and (more.is_empty() or (more.h == 0 and (w.h == 1 or w.m > more.m)) or (w.h == 1 and w.m < more.m)):
+					more = w
+			while chord + 1 < chords.size() and chords[chord + 1].b < n.b + 0.03:
+				chord += 1
+			if more.is_empty() and thin and chords and absf(chords[chord].b - n.b) < 0.03:
+				var c: Dictionary = chords[chord]
+				more = _roots([c])[0]
+				if posmod(more.m - n.m, 12) == 0:
+					var fifth: Array = Theory.TRIADS[c.triad][2]
+					more.m += fifth[0]
+					more.s = Theory.name_at(c.pos + fifth[1])
+				more.b = n.b
+			if more:
+				out.append(more.duplicate())
+	for i in out.size() - 1:
+		out[i].d = minf(out[i].d, (out[i + 1].b - out[i].b) * 0.95)
+	return out
+
+
+static func _is_thin(written: Array) -> bool:
+	var moments := 0
+	var full := 0
+	var last := {"b": -9.0, "m": 0}
+	var counted := false
+	for n in written:
+		if n.b - last.b > 0.03:
+			moments += 1
+			counted = false
+			last = n
+		elif not counted and posmod(n.m - last.m, 12):
+			full += 1
+			counted = true
+	return full < moments * THIN
+
+
+## The beats of a bar, or every other one where they come fast.
+static func _beat(bar: Array, tempo: Array) -> float:
+	var unit: float = bar[3]
+	while seconds(tempo, bar[0] + unit) - seconds(tempo, bar[0]) < BEAT and unit < bar[2]:
+		unit *= 2
+	return unit
+
+
+## Chords one key after the other, for songs of which only the chords are known.
+static func _broken(chords: Array, tempo: Array) -> Array:
+	var out := []
+	for c in chords:
+		var three := _triads([c])
+		var step := 1.0
+		while seconds(tempo, c.b + step) - seconds(tempo, c.b) < EASY_GAP:
+			step *= 2
+		for i in maxi(1, floori(c.d / step + 0.01)):
+			var n: Dictionary = three[[0, 1, 2, 1][i % 4]].duplicate()
+			n.b = c.b + i * step
+			n.d = minf(step, c.b + c.d - n.b) * 0.95
+			out.append(n)
 	return out
 
 

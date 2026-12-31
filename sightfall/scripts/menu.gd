@@ -10,8 +10,9 @@ const MODE_WHAT := {
 }
 const ARCADE_WHAT := {
 	"Easy": "The tune, one note at a time",
-	"Medium": "A fuller tune, up to two keys at once",
-	"Hard": "Every note of the song",
+	"Medium": "Almost every note, one key at a time",
+	"Hard": "Almost every note, with two keys at once on the beat",
+	"Expert": "Every note of the song",
 }
 const VIEW_WHAT := {
 	"Concert": "The full stage. V switches at any time.",
@@ -326,7 +327,10 @@ func _show_song() -> void:
 	_title.text = s.title
 	var arcade: bool = App.settings.mode == "Arcade"
 	_counts = {}
-	for d in App.DIFFS:
+	var levels: Array = App.DIFFS[App.settings.mode]
+	if App.settings.diff not in levels:
+		App.settings.diff = levels[-1]
+	for d in levels:
 		if arcade:
 			var n: int = App.arrange(s, d, 2, "Arcade").notes.size()
 			_counts[d] = [n, n, n]
@@ -352,7 +356,7 @@ func _show_song() -> void:
 	_mode_what.text = MODE_WHAT[App.settings.mode]
 	_hands.visible = not arcade
 	_choices(_hands, App.HANDS, App.settings.hand, func(i): return _counts[App.settings.diff][i] > 0, func(i): App.settings.hand = i)
-	_choices(_diffs, App.DIFFS, App.DIFFS.find(App.settings.diff), func(i): return _counts[App.DIFFS[i]][2] > 0, func(i): App.settings.diff = App.DIFFS[i])
+	_choices(_diffs, levels, levels.find(App.settings.diff), func(i): return _counts[levels[i]][2] > 0, func(i): App.settings.diff = levels[i])
 	var n: int = _counts[App.settings.diff][App.settings.hand]
 	_what.text = "%s, %d notes" % [ARCADE_WHAT[App.settings.diff] if arcade else WHAT[App.settings.diff][App.settings.hand], n]
 	_play.disabled = n == 0

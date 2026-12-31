@@ -5,7 +5,7 @@ signal key_down(midi: int, velocity: float)
 signal key_up(midi: int)
 signal view_changed
 
-const DIFFS := ["Easy", "Medium", "Hard"]
+const DIFFS := {"Arcade": ["Easy", "Medium", "Hard", "Expert"], "Virtuoso": ["Easy", "Medium", "Hard"]}
 const HANDS := ["Right hand", "Left hand", "Both hands"]
 const SHEET_EXT := ["musicxml", "xml", "mxl", "mid", "midi", "pdf", "txt"]
 const FORMAT := 4  # raise this to have the library read every original file again
@@ -136,6 +136,7 @@ func load_player(who: Dictionary) -> void:
 	player = {"id": who.id, "name": who.name, "pin": who.pin}
 	settings.player = who.id
 	scores = who.scores
+	var older := Scores.open(scores)
 	Purse.open(scores)
 	Career.open(scores)
 	for k in Roster.MINE:
@@ -147,7 +148,9 @@ func load_player(who: Dictionary) -> void:
 		settings.scale.type = "Major"
 	if settings.mode not in MODES:
 		settings.mode = "Arcade"
-	if settings.diff not in DIFFS:
+	if older and settings.mode == "Arcade" and settings.diff == "Hard":
+		settings.diff = "Expert"
+	if settings.diff not in DIFFS[settings.mode]:
 		settings.diff = "Easy"
 	settings.look = Wardrobe.tidy(settings.look, Purse.owned(scores))
 
