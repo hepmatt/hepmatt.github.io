@@ -4,7 +4,7 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## 3.15.1 (2026-12-31, commit XXXXXXX)
+## 3.15.1 (2026-12-31, commit 865e93d)
 - The menu shows your best again for songs that begin later because of their recording. It said "No score yet" there, although the score table had one.
 - A best made on other notes, from before a sheet was read again or a level changed, is shown as "Best with other notes". It is kept when a new run counts as the first one, and playing with and without the recording has a best each.
 - The number of notes in the menu is that of the part that will be played.
