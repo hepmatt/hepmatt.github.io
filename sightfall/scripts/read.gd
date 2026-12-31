@@ -207,6 +207,7 @@ func begin() -> void:
 	reading = Reading.new(chart, _page_notes(), _page.from, _page.to, not _way.in_time, _way.speed, _known())
 	reading.helped = _way.keys
 	reading.wrong.connect(_on_wrong)
+	reading.spare.connect(_on_spare)
 	reading.bar_changed.connect(_page.redraw)
 	reading.judge.note_hit.connect(_on_hit)
 	reading.judge.note_missed.connect(func(n): _say("Missed: %s" % Theory.plain(n.s, _names[n.m % 12]), ReadPage.BAD.lightened(0.35)))
@@ -286,6 +287,13 @@ func _on_wrong(midi: int, asked: Array) -> void:
 	_show_place()  # the last right key may have been a moment ago
 	_page.show_wrong(midi, _names[midi % 12])
 	_say(Reading.explain(midi, asked, _names), ReadPage.BAD.lightened(0.35))
+
+
+## No mistake, but not what the page asks for either.
+func _on_spare(n: Dictionary) -> void:
+	_down[n.m] = App.GOLD.darkened(0.3)
+	var why := "belongs to the other hand" if _way.hand != 2 and n.side != _way.hand else "is in the song too, but this level leaves it out"
+	_say("%s %s." % [_names[n.m % 12], why], App.GOLD)
 
 
 func _lag() -> float:

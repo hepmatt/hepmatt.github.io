@@ -88,6 +88,7 @@ After a song, the report offers the bars that went worst. Practice earns no mone
 
 - **Green** is right. **Orange** is right after a wrong key.
 - **A red note with its letter** is what you pressed, written where it would stand. The line under the page says it in words: "You played F. The sheet says F♯." or "C is the right letter. Play it an octave higher."
+- A key that belongs to the other hand, or that an easier level leaves out, is no mistake. The line under the page says so.
 - **At the end of each bar** stands a check mark, or the number of mistakes in it.
 - After two wrong keys at one place, the keyboard at the bottom shows what to press. **Show me the keys** shows it all the time.
 

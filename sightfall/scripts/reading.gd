@@ -8,6 +8,7 @@ extends RefCounted
 
 signal wrong(midi: int, due: Array)
 signal bar_changed(bar: int)
+signal spare(note: Dictionary)  # a key that the song has there, but that is not asked for
 
 const OUT := 3  # the state of a note outside the chosen bars, beside those of Judge
 const BY_HEART := 2  # clean times in a row until a bar counts as known
@@ -85,11 +86,27 @@ func due() -> Array:
 func press(midi: int, t: float) -> void:
 	if is_over():
 		return
+	var before := judge.hits() + judge.wrong
 	if own_pace:
-		judge.press(midi, judge.next_time())
+		t = judge.next_time()
+		judge.press(midi, t)
 	elif t >= _starts[from] - Judge.WINDOWS[2] * judge.rate:  # before that it counts in
 		_at = t
 		judge.press(midi, t)
+	else:
+		return
+	if judge.hits() + judge.wrong == before:
+		_look_for_spare(midi, t)
+
+
+## The nearest of the notes that Judge lets pass.
+func _look_for_spare(midi: int, t: float) -> void:
+	var near := {}
+	for n in judge.others:
+		if n.m == midi and (near.is_empty() or absf(n.t - t) < absf(near.t - t)):
+			near = n
+	if near:
+		spare.emit(near)
 
 
 func update(t: float) -> void:

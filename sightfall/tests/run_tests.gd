@@ -2439,6 +2439,16 @@ func test_reading() -> void:
 	check(r.judge.counts[2] > 0, "late is told apart")
 	r.update(chart.bars[2].t + 1.0)
 	check(r.is_over() and r.bars[1].wrong > 0 and r.result().weak == [1, 1], "what nobody plays is missed")
+	# The left hand while the right one plays.
+	var half := App.arrange(song("Ode"), "Hard", 0)
+	r = Reading.new(half, Judge.new(half.notes).notes, 0, 3, true)
+	var spares := []
+	r.spare.connect(func(n): spares.append(n.m))
+	r.press(half.rest[0].m, 0.0)
+	check(spares == [half.rest[0].m] and r.result().wrong == 0, "a key of the other hand is no mistake, but it is answered")
+	r.press(r.due()[0].m, 0.0)
+	r.press(r.due()[0].m + 1, 0.0)
+	check(spares.size() == 1 and r.result().wrong == 1, "right and wrong keys are not called that")
 	# In words.
 	var keys := Theory.key_names([], 1)
 	var c := {"m": 60, "s": "C"}

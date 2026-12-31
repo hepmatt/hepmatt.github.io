@@ -4,6 +4,9 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## 3.17.2 (2026-12-31, commit PENDING)
+- On the page, a key that belongs to the other hand or that the level leaves out is answered too. It is still no mistake.
+
 ## 3.17.1 (2026-12-31, commit 749d631)
 - Fingers keep the hand still where an octave and the third inside it take turns, instead of moving the thumb each time.
 - The panel of a song fits into a window of 1280 by 720, also for songs of your own that have a lot to say.
