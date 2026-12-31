@@ -110,6 +110,11 @@ func _ready() -> void:
 	_view = _wanted()
 
 
+## The key at a place on the screen, or -1.
+func key_at(on_screen: Vector2) -> int:
+	return lane.key_hit(_camera.project_ray_origin(on_screen), _camera.project_ray_normal(on_screen))
+
+
 # --- Quality ----------------------------------------------------------------
 
 ## The hall is only loaded once it is wanted, to spare a small memory.

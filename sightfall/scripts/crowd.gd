@@ -202,6 +202,15 @@ func say(name_: String, pitch := 1.0, db := 0.0) -> void:
 	var volume: float = App.settings.crowd_volume
 	if volume <= 0.0:
 		return
+	if App.in_browser:  # it plays whole sounds, but doesn't mix them
+		var one := AudioStreamPlayer.new()
+		one.stream = _sound(name_)
+		one.volume_db = linear_to_db(volume) + db
+		one.pitch_scale = pitch
+		one.finished.connect(one.queue_free)
+		add_child(one)
+		one.play()
+		return
 	if not _small.playing:
 		_small.play()
 	(_small.get_stream_playback() as AudioStreamPlaybackPolyphonic).play_stream(_sound(name_), 0.0, linear_to_db(volume) + db, pitch)

@@ -3,6 +3,8 @@
 Learn piano pieces from sheet music. Notes slide down the lane as glass pills with their letter on them, and a MIDI piano plays them.
 Built with Godot 4.8 (GDScript, no plugins).
 
+**[Play the demo in your browser](https://hepmatt.github.io/sightfall/play/)**, or [watch the trailer](https://hepmatt.github.io/sightfall/).
+
 ![Canon in D in Arcade, with the lane, the fire, the running score and a player in a Hawaiian shirt at a white baby grand in front of a full hillside](docs/arcade.jpg)
 
 ## Play it on Windows
@@ -308,6 +310,14 @@ What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGEL
 | `tests/` | `godot --headless --path . res://tests/tests.tscn` |
 
 Open the folder in Godot 4.8 to change the game. Export with the "Windows" preset.
+
+## The demo on the website
+
+`play/` holds a small version of this game that runs in a browser: the bedroom, one performer and the starter songs. It is made from the same files, so to bring it up to date, build it again and commit `play/`:
+
+`bash browser/build.sh GODOT`
+
+GODOT is the Godot 4.8 program, with its web export templates installed. The script leaves out what the demo doesn't show and makes the pictures smaller. In the scripts, everything that is different there hangs on `App.in_browser`: a piano connects at a click, because browsers ask for permission, the keys on the screen can be touched, and the browser plays the sounds itself, without the echo of the room. Every new build adds about 20 MB to the repository for good, so build it for versions worth showing, not for every change.
 
 ## Credits
 

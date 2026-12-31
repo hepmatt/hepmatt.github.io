@@ -3,6 +3,8 @@ extends Control
 
 const NEWS_TALL := 150.0  # the most room for what became of files
 const HOW := "Drop a sheet and its MP3 on this window, or save them in the Songs folder. The game puts the two together."
+const DEMO := "This is the demo. In the full game you add your own sheet music, dress your performer and play five places."
+const HOME := "https://hepmatt.github.io/sightfall/"
 const QUIET := Color(1, 1, 1, 0.06)
 const MODE_WHAT := {
 	"Arcade": "Any song in one octave, a color for every note",
@@ -49,6 +51,7 @@ var _use_recording := CheckButton.new()
 var _tools := HFlowContainer.new()
 var _timing := HBoxContainer.new()
 var _play: Button
+var _connect: Button  # only in a browser
 var _watch: Button
 var _bars: Button
 var _read: Button
@@ -77,6 +80,8 @@ func _ready() -> void:
 	if App.intake.latest:
 		App.song = App.intake.latest
 	App.intake.latest = {}
+	if App.in_browser and App.song.is_empty():
+		App.song = App.list_songs().filter(func(s): return s.title == "Ode to Joy")[0]
 	_refresh()
 	Stage.show_menu()
 	_show_news()
@@ -104,7 +109,7 @@ func _add_views() -> void:
 	var look := App.button("Performer and shop: %s" % Purse.dollars(Purse.money(App.scores)), App.open_screen.bind("performer"))
 	var place := App.button("Playing at: %s" % Career.venue(App.scores).name, App.open_screen.bind("venues"))
 	var who := App.button("Playing as: %s" % App.player.name, App.open_screen.bind("players"))
-	for b in [who, place, look]:
+	for b in [who, place, look] if not App.in_browser else [App.button("About the full game", func(): OS.shell_open(HOME))]:
 		b.size_flags_horizontal = SIZE_SHRINK_END
 		box.add_child(b)
 	panel.add_child(box)
@@ -142,8 +147,14 @@ func _build_library() -> Control:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)
 	row.add_theme_constant_override("v_separation", 8)
-	row.add_child(App.paint(App.button("Add songs", _choose.bind(_files)), App.GOLD, App.INK))
-	for b in [App.button("Train scales", App.open_screen.bind("training")), App.button("Scores", App.open_screen.bind("scores")), App.button("Songs folder", func(): OS.shell_open(ProjectSettings.globalize_path(App.songs_dir))), App.button("Settings", App.open_screen.bind("settings"))]:
+	if App.in_browser:
+		_connect = App.button("Connect a MIDI piano", App.scan_midi)
+		row.add_child(App.paint(_connect, App.GOLD, App.INK))
+	else:
+		row.add_child(App.paint(App.button("Add songs", _choose.bind(_files)), App.GOLD, App.INK))
+	var folder := App.button("Songs folder", func(): OS.shell_open(ProjectSettings.globalize_path(App.songs_dir)))
+	folder.visible = not App.in_browser
+	for b in [App.button("Train scales", App.open_screen.bind("training")), App.button("Scores", App.open_screen.bind("scores")), folder, App.button("Settings", App.open_screen.bind("settings"))]:
 		row.add_child(b)
 	col.add_child(row)
 	_midi.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -225,7 +236,8 @@ func _build_song() -> Control:
 	_read = App.button("Play from the sheet music", func():
 		App.save_settings()
 		App.open_screen("read"))
-	_read.tooltip_text = "The page fills the screen, and every note tells you at once whether it was right"
+	if not App.in_browser:  # there it can show up in the corner, before the mouse has moved
+		_read.tooltip_text = "The page fills the screen, and every note tells you at once whether it was right"
 	col.add_child(_read)
 	col.add_child(_note)
 	return margin
@@ -274,6 +286,11 @@ func _process(_delta: float) -> void:
 	if App.intake.is_busy():
 		_show_news()
 	_added.custom_minimum_size.y = minf(_added.get_content_height(), NEWS_TALL)
+	if _connect:
+		_connect.visible = App.midi_names.is_empty() and App.can_have_piano
+	if App.in_browser and App.midi_names.is_empty():
+		_midi.text = "No piano? Play on the letter keys A to K, or touch the keys on the screen."
+		return
 	_midi.text = "Piano connected: " + found if found else "No piano found yet. Plug in its USB cable and switch it on. You can also play on the letter keys A to L."
 
 
@@ -548,7 +565,7 @@ func _show_news() -> void:
 	if doing:
 		lines.append([doing, App.IVORY])
 	if lines.is_empty() and _songs and _songs[0].dir == "":
-		lines.append([HOW, App.DIM])
+		lines.append([DEMO if App.in_browser else HOW, App.DIM])
 	_added.visible = not lines.is_empty()
 	if lines == _shown:
 		return

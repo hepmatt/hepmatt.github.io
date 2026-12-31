@@ -41,6 +41,7 @@ var _frets: Array = []
 var _bar_names: Array = []
 var _clock := 0.0
 var _key_length := 2.6
+var _caps := {}
 
 
 func _ready() -> void:
@@ -124,6 +125,7 @@ func build(from: int, to: int, names: Array = [], colorful := false) -> void:
 	for c in _board.get_children():
 		c.queue_free()
 	_keys.clear()
+	_caps = {}
 	var x := -width / 2
 	for m in range(low, high + 1):
 		if Theory.is_black(m):
@@ -427,6 +429,48 @@ func show_fingers(fingers: Dictionary, delta: float) -> void:
 		var color: Color = App.GOLD if _colorful else App.PILL_COLORS[f.h]
 		tip.disc.material_override.albedo_color = color if f.next else Color(0.13, 0.14, 0.15)
 		tip.number.modulate = App.INK if f.next else Color(0.93, 0.92, 0.88) if _colorful else color.lerp(Color.WHITE, 0.45)
+
+
+## caps: midi -> the letter of the computer keyboard that plays it.
+func show_caps(caps: Dictionary) -> void:
+	if caps == _caps:
+		return
+	_caps = caps
+	for m in _keys:
+		var old: Node = _keys[m].node.get_node_or_null("Cap")
+		if old:
+			old.free()
+		if not caps.has(m):
+			continue
+		var dark := Theory.is_black(m)
+		var wide := minf(_unit * 0.44, 0.52)
+		var cap := MeshInstance3D.new()
+		cap.name = "Cap"
+		cap.mesh = Shapes.box(Vector3(wide, 0.08, wide), 0.04)
+		cap.position = Vector3(0, 0.25 if dark else 0.24, _key_length * (0.19 if dark else 0.67))
+		var look := StandardMaterial3D.new()
+		look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		look.albedo_color = Color(0.13, 0.14, 0.15)
+		cap.material_override = look
+		var letter := _label(cap, caps[m])
+		letter.rotation.x = -PI / 2
+		letter.position.y = 0.05
+		letter.outline_size = 0
+		letter.pixel_size = wide * 0.7 / 64.0
+		_keys[m].node.add_child(cap)
+
+
+## Which key lies there, from a ray into the scene, or -1. The black ones lie on top.
+func key_hit(from: Vector3, along: Vector3) -> int:
+	for dark in [true, false]:
+		var at: Vector3 = from + along * ((0.33 if dark else 0.05) - from.y) / along.y
+		var z := at.z - 0.22
+		if z < -0.6 or z > _key_length * (0.62 if dark else 1.15):
+			continue
+		for m in _keys:
+			if Theory.is_black(m) == dark and absf(at.x - _spots[m].x) < _unit * (0.30 if dark else 0.5):
+				return m
+	return -1
 
 
 func _add_tip(m: int) -> Dictionary:

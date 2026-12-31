@@ -65,6 +65,7 @@ var _turns: Array = []  # how every time around went
 var _tick_at := 0
 var _click := AudioStreamPlayer.new()
 var _turn_list: TurnList
+var _touched := {}  # finger -> the key it holds, see _touch
 var _heard: Array = []  # song notes sounding because the player hit them
 
 
@@ -332,7 +333,9 @@ func _guide_stage(delta: float) -> void:
 	Stage.lane.show_notes(judge.notes, _first, now, _view, _down)
 	Stage.lane.show_bars(chart.bars, _bar_at, now, _view)
 	Stage.lane.show_keys(_down, due, _glow, delta)
-	Stage.lane.show_fingers(Fingering.ahead(judge.notes, _first, now, now + _view, _down) if App.settings.fingers and not over else {}, delta)
+	var caps := _letter_keys()
+	Stage.lane.show_caps(caps)
+	Stage.lane.show_fingers(Fingering.ahead(judge.notes, _first, now, now + _view, _down) if App.settings.fingers and not over and not caps else {}, delta)
 
 
 ## The timing correction in song time, which runs slower than the clock when
@@ -461,7 +464,40 @@ func _on_key_up(midi: int) -> void:
 	_down.erase(midi)
 
 
+## In the browser most people have no piano, so the keys on the screen say which
+## letter of the computer plays them, and can be touched or clicked.
+func _letter_keys() -> Dictionary:
+	if not App.in_browser or App.midi_names or App.demo or over or DisplayServer.is_touchscreen_available():
+		return {}
+	var caps := {}
+	for m in range(_low, _high + 1):
+		var cap := App.pc_key_for(m)
+		if cap:
+			caps[m] = cap
+	return caps
+
+
+func _touch(e: InputEvent) -> void:
+	var finger := -1
+	if e is InputEventScreenTouch:
+		finger = e.index
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION:
+		finger = 99
+	if finger < 0:
+		return
+	if _touched.has(finger):
+		App.release_key(_touched[finger])
+		_touched.erase(finger)
+	if e.pressed and not App.demo and not over and not get_tree().paused:
+		var m := Stage.key_at(e.position)
+		if m >= 0:
+			_touched[finger] = m
+			App.play_key(m, 0.7)
+
+
 func _gui_input(e: InputEvent) -> void:
+	if App.in_browser:
+		_touch(e)
 	if _finale and not over and e is InputEventMouseButton and e.pressed:
 		_finish()
 
@@ -660,10 +696,16 @@ func _keep_score(report: Dictionary, head: Control, list: Control) -> String:
 	list.add_child(bar)
 	bar.reached.connect(_celebrate)
 	bar.gain(beat.worth, beat.full)
+	if App.in_browser and night.offer >= 0:  # the demo stays at home
+		App.scores.career.open = 0
+		night.offer = -1
+		App.save_scores()
 	list.add_child(VenueBar.new(night))
 	if night.offer >= 0:
 		_celebrate()
 		_offer = night.offer
+	if App.in_browser:
+		return ""
 	return "Shop: you have %s" % Purse.dollars(Purse.money(App.scores))
 
 

@@ -14,6 +14,7 @@ const HARDEST := -2.5
 const DAMPER := [80.0, 170.0]  # how fast it silences the lowest string and the high ones, in decibels per second
 const NO_DAMPER := 90  # from here up the strings of a real piano have none
 const RINGING := 6.0  # how fast the other strings calm down while the key is held, in decibels per second
+const FEW := [1, 3]  # the touches that the demo in the browser brings, see browser/build.sh
 ## Every recording begins with a moment of silence. A note that is known a little
 ## ahead starts within it, so that it sounds at its time and not with the next
 ## picture on the screen.
@@ -36,6 +37,12 @@ var _voices: Array = []
 var _pedal := false
 var _room := AudioEffectReverb.new()
 var _warmth := AudioEffectLowShelfFilter.new()
+var _by_browser := OS.has_feature("web")
+var _from := FIRST
+var _to := LAST
+var _playing := {}  # id -> its player, only in a browser
+var _idle: Array[AudioStreamPlayer] = []
+var _last_id := 0
 var _place := "bedroom"
 var _step := 0
 var _clock := 0.0  # seconds, in step with the pictures also while a movie is written
@@ -43,6 +50,9 @@ var _clock := 0.0  # seconds, in step with the pictures also while a movie is wr
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if _by_browser:
+		_load_few()
+		return
 	for touch in TOUCHES.size() + 1:
 		_samples.append({})
 		for m in range(FIRST, LAST + 1, 3):
@@ -84,6 +94,8 @@ func stand_in(place: String) -> void:
 
 
 func _hear() -> void:
+	if _by_browser:
+		return
 	var room: Array = ROOMS[_place]
 	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Piano"), 0, _step > 0)
 	_warmth.gain = 1.0 + 0.04 * _step
@@ -99,12 +111,12 @@ func note_on(midi: int, velocity: float, owner_name: String, volume: float, cent
 	wait = clampf(wait, 0.0, AHEAD)
 	var due := _clock + wait
 	# How far away the next sound is that can still be changed. A movie takes them picture by picture.
-	var mix := 0.0 if OS.has_feature("movie") else AudioServer.get_time_to_next_mix()
+	var mix := 0.0 if _by_browser or OS.has_feature("movie") else AudioServer.get_time_to_next_mix()
 	for v in _voices:
 		if v.m == midi and v.who == owner_name and not v.free:
 			v["cut"] = due
 	velocity = clampf(velocity, 0.0, 1.0)
-	var base := clampi(FIRST + 3 * roundi((midi - FIRST) / 3.0), FIRST, LAST)
+	var base := clampi(FIRST + 3 * roundi((midi - FIRST) / 3.0), _from, _to)
 	var db := lerpf(SOFTEST, HARDEST, pow(velocity, 0.42)) + linear_to_db(volume)
 	var pitch := pow(2.0, (midi - base + cents / 100.0) / 12.0)
 	# No finger comes down twice in the same way.
@@ -114,7 +126,54 @@ func note_on(midi: int, velocity: float, owner_name: String, volume: float, cent
 
 
 func _play(sound: AudioStream, db: float, pitch: float, from := 0.0) -> int:
-	return _player.get_stream_playback().play_stream(sound, from, db, pitch)
+	if not _by_browser:
+		return _player.get_stream_playback().play_stream(sound, from, db, pitch)
+	if _playing.size() >= 64:
+		return AudioStreamPlaybackPolyphonic.INVALID_ID
+	var one: AudioStreamPlayer = _idle.pop_back() if _idle else AudioStreamPlayer.new()
+	if one.get_parent() == null:
+		one.playback_type = AudioServer.PLAYBACK_TYPE_SAMPLE
+		add_child(one)
+	one.stream = sound
+	one.volume_db = db
+	one.pitch_scale = pitch
+	one.play(from)
+	_last_id += 1
+	_playing[_last_id] = one
+	return _last_id
+
+
+## A browser starts whole sounds on time, also while a picture takes long. Sound
+## mixed by the game itself would stutter there. It has no room and no warmth.
+func _load_few() -> void:
+	for m in range(FIRST, LAST + 1, 3):
+		if ResourceLoader.exists("res://sounds/piano/%d_%d.res" % [m, FEW[0]]):
+			_from = mini(_from, m) if _rings else m
+			_to = m
+			_rings[m] = load("res://sounds/piano/%d_r.res" % m)
+	for touch in TOUCHES.size() + 1:
+		_samples.append({})
+		var near: int = FEW[0] if touch <= FEW[0] else FEW[1]
+		for m in _rings:
+			_samples[touch][m] = load("res://sounds/piano/%d_%d.res" % [m, near])
+
+
+func _still_sounds(id: int) -> bool:
+	return _playing[id].playing if _by_browser else _player.get_stream_playback().is_stream_playing(id)
+
+
+func _fade(id: int, db: float) -> void:
+	if _by_browser:
+		_playing[id].volume_db = db
+	else:
+		_player.get_stream_playback().set_stream_volume(id, db)
+
+
+func _stop(id: int) -> void:
+	if _by_browser:
+		_playing[id].stop()
+	else:
+		_player.get_stream_playback().stop_stream(id)
 
 
 ## A soft, short note a little off its pitch: what a miss sounds like. Several
@@ -149,12 +208,15 @@ func silence(owner_name := "") -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	for id in _playing.keys():
+		if not _playing[id].playing:
+			_idle.append(_playing[id])
+			_playing.erase(id)
 	if _voices.is_empty():
 		return
-	var pb: AudioStreamPlaybackPolyphonic = _player.get_stream_playback()
 	var keep := []
 	for v in _voices:
-		if not pb.is_stream_playing(v.id):
+		if (_by_browser and not _playing.has(v.id)) or not _still_sounds(v.id):
 			continue
 		if v.has("until") and _clock > v.until:
 			v.down = false
@@ -170,8 +232,8 @@ func _process(delta: float) -> void:
 			v.ring = null
 			v.db -= remap(clampi(v.m, 28, 64), 28, 64, DAMPER[0], DAMPER[1]) * delta
 			if v.db < -60:
-				pb.stop_stream(v.id)
+				_stop(v.id)
 				continue
-			pb.set_stream_volume(v.id, v.db)
+			_fade(v.id, v.db)
 		keep.append(v)
 	_voices = keep
