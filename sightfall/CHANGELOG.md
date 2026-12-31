@@ -4,7 +4,7 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## 3.14.1 (2026-12-31, commit PENDING)
+## 3.14.1 (2026-12-31, commit b8ffca1)
 - Movement is even. The game drew 60 frames a second, but some came 45 ms apart instead of 17. It now keeps to the rate of the screen it is on.
 - The hairline, the brows and the lashes fade softly into the skin.
 - Long hair no longer has a torn dent at the neck, which came with 3.13, and the ponytail is smooth.
