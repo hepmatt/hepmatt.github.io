@@ -4,6 +4,9 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## 3.13.1 (2026-12-31, commit PENDING)
+- The man's arms have a normal size. They were thick, and the sleeves of the suit stood off them like balloons. All sleeves of both performers lie closer now.
+
 ## 3.13 (2026-12-31, commit 513eb16)
 - The performers look smoother. Skin, hair, clothes and shoes are made of finer shapes, with softer light on them. Seams no longer wobble, and collars and cuffs lie flat.
 - Hats fit. The cap and the beanie are shaped to the head, every hat presses the hair under it flat, no hair comes through, and each throws its own shadow on the face. A ponytail comes out below the rim of any hat.
