@@ -17,6 +17,7 @@ const TILT := -0.98  # letters lean back this far from upright
 var width := 9.0
 var low := 60
 var high := 71
+var numbered := false  # long notes say which finger plays them, in scales
 
 var _unit := 1.0  # width of a white key
 var _names: Array = []  # what each of the twelve keys is called in this song
@@ -170,7 +171,7 @@ func _build_keys() -> void:
 		body.material_override = look
 		pivot.add_child(body)
 		_board.add_child(pivot)
-		_keys[m] = {"node": pivot, "mat": look, "press": 0.0}
+		_keys[m] = {"node": pivot, "mat": look, "press": 0.0, "finger": {}}
 		if _colorful:
 			_add_inlay(pivot, letter_color(m), dark, steps)
 		if App.settings.hide_letters or (dark and _unit < 0.8):
@@ -181,7 +182,7 @@ func _build_keys() -> void:
 		name_.outline_size = 0
 		var tall := minf(_unit * (0.34 if dark else 0.62), 0.55)
 		name_.pixel_size = tall / 64.0
-		name_.position = Vector3(0, 0.235 if dark else 0.215, _key_length * ((0.55 if _colorful else 0.62) if dark else 1.0) - tall * 0.75)
+		name_.position = Vector3(0, 0.235 if dark else 0.215, _key_length * ((0.55 if _colorful else 0.62) if dark else 1.0) - tall * (0.75 if dark else 0.62))
 
 
 ## A strip of colored glass across a key, in the color of its notes.
@@ -319,8 +320,8 @@ func show_notes(notes: Array, first: int, now: float, view: float, down: Diction
 			# How the sheet spells it, beside the note.
 			_write(letter, "(%s)" % n.s, Vector3(at.x + r + tall * 0.75, y + r * 0.72 + tall * 0.18, front - r * 0.95), tall * 0.72, 0.9 - missed * 0.6)
 			letter += 1
-		if n.has("f") and front - back > r * 3.6:
-			_write(letter, n.f, Vector3(at.x, y + r * 0.72 + tall * 0.12, back + r * 0.9), tall * 0.7, 0.8)
+		if numbered and n.has("f") and front - back > r * 3.6:
+			_write(letter, str(n.f), Vector3(at.x, y + r * 0.72 + tall * 0.12, back + r * 0.9), tall * 0.7, 0.8)
 			letter += 1
 	_pills.multimesh.visible_instance_count = used
 	_puddles.multimesh.visible_instance_count = used
@@ -402,6 +403,58 @@ func show_keys(down: Dictionary, due: Dictionary, glow: Dictionary, delta: float
 		if m == Arranger.MIDDLE_C:
 			# Lit up, it takes the color of the light like every other key.
 			k.mat.albedo_color = MIDDLE_C_KEY if light == Color.BLACK else WHITE_KEY
+
+
+## Puts the number of the finger on each key that comes next, see Fingering.ahead.
+## What is to be played first stands out.
+func show_fingers(fingers: Dictionary, delta: float) -> void:
+	for m in _keys:
+		var tip: Dictionary = _keys[m].finger
+		if not fingers.has(m):
+			if tip:
+				tip.node.visible = false
+			continue
+		if tip.is_empty():
+			tip = _add_tip(m)
+			_keys[m].finger = tip
+		var f: Dictionary = fingers[m]
+		if not tip.node.visible or tip.f != f.f:
+			tip.node.visible = true
+			tip.node.scale = Vector3.ONE * 0.5
+			tip.f = f.f
+			tip.number.text = str(f.f)
+		tip.node.scale = tip.node.scale.move_toward(Vector3.ONE * (1.0 if f.next else 0.86), delta * 6.0)
+		var color: Color = App.GOLD if _colorful else App.PILL_COLORS[f.h]
+		tip.disc.material_override.albedo_color = color if f.next else Color(0.13, 0.14, 0.15)
+		tip.number.modulate = App.INK if f.next else Color(0.93, 0.92, 0.88) if _colorful else color.lerp(Color.WHITE, 0.45)
+
+
+func _add_tip(m: int) -> Dictionary:
+	var dark := Theory.is_black(m)
+	var r := minf(_unit * (0.23 if dark else 0.25), 0.34) if _colorful else minf(_unit * (0.32 if dark else 0.36), 0.34)
+	var node := Node3D.new()
+	node.position = Vector3(0, 0.26 if dark else 0.24, (_key_length * (0.19 if _unit >= 0.8 else 0.42) if dark else _key_length * 0.62 + r * 0.75))
+	node.visible = false
+	var disc := MeshInstance3D.new()
+	var round_ := CylinderMesh.new()
+	round_.top_radius = r
+	round_.bottom_radius = r
+	round_.height = 0.03
+	round_.radial_segments = 28
+	round_.rings = 0
+	disc.mesh = round_
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	disc.material_override = look
+	node.add_child(disc)
+	var number := _label(node)
+	number.rotation.x = -PI / 2
+	number.position.y = 0.02
+	number.outline_size = 0
+	number.pixel_size = r * 1.55 / 64.0
+	_keys[m].node.add_child(node)
+	return {"node": node, "disc": disc, "number": number, "f": 0}
 
 
 ## The strike line burns with the fire.

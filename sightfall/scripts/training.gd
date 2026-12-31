@@ -86,8 +86,8 @@ func _show() -> void:
 		lines.append("Learned at %d%% speed. " % roundi(best * 100) + ("Try a pattern, or a higher speed." if pattern == 0 else "Try a higher speed."))
 	else:
 		lines.append("Play it %d times in a row with no mistakes to learn it.%s" % [Scales.TO_LEARN, "" if pattern else " That opens the patterns."])
-	if Scales.fingers(root, _s.type, 0) and pattern == 0:
-		lines.append("The small number on a note is the finger: 1 is the thumb, 5 the little finger. The piano can't tell which one you use.")
+	if App.settings.fingers:
+		lines.append("The numbers on the keys are your fingers: 1 is the thumb, 5 the little finger. The piano can't tell which one you use.")
 	_state.text = "\n".join(lines)
 
 

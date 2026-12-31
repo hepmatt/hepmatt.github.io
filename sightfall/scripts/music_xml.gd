@@ -71,6 +71,8 @@ static func read(bytes: PackedByteArray) -> Variant:
 						open.erase(key)
 					continue
 				var note := {"b": b, "d": n.d, "m": n.m, "s": n.s, "h": hand}
+				if n.f:
+					note["f"] = n.f
 				score.notes.append(note)
 				if n.start:
 					open[key] = note
@@ -150,7 +152,7 @@ static func _read_part(part: Dictionary) -> Array:
 						var ties := _all(e, "tie").map(func(t): return t.a.get("type", ""))
 						var note := {"b": start, "d": dur, "m": midi, "staff": int(_text(e, "staff", "1")),
 							"s": Theory.name_at(Theory.position(step, alter)) if shift % 12 == 0 else Theory.note_name(midi, fifths),
-							"start": "start" in ties, "stop": "stop" in ties}
+							"start": "start" in ties, "stop": "stop" in ties, "f": _finger(e)}
 						if grace:
 							if is_chord and graces:
 								graces[-1].append(note)
@@ -425,3 +427,11 @@ static func _find(e: Dictionary, n: String) -> Array:
 static func _text(e: Dictionary, n: String, fallback: String) -> String:
 	var c := _one(e, n)
 	return c.t.strip_edges() if c and c.t.strip_edges() != "" else fallback
+
+
+## The finger that the sheet has printed at a note, or 0.
+static func _finger(note: Dictionary) -> int:
+	for f in _find(note, "fingering"):
+		if f.a.get("substitution", "no") == "no" and f.a.get("alternate", "no") == "no" and int(f.t) in range(1, 6):
+			return int(f.t)
+	return 0

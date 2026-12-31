@@ -4,6 +4,12 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## 3.16 (2026-12-31, commit XXXXXXX)
+- Finger numbers on the keys, in every song and in both modes: 1 is the thumb, 5 the little finger. The keys show where the whole hand lies, the finger that comes next stands out, and a number moves to another key when the hand has to move.
+- The game works the fingers out for each hand from the notes of the whole song. A MusicXML file that brings its own finger numbers keeps them in Virtuoso Hard. In Arcade the numbers are for the right hand.
+- Scales have the numbers on the keys too, also in the patterns and in the scales that had none.
+- **Show fingers on the keys** in Settings turns them off.
+
 ## 3.15.1 (2026-12-31, commit 865e93d)
 - The menu shows your best again for songs that begin later because of their recording. It said "No score yet" there, although the score table had one.
 - A best made on other notes, from before a sheet was read again or a level changed, is shown as "Best with other notes". It is kept when a new run counts as the first one, and playing with and without the recording has a best each.

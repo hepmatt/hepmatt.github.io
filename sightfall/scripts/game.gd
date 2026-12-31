@@ -78,6 +78,8 @@ func _ready() -> void:
 		chart = App.arrange(App.song, "Medium", 2, "Arcade")
 	else:
 		chart = App.arrange(App.song, App.settings.diff, App.settings.hand, App.settings.mode)
+	if App.settings.fingers and not _clip and not (t and chart.notes[0].has("f")):
+		Fingering.add(chart.notes)
 	if t or not App.settings.chords:
 		chart.chords = []
 	elif App.settings.mode == "Arcade" or App.settings.diff == "Hard":
@@ -137,6 +139,7 @@ func _ready() -> void:
 	if not App.demo and not waiting and not t and not _part:
 		_audience = Audience.new(Career.venue(App.scores), Career.draw(App.scores, Career.at(App.scores)))
 	Stage.show_song(_low, _high, _key_names, _fold, _mood, chart.notes + chart.rest, _audience)
+	Stage.lane.numbered = not t.is_empty()
 	if not App.demo:
 		_meter = Meter.new(judge, _audience)
 		_meter.position = Vector2(20, top + (18 if not _band else 10))
@@ -329,6 +332,7 @@ func _guide_stage(delta: float) -> void:
 	Stage.lane.show_notes(judge.notes, _first, now, _view, _down)
 	Stage.lane.show_bars(chart.bars, _bar_at, now, _view)
 	Stage.lane.show_keys(_down, due, _glow, delta)
+	Stage.lane.show_fingers(Fingering.ahead(judge.notes, _first, now, now + _view, _down) if App.settings.fingers and not over else {}, delta)
 
 
 ## The timing correction in song time, which runs slower than the clock when

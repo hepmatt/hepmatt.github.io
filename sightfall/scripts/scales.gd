@@ -110,7 +110,7 @@ static func chart(root: int, type: String, pattern: int, hand: int, low: int, hi
 					"s": Theory.name_at(pos), "h": h}
 				var plan := fingers(root, type, h)
 				if pattern == 0 and plan:
-					n["f"] = plan[step]
+					n["f"] = int(plan[step])
 				out.notes.append(n)
 	for b in roundi(out.length / bar) + 1:
 		out.bars.append({"t": b * bar, "n": b + 1})
