@@ -2125,6 +2125,7 @@ func test_players() -> void:
 
 ## The highlighted song is heard in the menus, and nowhere else.
 func test_music() -> void:
+	Music.stop()  # an earlier test may have left it in the middle of the same song
 	App.scores = {}
 	Career.open(App.scores)
 	App.settings.merge({"menu_volume": 0.4, "recording": true, "view": "Concert", "mode": "Arcade", "diff": "Easy"}, true)
