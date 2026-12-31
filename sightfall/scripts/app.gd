@@ -79,6 +79,8 @@ var clip := {}
 var _usual := settings.duplicate(true)  # how a new player begins
 var _pc_down := {}
 var _last_scan := 0.0
+var _last_look := 0.0
+var _screen := -1  # the one the window is on
 var _midi_open := false
 var screen := "menu"
 var intake := Intake.new()  # takes in new songs
@@ -86,6 +88,7 @@ var intake := Intake.new()  # takes in new songs
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	keep_pace()
 	if OS.has_feature("windows") and OS.has_feature("template"):
 		var beside := OS.get_executable_path().get_base_dir().path_join("Songs")
 		if DirAccess.make_dir_recursive_absolute(beside) == OK and _can_write(beside):
@@ -277,8 +280,30 @@ func scan_midi() -> void:
 	midi_names = OS.get_connected_midi_inputs()
 
 
+## Sync alone hands frames to the screen in bursts: at 60 a second some came 45 ms
+## apart. With a limit at the screen's own rate they come evenly.
+func keep_pace() -> void:
+	_screen = get_window().current_screen
+	Engine.max_fps = pace_for(DisplayServer.screen_get_refresh_rate(_screen))
+
+
+## No limit where the screen's rate is not known.
+static func pace_for(rate: float) -> int:
+	return roundi(rate) if rate >= 24.0 else 0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and is_inside_tree():  # the screen may have another rate by now
+		keep_pace()
+
+
 func _process(delta: float) -> void:
 	_last_scan += delta
+	_last_look += delta
+	if _last_look > 1.0:
+		_last_look = 0.0
+		if get_window().current_screen != _screen:
+			keep_pace()
 	if midi_names.is_empty() and _last_scan > 3.0:
 		_last_scan = 0.0
 		scan_midi()

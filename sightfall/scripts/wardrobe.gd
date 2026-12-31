@@ -82,6 +82,7 @@ static func dress(look: Dictionary) -> Skeleton3D:
 	_add(skeleton, skin, "Body", hat.shade(body) if hat else body,
 		_material(preload("res://shaders/person.gdshader"), {"base": who + "_skin_color", "light": who + "_skin_light"}))
 	var strands := _material(preload("res://shaders/strands.gdshader"), {"strands": "hair_" + hair})
+	strands.next_pass = _material(preload("res://shaders/wisps.gdshader"), {"strands": "hair_" + hair})
 	_add(skeleton, skin, "Hair", hat.press(locks) if hat else locks, strands)
 	tint(skeleton, look)
 	return skeleton
@@ -138,7 +139,9 @@ static func _cloth(cut: String, piece: Dictionary) -> ShaderMaterial:
 
 static func tint(skeleton: Skeleton3D, look: Dictionary) -> void:
 	skeleton.get_node("Body").material_override.set_shader_parameter("skin", SKINS[look.skin])
-	skeleton.get_node("Hair").material_override.set_shader_parameter("color", HAIR_COLORS[look.hair_color])
+	var strands: ShaderMaterial = skeleton.get_node("Hair").material_override
+	for m in [strands, strands.next_pass]:
+		m.set_shader_parameter("color", HAIR_COLORS[look.hair_color])
 	for slot in Goods.WORN:
 		if look[slot]:
 			skeleton.get_node(slot).material_override.set_shader_parameter("cloth", Goods.color(look, look[slot]))

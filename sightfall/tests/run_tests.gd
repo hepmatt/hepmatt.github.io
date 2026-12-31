@@ -1008,6 +1008,8 @@ func test_leftovers() -> void:
 
 
 func test_views() -> void:
+	check(App.pace_for(59.94) == 60 and App.pace_for(144.0) == 144, "frames keep to the rate of the screen")
+	check(App.pace_for(-1.0) == 0, "no limit when the screen does not say its rate")
 	var press := func(code: int) -> void:
 		for down in [true, false]:
 			var e := InputEventKey.new()
