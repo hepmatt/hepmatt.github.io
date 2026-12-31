@@ -18,6 +18,7 @@ func _ready() -> void:
 	App.save_settings()  # what is in the files is what counts here
 	_all = Roster.all(App.players_dir)
 	_who = maxi(0, _all.find_custom(func(p): return p.id == App.player.id))
+	App.intake.watch(self)
 	Stage.show_look()
 	Stage.turn = 0.4
 	var margin := MarginContainer.new()

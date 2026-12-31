@@ -767,6 +767,22 @@ func test_intake() -> void:
 	s = mine.call("When")
 	check(s.found and App.are_same(Recording.path(s), "user://When.wav") and "is ready" in say.call(), "found by listening when its sheet has come: " + say.call())
 	check(App.settings.known.values() == [true], "and remembered: %s" % [App.settings.known])
+	# Files are seen as well while the game asks who plays, and a name that is typed there meanwhile is kept.
+	DirAccess.copy_absolute("user://Twinkle.wav", App.songs_dir.path_join("Else.wav"))
+	var who: Control = load("res://scenes/players.tscn").instantiate()
+	add_child(who)
+	var typed: Dictionary = who._all[who._who]
+	var before: String = typed.name
+	typed.name = "Typed"
+	Roster.save(App.players_dir, typed)
+	await get_tree().create_timer(2.0).timeout
+	check(App.settings.known.size() == 2 and App.read_json(App.settings_path).known.size() == 2, "looks for files while it asks who plays: %s" % [App.settings.known])
+	check(on_disk().name == "Typed", "and leaves the players alone")
+	typed.name = before
+	Roster.save(App.players_dir, typed)
+	who.free()
+	DirAccess.remove_absolute(App.songs_dir.path_join("Else.wav"))
+	App.settings.known.erase(App.settings.known.keys().filter(func(k): return k.begins_with("Else"))[0])
 	# The next start of the program looks at none of them again.
 	intake._tried.clear()
 	intake._lonely.clear()

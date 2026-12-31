@@ -64,7 +64,7 @@ In Arcade your own keys are muted, so you only hear the song. When you hit a not
 ## Add your own song
 
 1. Get the sheet as a file. MusicXML or MIDI is read exactly. A PDF works if it is clean, printed notation. If you have a recording of the song as an MP3, take that along.
-2. Save both into the `Songs` folder (the button **Songs folder** opens it), or choose **Add songs** and pick them, or drop them on the window. The order doesn't matter, and several songs or a whole folder at once are fine. While the first screen is open, the game sees new files within seconds.
+2. Save both into the `Songs` folder (the button **Songs folder** opens it), or choose **Add songs** and pick them, or drop them on the window. The order doesn't matter, and several songs or a whole folder at once are fine. While the list of songs is open, or the question who plays, the game sees new files within seconds.
 3. The song appears under **My songs**. A PDF takes a few seconds per page. What the game is doing, and why a file can't be used, stands above the buttons. If the game names bars whose rhythm may be wrong, compare those with the sheet.
 4. If the hands are the wrong way round, choose **Swap hands**.
 

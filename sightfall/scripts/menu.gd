@@ -1,7 +1,6 @@
 extends Control
 ## The song library, and the choices for how to play the selected song.
 
-const LOOK := 1.5  # seconds between two looks into the songs folder
 const NEWS_TALL := 150.0  # the most room for what became of files
 const HOW := "Drop a sheet and its MP3 on this window, or save them in the Songs folder. The game puts the two together."
 const QUIET := Color(1, 1, 1, 0.06)
@@ -79,11 +78,7 @@ func _ready() -> void:
 	_refresh()
 	Stage.show_menu()
 	_show_news()
-	var again := Timer.new()
-	again.timeout.connect(App.intake.look)
-	add_child(again)
-	again.start(LOOK)
-	App.intake.look()
+	App.intake.watch(self)
 
 
 func _exit_tree() -> void:

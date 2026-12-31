@@ -227,11 +227,15 @@ func save_scores() -> void:
 
 ## The computer's settings in one file, the player's with all that is theirs.
 func save_settings() -> void:
+	save_shared()
+	_save_player()
+
+
+func save_shared() -> void:
 	var shared := settings.duplicate()
 	for k in Roster.MINE:
 		shared.erase(k)
 	write_json(settings_path, shared)
-	_save_player()
 
 
 func _save_player() -> void:

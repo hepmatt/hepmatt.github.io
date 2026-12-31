@@ -11,6 +11,7 @@ signal changed  # what there is to say
 signal added(song: Dictionary)
 signal renewed(song: Dictionary)  # it was read again, or has a recording now
 
+const LOOK := 1.5  # seconds between two looks into the songs folder
 const BUSY := ["game", "line_up"]  # screens that need the processors for themselves
 
 var reading := PackedStringArray()  # sheets, and folders of songs, to be read. The first one right now
@@ -103,6 +104,15 @@ static func _inside(dir: String) -> PackedStringArray:
 	return out
 
 
+## Has it look for new files as long as this screen is open.
+func watch(screen: Node) -> void:
+	var again := Timer.new()
+	again.timeout.connect(look)
+	screen.add_child(again)
+	again.start(LOOK)
+	look()
+
+
 ## Looks for what somebody saved straight into the songs folder: files, or a
 ## folder with a sheet in it. One that still grows is left for the next look.
 func look() -> void:
@@ -158,7 +168,7 @@ func _keep(path: String, placed: bool) -> void:
 		_lonely.append(path)
 	if path.get_base_dir() == App.songs_dir:
 		App.settings.known[_id(path, FileAccess.get_size(path))] = placed
-		App.save_settings()
+		App.save_shared()  # and not the player, who may be changing their name right now
 
 
 # --- Sheets ------------------------------------------------------------------
