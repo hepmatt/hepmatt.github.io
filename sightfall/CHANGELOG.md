@@ -4,6 +4,10 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## 3.17.1 (2026-12-31, commit PENDING)
+- Fingers keep the hand still where an octave and the third inside it take turns, instead of moving the thumb each time.
+- The panel of a song fits into a window of 1280 by 720, also for songs of your own that have a lot to say.
+
 ## 3.17 (2026-12-31, commit fed76ad)
 - Play from the sheet music: the page fills the screen, and every key is answered on it. Right notes turn green, a wrong key is drawn where it would stand and said in words, and every bar shows how it went. It waits for you, or counts you in and keeps the beat.
 - Begin at any bar, or draw over a few to play only those. After the last note a button offers the bars that went worst.
