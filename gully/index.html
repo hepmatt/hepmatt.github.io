@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gully Foam War, a foam blaster game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A first-person foam blaster game in the browser. Three maps built around cover, a shop between waves, and a boss every fifth wave.">
+<meta name="theme-color" content="#141c12">
+<meta property="og:title" content="Gully Foam War">
+<meta property="og:description" content="A first-person foam blaster game in the browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hepmatt.github.io/gully/">
+<meta property="og:image" content="https://hepmatt.github.io/gully/docs/boss.jpg">
+<link rel="icon" href="play/build/icon.png">
+<style>
+@font-face { font-family: "Lilita One"; src: url(play/fonts/LilitaOne-400.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Nunito; src: url(play/fonts/Nunito-500.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: Nunito; src: url(play/fonts/Nunito-800.woff2) format("woff2"); font-weight: 800; font-display: swap; }
+:root { --moss: #141c12; --fern: #26351f; --paper: #eef1dc; --quiet: #a9b598; --foam: #ff7a1a; --sun: #f2c94c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--moss); color: var(--paper); font: 500 1.0625rem/1.6 Nunito, Arial, sans-serif; }
+a { color: var(--sun); }
+a:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
+.wide { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header { background: linear-gradient(var(--fern), var(--moss)); padding: 20px 0 44px; }
+h1, h2 { font-family: "Lilita One", "Arial Rounded MT Bold", sans-serif; font-weight: 400; line-height: 1.1; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.75rem, 10vw, 5.25rem); color: var(--foam); margin-top: 32px; }
+h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); }
+.lead { font-size: 1.25rem; max-width: 34em; margin: 14px 0 26px; }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.button { display: inline-block; background: var(--foam); color: #1b1206; font-weight: 800; font-size: 1.15rem; text-decoration: none; padding: 14px 28px; border-radius: 8px; }
+.button:hover { background: #ff9445; }
+.quiet { color: var(--quiet); margin: 0; }
+img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.stage { margin-top: 36px; }
+section { padding: 40px 0; }
+.about { max-width: 40em; margin: 14px 0 0; }
+.maps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 24px; }
+.maps h3 { margin: 14px 0 4px; font-size: 1.15rem; color: var(--sun); }
+.maps p { margin: 0; }
+.scroll { overflow-x: auto; margin-top: 18px; }
+table { border-collapse: collapse; max-width: 40em; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: 10px 18px 10px 0; border-bottom: 1px solid #3a4d31; }
+th { color: var(--sun); white-space: nowrap; }
+footer { border-top: 1px solid #3a4d31; padding: 26px 0 44px; color: var(--quiet); font-size: .95rem; }
+footer p { margin: 0 0 8px; }
+@media (max-width: 760px) { .maps { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wide">
+    <a href="../">Back to the main page</a>
+    <h1>Gully Foam War</h1>
+    <p class="lead">A first-person foam blaster game. Hold off waves of masked scouts, spend what you earn in the shop, and build the golden weapon before the boss flattens you.</p>
+    <div class="get">
+      <a class="button" href="play/">Play in your browser</a>
+      <p class="quiet">Best on a computer, with a mouse or a controller. The first load is about 40 MB.</p>
+    </div>
+    <img class="stage" src="docs/boss.jpg" width="1280" height="720" alt="The boss, a big man in a helmet and dark padding, raises a red foam bat over sandbags beside a creek">
+  </div>
+</header>
+<main class="wide">
+  <section>
+    <h2>Three maps built around cover</h2>
+    <p class="about">Enemies use the maps the same way you do. They duck behind cover, lean out to shoot, and work their way closer after a few shots. Snipers climb to high ground, and heavies smash the crates you hide behind.</p>
+    <div class="maps">
+      <div><img src="docs/bridge.jpg" loading="lazy" width="1200" height="675" alt="A rope bridge between two wooden forts above a creek"><h3>The Creek</h3><p>Forts, a bridge, ruins and a water mill among trees.</p></div>
+      <div><img src="docs/city.jpg" loading="lazy" width="1200" height="675" alt="A deserted street with brick shops, a diner, a bus and concrete barriers"><h3>Abandoned City</h3><p>Shops and apartments you can enter, with streets between them.</p></div>
+      <div><img src="docs/office.jpg" loading="lazy" width="1200" height="675" alt="An open office floor with sofas, planters and a staircase to a mezzanine"><h3>Office Tower</h3><p>Cubicles, a lounge and a mezzanine that looks down on both.</p></div>
+    </div>
+  </section>
+  <section>
+    <h2>Blasters you build up</h2>
+    <p class="about">Pick a fast, a wide or a precise blaster, load it with foam, paintballs or airsoft, and add parts from the shop between waves. Every part you buy shows up on the model in your hands.</p>
+    <img class="stage" src="docs/blaster.jpg" loading="lazy" width="1280" height="720" alt="A blue blaster with a scope, a second barrel and purple add-on parts, held up on a city street beside a rusty car">
+  </section>
+  <section>
+    <h2>What is under the hood</h2>
+    <div class="scroll"><table>
+      <tr><th scope="row">Rendering</th><td>three.js and WebGL, with shadows, bloom and edge smoothing. Level geometry is merged to keep the number of draw calls down.</td></tr>
+      <tr><th scope="row">Enemy AI</th><td>A walkable grid generated from each map, A* pathfinding, and a search for spots that block your line of sight.</td></tr>
+      <tr><th scope="row">Animation</th><td>Skinned characters with inverse kinematics that keep both hands on the weapon, and ragdolls when they are tagged.</td></tr>
+      <tr><th scope="row">Models</th><td>Characters, blasters and props are generated in Blender by Python scripts, so any of them can be rebuilt after a change.</td></tr>
+      <tr><th scope="row">Sound</th><td>Synthesized in code with the Web Audio API. There are no sound files.</td></tr>
+    </table></div>
+  </section>
+  <section>
+    <h2>What comes next</h2>
+    <p class="about">A desktop version in Godot is in progress. It adds a 1v1 mode for two players on one computer, each with a monitor of their own.</p>
+  </section>
+  <section>
+    <h2>How it was made</h2>
+    <p class="about">Matt Lynn had the idea, decides what the game should do and how it should feel, and tests it. Claude, an AI by Anthropic, writes the code and the Blender scripts.</p>
+    <p class="about"><a href="https://github.com/hepmatt/gully-foam-war">The source code</a> is on GitHub.</p>
+  </section>
+</main>
+<footer>
+  <div class="wide">
+    <p>Human anatomy based on MakeHuman (CC0). Fonts: Lilita One and Nunito, SIL Open Font License. Built with three.js, MIT license.</p>
+  </div>
+</footer>
+</body>
+</html>
