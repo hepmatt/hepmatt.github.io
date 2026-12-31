@@ -41,5 +41,6 @@ sed -i "s/\$VERSION/$version/; s/\$SIZE/$size/" site/index.html
 mkdir -p "$out"
 rm -f "$out"/index.*
 cp "$work"/site/* "$out"/
+cp "$here"/browser/{manifest.webmanifest,icon-*.png} "$out"/
 touch "$out/.gdignore"
 du -ch "$out"/* | tail -20

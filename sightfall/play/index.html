@@ -3,9 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>Play the Sightfall demo</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="description" content="Play a small version of Sightfall, a piano game, right in the browser.">
 <meta name="theme-color" content="#060a09">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sightfall">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <style>
 @font-face { font-family: Besley; src: url(../fonts/Besley.ttf); font-weight: 400 900; font-display: swap; }
@@ -44,6 +50,7 @@ progress { display: block; width: 100%; height: 10px; margin: 6px 0 10px; accent
     <li><strong>With a MIDI piano:</strong> plug it in, then choose Connect a MIDI piano. It works in Chrome, Edge and Firefox, but not in Safari.</li>
   </ul>
   <p id="sideways"><strong>Turn your phone sideways first.</strong></p>
+  <p id="home" hidden><strong>To fill the screen on an iPhone:</strong> tap Share, then Add to Home Screen, and open Sightfall from there. An iPhone doesn't let a web page hide the address bar by itself.</p>
   <button id="go">Load and play</button>
   <div id="load" hidden><progress id="bar" max="1" value="0"></progress></div>
   <p id="say" class="quiet" role="status" style="margin-top:14px">About 29 MB to download. Made from version 3.18 of the game.</p>
@@ -53,6 +60,38 @@ progress { display: block; width: 100%; height: 10px; margin: 6px 0 10px; accent
 <script src="index.js"></script>
 <script>
 const $ = id => document.getElementById(id);
+const touch = matchMedia('(pointer: coarse)').matches;
+const alone = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+const root = document.documentElement;
+$('home').hidden = !/iPhone|iPod/.test(navigator.userAgent) || alone || !!root.requestFullscreen;
+
+// A phone starts the sound only inside a touch, and stops it when somebody calls
+// or changes the app. So every touch wakes it up again.
+const sounds = [];
+for (const name of ['AudioContext', 'webkitAudioContext']) {
+  const Base = window[name];
+  if (Base) window[name] = class extends Base { constructor(...a) { super(...a); sounds.push(this); } };
+}
+function wake() {
+  for (const s of sounds) if (s.state !== 'running' && s.state !== 'closed') s.resume().catch(() => {});
+}
+for (const kind of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(kind, wake, true);
+
+// An iPhone treats the sound of a page like a ringtone, so the silent switch mutes
+// it. Asking to be treated like music changes that, from iOS 17 on.
+function likeMusic() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { console.warn(e); }
+}
+
+// Only where the browser can do it. An iPhone can't.
+async function fill() {
+  if (!touch || alone || !root.requestFullscreen) return;
+  try {
+    await root.requestFullscreen({ navigationUI: 'hide' });
+    await screen.orientation.lock('landscape');
+  } catch (e) { console.warn(e); }
+}
+
 const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":23096152,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
 function fail(why) {
   document.body.className = '';
@@ -63,6 +102,8 @@ function fail(why) {
 $('go').onclick = () => {
   const missing = Engine.getMissingFeatures({ threads: false });
   if (missing.length) return fail('This browser can\'t run the demo. It lacks: ' + missing.join(', '));
+  likeMusic();
+  fill();
   $('go').hidden = true;
   $('load').hidden = false;
   $('say').textContent = 'Loading';
@@ -76,4 +117,3 @@ $('go').onclick = () => {
 </script>
 </body>
 </html>
-
