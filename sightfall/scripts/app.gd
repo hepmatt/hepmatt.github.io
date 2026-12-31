@@ -38,7 +38,7 @@ const PC_KEYS := {KEY_A: 0, KEY_W: 1, KEY_S: 2, KEY_E: 3, KEY_D: 4, KEY_F: 5, KE
 
 var settings := {"keyboard": 88, "own_sound": true, "mute": "In Arcade", "all_keys": false, "own_volume": 0.9, "rest_volume": 0.45, "crowd_volume": 0.7, "menu_volume": 0.4, "spacing": 1.0,
 	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "chords": true, "fingers": true, "graphics": "", "view": "Concert", "player": "", "known": {}, "add_from": "",
-	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}, "practice": {"speed": 0.7, "wait": false}, "look": Wardrobe.DEFAULT}
+	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}, "practice": {"speed": 0.7, "wait": false}, "read": {"diff": "Hard", "hand": 2, "in_time": false, "speed": 0.7, "hide": false, "keys": false}, "by_heart": {}, "look": Wardrobe.DEFAULT}
 var settings_path := "user://settings.json"
 ## Best results, the rank, money and what it bought, and the places to perform,
 ## see Scores, Purse and Career. They stay with the Windows user, so a new
@@ -144,6 +144,7 @@ func load_player(who: Dictionary) -> void:
 	_take(who.settings, Roster.MINE)
 	settings.hand = clampi(int(settings.hand), 0, 2)
 	settings.scale.merge(_usual.scale)
+	settings.read.merge(_usual.read)
 	if settings.scale.type not in Scales.TYPES:
 		settings.scale.type = "Major"
 	if settings.mode not in MODES:

@@ -82,6 +82,26 @@ Files in the `Songs` folder stay where they are, and the game works with copies.
 
 After a song, the report offers the bars that went worst. Practice earns no money and no points, and it keeps its own speed wherever you play. A lined-up recording plays along while **Wait for me** is off.
 
+## Play from the sheet music
+
+**Play from the sheet music**, under **Play**, is for learning a song until you can play it without the game. There are no falling notes. The page fills the screen, and every key you press gets its answer on it:
+
+- **Green** is right. **Orange** is right after a wrong key.
+- **A red note with its letter** is what you pressed, written where it would stand. The line under the page says it in words: "You played F. The sheet says F♯." or "C is the right letter. Play it an octave higher."
+- A key that belongs to the other hand, or that an easier level leaves out, is no mistake. The line under the page says so.
+- **At the end of each bar** stands a check mark, or the number of mistakes in it.
+- After two wrong keys at one place, the keyboard at the bottom shows what to press. **Show me the keys** shows it all the time.
+
+Beside the notes that come next stand the numbers of the fingers that take them, unless **Show fingers on the keys** in Settings is off. They are on the page and not on the keyboard, because there they would give the keys away.
+
+**At my own pace** waits for you at every note. **In time** counts you in, clicks on every beat and goes on without you. It also says when you are early or late, and what you missed.
+
+Click a bar to begin there, or draw over some bars to play only those. After the last note, a press of any key goes back to the start, so your hands stay on the piano, and a button offers the bars that went worst. **Space** starts again at any time. When you play one hand, or an easier level, the computer plays the rest of the song along with you. How loud that and the clicks are is **Volume of the song** in Settings.
+
+**Hide bars I know** is for playing by heart. A bar that you played twice in a row without a mistake is covered the next time, and only the name of its chord is left. It shows itself again after a mistake. The game remembers this for every player and song, and for each level and hand by itself. Bars don't count while the keys are shown.
+
+This is practice, so it earns no money and no points.
+
 ## The sheet music
 
 The staff across the top shows what you are playing, in step with the falling notes: the orange line is now. Notes take their color when you hit them. The game writes this staff itself from the notes, so it shows the version you picked, and small details such as slurs and fingering from the original sheet are not on it. It can be switched off in Settings.
@@ -252,6 +272,7 @@ What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGEL
 | `scripts/intake.gd`, `name_match.gd` | New songs: files that come in, reading them, and finding out which recording belongs to which sheet |
 | `scripts/menu.gd`, `settings.gd`, `line_up.gd` | Screens |
 | `scripts/bars.gd`, `sheet_page.gd`, `section.gd`, `turn_list.gd` | Practicing some bars: the screen to choose them, the sheet on it, the bars cut out and repeated, and how every time went |
+| `scripts/read.gd`, `reading.gd`, `read_page.gd`, `key_strip.gd` | Playing from the sheet music: the screen, the rules and what is known by heart, the page with its marks, and the keys under it |
 | `scripts/start.gd`, `roster.gd`, `players.gd` | Who plays: the first moment, everybody's file, and the screen to choose |
 | `scripts/dev_mode.gd` | Developer mode: the menu, the clips, and the copy it works on |
 | `scripts/game.gd` | The playing screen: clock, sound, what is written on top |

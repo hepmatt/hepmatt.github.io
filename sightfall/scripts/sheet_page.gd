@@ -26,7 +26,7 @@ func setup(notes: Array, sheet: Dictionary, hand: int, colorful: bool, wide: flo
 	whole.setup(notes, sheet, hand, tall)
 	var count := _bars_in_line(notes, whole.written().bars, wide)
 	for i in range(0, sheet.bars.size(), count):
-		var line := Line.new()
+		var line := _new_line()
 		var last := mini(i + count, sheet.bars.size()) - 1
 		var end := Arranger.seconds(sheet.tempo, sheet.bars[last][0] + sheet.bars[last][1])
 		line.lay(whole, i, last, end, wide, count)
@@ -34,6 +34,10 @@ func setup(notes: Array, sheet: Dictionary, hand: int, colorful: bool, wide: flo
 		_lines.append(line)
 	whole.free()
 	choose(from, to)
+
+
+func _new_line() -> Line:
+	return Line.new()
 
 
 ## Four, or fewer when the notes would stand too close.

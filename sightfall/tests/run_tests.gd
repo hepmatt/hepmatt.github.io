@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "fingering", "engraver", "library", "name_match", "intake", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "best_in_menu", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "fingering", "engraver", "library", "name_match", "intake", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "best_in_menu", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher", "reading", "read_page", "song_panel"]
 
 var failed := 0
 var ran := 0
@@ -1174,7 +1174,9 @@ func test_fingering() -> void:
 			["C4 E4 G4 C5 E5 G5 C6", "1 2 3 1 2 3 5", 0, "an arpeggio"],
 			["C4+E4+G4 B3+F4+G4 C4+E4+G4 C4+F4+A4", "1+3+5 1+4+5 1+3+5 1+3+5", 0, "C G7 C F, right"],
 			["C3+E3+G3 C3+F3+A3 B2+F3+G3 C3+E3+G3", "5+3+1 5+2+1 5+2+1 5+3+1", 1, "C F G7 C, left"],
-			["C4+C5 D4+D5 E4+E5", "1+5 1+5 1+5", 0, "octaves"]]:
+			["C4+C5 D4+D5 E4+E5", "1+5 1+5 1+5", 0, "octaves"],
+			["G3+G4 C4+E4 G3+G4 C4+E4 G3+G4", "1+5 2+4 1+5 2+4 1+5", 0, "an octave and the third inside it: the hand lies still"],
+			["A3+A4 C4+E4 A3+A4 C4+E4 A3+A4", "1+5 2+4 1+5 2+4 1+5", 0, "the same in A minor"]]:
 		var got := _fingers_for(want[0], want[2], 1.6 if "+" in want[0] else 0.3)
 		check(got == want[1], "%s: %s" % [want[3], got])
 	for s in App.list_songs().filter(func(x): return x.dir == ""):
@@ -2125,6 +2127,7 @@ func test_players() -> void:
 
 ## The highlighted song is heard in the menus, and nowhere else.
 func test_music() -> void:
+	Music.stop()  # an earlier test may have left it in the middle of the same song
 	App.scores = {}
 	Career.open(App.scores)
 	App.settings.merge({"menu_volume": 0.4, "recording": true, "view": "Concert", "mode": "Arcade", "diff": "Easy"}, true)
@@ -2385,3 +2388,158 @@ func test_line_up() -> void:
 		DirAccess.remove_absolute(x)
 	App.songs_dir = keep
 	App.song = {}
+
+
+## Playing from the written page: the rules.
+func test_reading() -> void:
+	var chart := App.arrange(song("Minuet"), "Hard", 2)
+	var notes := Judge.new(chart.notes).notes
+	var known := []
+	var r := Reading.new(chart, notes, 1, 2, true, 1.0, known)
+	var play := func(who: Reading, wrong_in := -1):
+		while not who.is_over():
+			var asked := who.due()
+			if who.bar_at(asked[0].t) == wrong_in:
+				wrong_in = -1
+				who.press(asked[0].m + 1, 0.0)
+			for n in asked:
+				who.press(n.m, 0.0)
+	check(known.size() == chart.bars.size() and r.bar_at(r.due()[0].t) == 1, "begins at the first chosen bar")
+	check(notes.filter(func(n): return n.state != Reading.OUT).all(func(n): return r.bar_at(n.t) in [1, 2]), "and asks only for the chosen ones")
+	var said := []
+	r.wrong.connect(func(m, asked): said.append([m, asked.size()]))
+	var first: Dictionary = r.due()[-1]
+	r.press(first.m + 1, 0.0)
+	check(said == [[first.m + 1, r.due().size()]] and first.has("slip") and not r.is_stuck(), "a wrong key is told at once")
+	r.press(first.m + 2, 0.0)
+	check(r.is_stuck(), "help after the second one")
+	play.call(r)
+	var how := r.result()
+	check(not r.is_stuck() and how.wrong == 2 and how.right < how.of and how.weak == [1, 1] and known[1] == 0 and known[2] == 1, "the weak bar is named: %s" % how)
+	for i in 2:
+		r = Reading.new(chart, notes, 1, 2, true, 1.0, known)
+		check(not notes.any(func(n): return n.has("slip")), "a new time through begins clean")
+		play.call(r)
+	check(known[1] == 2 and known[2] == 2 and r.count_known() == 2 and r.result().right == r.result().of, "clean twice in a row is by heart")
+	r = Reading.new(chart, notes, 1, 2, true, 1.0, known)
+	check(r.is_by_heart(1) and not r.is_by_heart(3), "such a bar can be hidden")
+	r.press(r.due()[0].m + 1, 0.0)
+	check(not r.is_by_heart(1) and r.is_by_heart(2) and known[1] == 0, "and shows itself after a mistake")
+	r = Reading.new(chart, notes, 5, 5, true, 1.0, known)
+	r.helped = true
+	play.call(r)
+	check(known[5] == 0, "with the keys shown nothing is by heart")
+	# In time.
+	r = Reading.new(chart, notes, 1, 1, false, 1.0, known)
+	var t: float = chart.bars[1].t
+	r.press(1, t - 1.0)
+	check(r.bars[1].wrong == 0, "keys during the count are no mistake")
+	for n in r.due():
+		r.press(n.m, n.t + 0.16)
+	check(r.judge.counts[2] > 0, "late is told apart")
+	r.update(chart.bars[2].t + 1.0)
+	check(r.is_over() and r.bars[1].wrong > 0 and r.result().weak == [1, 1], "what nobody plays is missed")
+	# The left hand while the right one plays.
+	var half := App.arrange(song("Ode"), "Hard", 0)
+	r = Reading.new(half, Judge.new(half.notes).notes, 0, 3, true)
+	var spares := []
+	r.spare.connect(func(n): spares.append(n.m))
+	r.press(half.rest[0].m, 0.0)
+	check(spares == [half.rest[0].m] and r.result().wrong == 0, "a key of the other hand is no mistake, but it is answered")
+	r.press(r.due()[0].m, 0.0)
+	r.press(r.due()[0].m + 1, 0.0)
+	check(spares.size() == 1 and r.result().wrong == 1, "right and wrong keys are not called that")
+	# In words.
+	var keys := Theory.key_names([], 1)
+	var c := {"m": 60, "s": "C"}
+	var f := {"m": 66, "s": "F♯"}
+	check(Reading.explain(65, [f], keys) == "You played F. The sheet says F♯.", "the note that was meant")
+	check(Reading.explain(48, [c], keys) == "C is the right letter. Play it an octave higher." and Reading.explain(84, [c], keys).contains("2 octaves lower"), "the right letter in the wrong place")
+	check(Reading.explain(62, [c, f], keys).ends_with("says C F♯."), "a chord")
+	for title in ["Minuet", "When", "Für"]:
+		var whole := App.arrange(song(title), "Hard", 2)
+		for from in [0, 3]:
+			var clicks := Reading.clicks(whole, from, whole.bars.size() - 1, 0.5)
+			var start: float = whole.bars[from].t
+			var counted := clicks.filter(func(k): return k.left > 0)
+			var even := range(1, clicks.size()).all(func(i): return clicks[i].t > clicks[i - 1].t + 0.1)
+			check(even and counted[-1].left == 1 and start - counted[0].t >= Section.BREATH * 0.5 - 0.01 and clicks.filter(func(k): return k.first and k.t > start + 0.01).all(func(k): return whole.bars.any(func(b): return absf(b.t - k.t) < 0.01)), "%s is counted in from bar %d" % [title, from + 1])
+
+
+## The screen for it.
+func test_read_page() -> void:
+	App.song = song("Ode")
+	App.marked = {}
+	App.settings.by_heart = {}
+	App.settings.read = {"diff": "Hard", "hand": 2, "in_time": false, "speed": 1.0, "hide": true, "keys": false}
+	var page: Control = load("res://scenes/read.tscn").instantiate()
+	add_child(page)
+	for i in 4:
+		await get_tree().process_frame
+	check(page._page.to == 15 and page.reading.due()[0].t == 0.0 and get_viewport().disable_3d, "the whole song, from its first note")
+	App.play_key(page.reading.due()[0].m + 1, 0.6)
+	check(page._word.text.begins_with("You played") and page._page._at.ghosts.size() == 1, "a wrong key is said and drawn")
+	for n in page.reading.due():
+		App.play_key(n.m, 0.6)
+	App.play_key(page.reading.due()[0].m + 1, 0.6)
+	check(page._page._at.ghosts.map(func(g): return g.t) == [page.reading.due()[0].t], "at its own place, also right after the note before")
+	var play := func():
+		while not page.reading.is_over():
+			for n in page.reading.due():
+				App.play_key(n.m, 0.6)
+				App.release_key(n.m)
+	play.call()
+	check(page._word.text.contains("right the first time") and page._weak.visible and page._page._at.ghosts.is_empty(), "the end says how it went: " + page._word.text)
+	App.play_key(60, 0.6)
+	check(page.reading.is_over(), "a late key does not begin anew")
+	page._take_weak()
+	check([page._page.from, page._page.to] == [0, 0] and page._whole.visible, "only the weak bar")
+	for i in 2:
+		page.begin()
+		play.call()
+	page.begin()
+	check(page.reading.is_by_heart(0) and on_disk().settings.by_heart.values()[0].values()[0][0] == 2, "what is known is kept")
+	page._way.hand = 0
+	page.write()
+	check(page.reading.count_known() == 0 and page._page._lines[0]._hands == [0], "for every hand by itself")
+	page._way.in_time = true
+	page.write()
+	App.play_key(60, 0.6)
+	check(page._running and page.now < 0.0, "in time it counts in first")
+	page._process(0.3)
+	check(page._word.text.is_valid_int() and page._click_at > 0, "aloud: " + page._word.text)
+	page.free()
+	check(not get_viewport().disable_3d, "the stage is back")
+	App.marked = {}
+
+
+## The song panel has to fit into a window of 1280 by 720, with everything that
+## a song of your own can have to say.
+func test_song_panel() -> void:
+	var dir := "user://test_panel"
+	DirAccess.make_dir_recursive_absolute(dir)
+	FileAccess.open(dir.path_join("recording.mp3"), FileAccess.WRITE).store_string("x")
+	var before := App.scores
+	for venue in Career.VENUES.size():
+		App.scores = {}
+		Career.open(App.scores)
+		App.scores.career.at = venue
+		App.settings.merge({"mode": "Virtuoso", "diff": "Hard", "hand": 2}, true)
+		var menu: Control = load("res://scenes/menu.tscn").instantiate()
+		menu.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		add_child(menu)
+		menu.size = Vector2(1280, 720)
+		for i in 2:
+			await get_tree().process_frame  # it chooses a song by itself first
+		App.song = song("Minuet").duplicate()
+		App.song.merge({"dir": dir, "check": [4, 67, 70, 100], "ear": 99}, true)
+		menu._show_song()
+		menu._use_recording.text = "Play my recording along with the notes. It comes in at bar 26, so the song starts there."
+		for i in 4:
+			await get_tree().process_frame
+		var tall: float = menu.get_child(0).get_combined_minimum_size().y
+		check(menu._note.visible and menu._tools.visible and tall <= 720, "it fits at place %d: %d" % [venue, tall])
+		menu.free()
+	App.scores = before
+	App.song = {}
+	_erase(dir)

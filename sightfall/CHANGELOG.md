@@ -4,6 +4,19 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## 3.17.2 (2026-12-31, commit 0dbde2c)
+- On the page, a key that belongs to the other hand or that the level leaves out is answered too. It is still no mistake.
+
+## 3.17.1 (2026-12-31, commit 749d631)
+- Fingers keep the hand still where an octave and the third inside it take turns, instead of moving the thumb each time.
+- The panel of a song fits into a window of 1280 by 720, also for songs of your own that have a lot to say.
+
+## 3.17 (2026-12-31, commit fed76ad)
+- Play from the sheet music: the page fills the screen, and every key is answered on it. Right notes turn green, a wrong key is drawn where it would stand and said in words, and every bar shows how it went. It waits for you, or counts you in and keeps the beat.
+- Begin at any bar, or draw over a few to play only those. After the last note a button offers the bars that went worst.
+- **Hide bars I know** covers a bar after two times in a row without a mistake, to play it by heart. It comes back after a mistake.
+- The buttons for a song of your own are smaller, to make room.
+
 ## 3.16 (2026-12-31, commit 5137397)
 - Finger numbers on the keys, in every song and in both modes: 1 is the thumb, 5 the little finger. The keys show where the whole hand lies, the finger that comes next stands out, and a number moves to another key when the hand has to move.
 - The game works the fingers out for each hand from the notes of the whole song. A MusicXML file that brings its own finger numbers keeps them in Virtuoso Hard. In Arcade the numbers are for the right hand.
