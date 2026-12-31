@@ -2373,6 +2373,10 @@ func test_read_page() -> void:
 	check(page._page.to == 15 and page.reading.due()[0].t == 0.0 and get_viewport().disable_3d, "the whole song, from its first note")
 	App.play_key(page.reading.due()[0].m + 1, 0.6)
 	check(page._word.text.begins_with("You played") and page._page._at.ghosts.size() == 1, "a wrong key is said and drawn")
+	for n in page.reading.due():
+		App.play_key(n.m, 0.6)
+	App.play_key(page.reading.due()[0].m + 1, 0.6)
+	check(page._page._at.ghosts.map(func(g): return g.t) == [page.reading.due()[0].t], "at its own place, also right after the note before")
 	var play := func():
 		while not page.reading.is_over():
 			for n in page.reading.due():

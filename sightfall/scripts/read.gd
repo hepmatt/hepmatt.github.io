@@ -281,6 +281,7 @@ func _on_hit(n: Dictionary, quality: int) -> void:
 
 func _on_wrong(midi: int, asked: Array) -> void:
 	_down[midi] = ReadPage.BAD
+	_show_place()  # the last right key may have been a moment ago
 	_page.show_wrong(midi, _names[midi % 12])
 	_say(Reading.explain(midi, asked, _names), ReadPage.BAD.lightened(0.35))
 
