@@ -5,15 +5,7 @@ Built with Godot 4.8 (GDScript, no plugins).
 
 ![Canon in D in Arcade, with the lane, the fire, the running score and a player in a Hawaiian shirt at a white baby grand in front of a full hillside](docs/arcade.jpg)
 
-![Canon in D in Arcade, with the lane, the fire, the running score and a player in a Hawaiian shirt at a white baby grand in front of a full hillside](docs/arcade.jpg)
-
-![Canon in D in Arcade, with the lane, the fire, the running score and a player in a Hawaiian shirt at a white baby grand in front of a full hillside](docs/arcade.jpg)
-
 ## Play it on Windows
-
-Download `sightfall-windows.zip` from the [latest release](https://github.com/hepmatt/hepmatt.github.io/releases/latest). This folder holds the source: open it in Godot 4.8 and export with the "Windows" preset to build it yourself.
-
-Download `sightfall-windows.zip` from the [latest release](https://github.com/hepmatt/hepmatt.github.io/releases/latest). This folder holds the source: open it in Godot 4.8 and export with the "Windows" preset to build it yourself.
 
 Download `sightfall-windows.zip` from the [latest release](https://github.com/hepmatt/hepmatt.github.io/releases/latest). This folder holds the source: open it in Godot 4.8 and export with the "Windows" preset to build it yourself.
 
@@ -146,17 +138,9 @@ Turn on **Hide the letters** in Settings to play without the note names.
 
 ![The Minuet in G in the practice view: only the lane, the notes, the keys and the sheet music](docs/practice.jpg)
 
-![The Minuet in G in the practice view: only the lane, the notes, the keys and the sheet music](docs/practice.jpg)
-
-![The Minuet in G in the practice view: only the lane, the notes, the keys and the sheet music](docs/practice.jpg)
-
 Press **V** to switch at any time, also in the middle of a song. The same buttons are on the first screen, in Settings and in the pause menu.
 
 ## Where you play
-
-![The Halfmoon Bowl at night: a hillside full of people and small lights, the moon above, and the performer on a stage under glowing arches](docs/places.jpg)
-
-![The Halfmoon Bowl at night: a hillside full of people and small lights, the moon above, and the performer on a stage under glowing arches](docs/places.jpg)
 
 ![The Halfmoon Bowl at night: a hillside full of people and small lights, the moon above, and the performer on a stage under glowing arches](docs/places.jpg)
 
@@ -189,15 +173,7 @@ The viewers of your stream also react while you play: hearts and thumbs up rise 
 
 ![Ode to Joy in the bedroom: hearts and thumbs up rise from the laptop at the side, under a sign that says LIVE, 2,676 watching](docs/stream.jpg)
 
-![Ode to Joy in the bedroom: hearts and thumbs up rise from the laptop at the side, under a sign that says LIVE, 2,676 watching](docs/stream.jpg)
-
-![Ode to Joy in the bedroom: hearts and thumbs up rise from the laptop at the side, under a sign that says LIVE, 2,676 watching](docs/stream.jpg)
-
 The tickets pay for the fireworks. A great first night in front of 4,000 people gets a few small shells, half a hillside a real show. The big finish takes a sold-out bowl and a performance close to perfect. **Enter** skips them.
-
-![Fireworks over the packed hillside of the Halfmoon Bowl, with the performer in white and gold at the grand piano](docs/fireworks.jpg)
-
-![Fireworks over the packed hillside of the Halfmoon Bowl, with the performer in white and gold at the grand piano](docs/fireworks.jpg)
 
 ![Fireworks over the packed hillside of the Halfmoon Bowl, with the performer in white and gold at the grand piano](docs/fireworks.jpg)
 
@@ -214,10 +190,6 @@ For seeing every place and every reaction without earning it first. **Ctrl+Shift
 It works on a copy. Money, scores, rank, fame, clothes and learned scales are as they were when you turn it off, and nothing of what happened is written down.
 
 ## Your performer and the shop
-
-![The shop, with the white and gold Virtuoso outfit tried on at the grand piano with the candelabra](docs/shop.jpg)
-
-![The shop, with the white and gold Virtuoso outfit tried on at the grand piano with the candelabra](docs/shop.jpg)
 
 ![The shop, with the white and gold Virtuoso outfit tried on at the grand piano with the candelabra](docs/shop.jpg)
 
