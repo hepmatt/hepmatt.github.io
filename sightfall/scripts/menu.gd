@@ -154,7 +154,7 @@ func _build_library() -> Control:
 func _build_song() -> Control:
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 24)
+		margin.add_theme_constant_override("margin_" + side, 24 if side in ["left", "right"] else 10)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.x = 500
 	panel.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -360,6 +360,8 @@ func _show_song() -> void:
 		App.settings.hand = 2
 	_choices(_modes, App.MODES, App.MODES.find(App.settings.mode), func(_i): return true, func(i): App.settings.mode = App.MODES[i])
 	_mode_what.text = MODE_WHAT[App.settings.mode]
+	_mode_what.visible = s.dir == ""  # a song of your own has more to show, and needs the room
+	_note.visible = _note.text != ""
 	_hands.visible = not arcade
 	_choices(_hands, App.HANDS, App.settings.hand, func(i): return _counts[App.settings.diff][i] > 0, func(i): App.settings.hand = i)
 	_choices(_diffs, levels, levels.find(App.settings.diff), func(i): return _counts[levels[i]][2] > 0, func(i): App.settings.diff = levels[i])

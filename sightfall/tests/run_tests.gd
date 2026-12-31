@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "fingering", "engraver", "library", "name_match", "intake", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "best_in_menu", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher", "reading", "read_page"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "fingering", "engraver", "library", "name_match", "intake", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "best_in_menu", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher", "reading", "read_page", "song_panel"]
 
 var failed := 0
 var ran := 0
@@ -2498,3 +2498,35 @@ func test_read_page() -> void:
 	page.free()
 	check(not get_viewport().disable_3d, "the stage is back")
 	App.marked = {}
+
+
+## The song panel has to fit into a window of 1280 by 720, with everything that
+## a song of your own can have to say.
+func test_song_panel() -> void:
+	var dir := "user://test_panel"
+	DirAccess.make_dir_recursive_absolute(dir)
+	FileAccess.open(dir.path_join("recording.mp3"), FileAccess.WRITE).store_string("x")
+	var before := App.scores
+	for venue in Career.VENUES.size():
+		App.scores = {}
+		Career.open(App.scores)
+		App.scores.career.at = venue
+		App.settings.merge({"mode": "Virtuoso", "diff": "Hard", "hand": 2}, true)
+		var menu: Control = load("res://scenes/menu.tscn").instantiate()
+		menu.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		add_child(menu)
+		menu.size = Vector2(1280, 720)
+		for i in 2:
+			await get_tree().process_frame  # it chooses a song by itself first
+		App.song = song("Minuet").duplicate()
+		App.song.merge({"dir": dir, "check": [4, 67, 70, 100], "ear": 99}, true)
+		menu._show_song()
+		menu._use_recording.text = "Play my recording along with the notes. It comes in at bar 26, so the song starts there."
+		for i in 4:
+			await get_tree().process_frame
+		var tall: float = menu.get_child(0).get_combined_minimum_size().y
+		check(menu._note.visible and menu._tools.visible and tall <= 720, "it fits at place %d: %d" % [venue, tall])
+		menu.free()
+	App.scores = before
+	App.song = {}
+	_erase(dir)
