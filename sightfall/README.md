@@ -91,6 +91,8 @@ After a song, the report offers the bars that went worst. Practice earns no mone
 - **At the end of each bar** stands a check mark, or the number of mistakes in it.
 - After two wrong keys at one place, the keyboard at the bottom shows what to press. **Show me the keys** shows it all the time.
 
+Beside the notes that come next stand the numbers of the fingers that take them, unless **Show fingers on the keys** in Settings is off. They are on the page and not on the keyboard, because there they would give the keys away.
+
 **At my own pace** waits for you at every note. **In time** counts you in, clicks on every beat and goes on without you. It also says when you are early or late, and what you missed.
 
 Click a bar to begin there, or draw over some bars to play only those. After the last note, a press of any key goes back to the start, so your hands stay on the piano, and a button offers the bars that went worst. **Space** starts again at any time. When you play one hand, or an easier level, the computer plays the rest of the song along with you. How loud that and the clicks are is **Volume of the song** in Settings.
@@ -111,9 +113,17 @@ The game finds the chords in the notes of the sheet, or takes the symbols that a
 
 **Name the chords** in Settings turns them off. With **Hide the letters** on, only the names are left, and you find the keys yourself.
 
+## Which finger
+
+The numbers on the keys are fingers: 1 is the thumb, 5 the little finger. They show where your whole hand lies now. The finger that comes next stands out, in gold in Arcade and in the color of the hand in Virtuoso. When a number moves to another key, that finger moves, for example the thumb on its way under the hand.
+
+The game works them out from the notes of the whole song, for each hand, so that the hand moves little, the thumb stays off the black keys where it can, and no finger has to jump. Scales, chords and simple tunes come out as in the books. For other places it is a good way, not the only one: hands differ, and a teacher's advice counts more. A MusicXML file with finger numbers of its own keeps them in Virtuoso Hard. In Arcade the numbers are for the right hand.
+
+The piano can't tell which finger you use, so nothing is graded. **Show fingers on the keys** in Settings turns the numbers off.
+
 ## Train scales
 
-Choose **Train scales**, a root, a kind of scale and a hand. Three runs in a row without a mistake, at the same speed, and the scale counts as learned. That opens the patterns: thirds, groups of four and broken chords. Major and minor scales show a common fingering on the notes.
+Choose **Train scales**, a root, a kind of scale and a hand. Three runs in a row without a mistake, at the same speed, and the scale counts as learned. That opens the patterns: thirds, groups of four and broken chords. Major and minor scales show the common fingering, on the keys and on the notes.
 
 The white keys always read C D E F G A B. Some scales call a white key by another name, because every letter has to come up once: in G♯ harmonic minor the G key is written F×, an F raised twice. Then the falling note says both, G (F×), and the staff shows it as a printed sheet would.
 
@@ -289,6 +299,7 @@ What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGEL
 | `scripts/matcher.gd` | Finds the bars in a recording by listening: harmony first, then where the notes and the bass begin, at a tempo that keeps |
 | `scripts/synth.gd`, `music.gd` | Piano sound, and the selected song in the menus |
 | `scripts/theory.gd` | Names of notes and keys |
+| `scripts/fingering.gd` | Which finger plays which key, after the model of Parncutt, Sloboda, Clarke, Raekallio and Desain (1997) |
 | `scripts/scales.gd`, `training.gd` | Scale exercises and what counts as learned |
 | `scripts/mood.gd` | How well it is going, for the fire |
 | `scripts/view_tabs.gd` | The buttons that choose the view |

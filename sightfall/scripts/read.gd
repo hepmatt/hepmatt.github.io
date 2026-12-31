@@ -173,6 +173,8 @@ func write() -> void:
 	var bars: Array = chart.get("bars", [])
 	var kept: Array = [_page.from, _page.to] if bars else App.marked.get(Scores.song_key(App.song), [0, App.song.bars.size() - 1])
 	chart = App.arrange(App.song, _way.diff, _way.hand)
+	if App.settings.fingers:
+		Fingering.add(chart.notes)
 	_names = Theory.key_names(chart.notes, int(chart.sheet.keys[0][1]) if chart.sheet.keys else 0)
 	_page.chords = []
 	if App.settings.chords:

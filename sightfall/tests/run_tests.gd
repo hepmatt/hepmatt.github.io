@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "name_match", "intake", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "best_in_menu", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher", "reading", "read_page"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "fingering", "engraver", "library", "name_match", "intake", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "best_in_menu", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher", "reading", "read_page"]
 
 var failed := 0
 var ran := 0
@@ -1146,6 +1146,99 @@ func test_mood() -> void:
 	check(absf(a.heat - b.heat) < 0.01, "a chord counts once")
 
 
+## Keys as their notes for one hand, a chord joined by a plus, and the fingers that come out.
+func _fingers_for(text: String, hand := 0, each := 0.4) -> String:
+	var list := []
+	var t := 0.0
+	for moment in text.split(" "):
+		for key in moment.split("+"):
+			var n := note(t, Theory.STEPS[key[0]] + (1 if "#" in key else 0) + 12 * (int(key.right(1)) + 1), each * 0.95)
+			n.h = hand
+			list.append(n)
+		t += each
+	Fingering.add(list)
+	var out := ""
+	for i in list.size():
+		out += ("" if i == 0 else "+" if list[i].t == list[i - 1].t else " ") + str(list[i].get("f", "-"))
+	return out
+
+
+func test_fingering() -> void:
+	# As they stand in the books.
+	for want in [["C4 D4 E4 F4 G4 A4 B4 C5 B4 A4 G4 F4 E4 D4 C4", "1 2 3 1 2 3 4 5 4 3 2 1 3 2 1", 0, "C major, right"],
+			["C3 D3 E3 F3 G3 A3 B3 C4 B3 A3 G3 F3 E3 D3 C3", "5 4 3 2 1 3 2 1 2 3 1 2 3 4 5", 1, "C major, left"],
+			["D4 E4 F#4 G4 A4 B4 C#5 D5", "1 2 3 1 2 3 4 5", 0, "D major, right"],
+			["E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4 D4 D4", "3 3 4 5 5 4 3 2 1 1 2 3 3 2 2", 0, "Ode to Joy"],
+			["G4 E4 E4 F4 D4 D4 C4 D4 E4 F4 G4 G4 G4", "5 3 3 4 2 2 1 2 3 4 5 5 5", 0, "Lightly Row"],
+			["C4 E4 F4 G4 A4 G4 F4 E4 D4 F4 G4 A4 B4 A4 G4 F4", "1 2 3 4 5 4 3 2 1 2 3 4 5 4 3 2", 0, "Hanon 1"],
+			["C4 E4 G4 C5 E5 G5 C6", "1 2 3 1 2 3 5", 0, "an arpeggio"],
+			["C4+E4+G4 B3+F4+G4 C4+E4+G4 C4+F4+A4", "1+3+5 1+4+5 1+3+5 1+3+5", 0, "C G7 C F, right"],
+			["C3+E3+G3 C3+F3+A3 B2+F3+G3 C3+E3+G3", "5+3+1 5+2+1 5+2+1 5+3+1", 1, "C F G7 C, left"],
+			["C4+C5 D4+D5 E4+E5", "1+5 1+5 1+5", 0, "octaves"]]:
+		var got := _fingers_for(want[0], want[2], 1.6 if "+" in want[0] else 0.3)
+		check(got == want[1], "%s: %s" % [want[3], got])
+	for s in App.list_songs().filter(func(x): return x.dir == ""):
+		for mode in App.DIFFS:
+			for d in App.DIFFS[mode]:
+				var c := App.arrange(s, d, 2, mode)
+				Fingering.add(c.notes)
+				var what := "%s, %s %s" % [s.title, mode, d]
+				check(c.notes.all(func(n): return n.has("f") and n.f >= 1 and n.f <= 5), what + ": every note has a finger")
+				var sound := true
+				var slides := 0
+				for h in 2:
+					var side := 1 if h == 0 else -1
+					var mine: Array = c.notes.filter(func(n): return n.h == h)
+					for i in range(1, mine.size()):
+						var a: Dictionary = mine[i - 1]
+						var b: Dictionary = mine[i]
+						if b.t == a.t:
+							sound = sound and (b.f - a.f) * side > 0
+						elif b.f == a.f and b.m != a.m and b.t - a.t < 0.5:
+							slides += 1
+				check(sound, what + ": the fingers of a chord are in order")
+				check(slides <= c.notes.size() / 25, what + ": a finger hardly ever jumps: %d of %d" % [slides, c.notes.size()])
+	# What the keys show: the hand as it lies, up to where the thumb passes under.
+	var run := [60, 62, 64, 65, 67].map(func(m): return note((m - 60) * 0.2, m, 0.3))
+	for i in 5:
+		run[i].merge({"f": [1, 2, 3, 1, 2][i], "state": Judge.PENDING})
+	var tips := Fingering.ahead(run, 0, 0.0, 4.0, {})
+	check(tips.keys() == [60, 62, 64] and tips[60] == {"f": 1, "h": 0, "next": true} and not tips[62].next, "three fingers on three keys: %s" % tips)
+	run[0].state = Judge.HIT
+	tips = Fingering.ahead(run, 0, 0.1, 4.0, {60: true})
+	check(tips.keys() == [62, 64, 65] and tips[62].next and tips[65].f == 1, "then the thumb is on its way to F")
+	run[3].f = 4
+	run[4].f = 5
+	check(Fingering.ahead(run, 0, 0.1, 4.0, {60: true}).keys() == [62, 64, 65, 67, 60] and Fingering.ahead(run, 0, 0.1, 0.5, {}).keys() == [62], "a held key keeps its number, and the lane is the limit")
+	# A sheet that prints fingers knows better.
+	var xml := "<score-partwise><part id='P1'><measure number='1'><attributes><divisions>1</divisions></attributes>"
+	for k in ["C", "D", "E", "F"]:
+		xml += "<note><pitch><step>%s</step><octave>4</octave></pitch><duration>1</duration>%s</note>" % [k, "<notations><technical><fingering>2</fingering></technical></notations>" if k == "C" else ""]
+	var printed: Dictionary = MusicXml.read((xml + "</measure></part></score-partwise>").to_utf8_buffer())
+	var with := App.arrange(printed, "Hard", 2)
+	Fingering.add(with.notes)
+	check(with.notes[0].f == 2 and with.notes[1].f > 2, "a printed finger wins, and the others follow it: %s" % [with.notes.map(func(n): return n.f)])
+	# In the game.
+	App.song = song("Ode")
+	App.demo = false
+	App.training = {}
+	App.settings.merge({"mode": "Arcade", "diff": "Easy", "hand": 2, "wait": false, "tempo": 1.0, "recording": false}, true)
+	for on in [true, false]:
+		App.settings.fingers = on
+		var game: Control = load("res://scenes/game.tscn").instantiate()
+		add_child(game)
+		game.set_process(false)
+		game.now = 0.0
+		game._guide_stage(0.1)
+		var shown: Array = Stage.lane._keys.keys().filter(func(m): return Stage.lane._keys[m].finger and Stage.lane._keys[m].finger.node.visible)
+		var said := " ".join(shown.map(func(m): return Theory.note_name(m) + Stage.lane._keys[m].finger.number.text))
+		check(said == ("E3 F4 G5" if on else ""), "the keys say which finger plays them: " + said)
+		game.queue_free()
+		await get_tree().process_frame
+	App.settings.fingers = true
+	Synth.silence()
+
+
 func test_scales() -> void:
 	var thumbs := true
 	var folds := true
@@ -1162,10 +1255,10 @@ func test_scales() -> void:
 					if Theory.spell(n.m, 0) != posmod(Theory.position(n.s[0], n.s.count("♯") - n.s.count("♭") + 2 * n.s.count("×")) + 3, 12) - 3:
 						spelled = spelled and posmod(n.m, 12) == posmod(Theory.position(n.s[0], 0) * 7 + n.s.count("♯") - n.s.count("♭") + 2 * n.s.count("×"), 12)
 					if n.has("f"):
-						thumbs = thumbs and not (n.f == "1" and Theory.is_black(n.m))
+						thumbs = thumbs and not (n.f == 1 and Theory.is_black(n.m))
 						if i > 0:
-							var move: int = (int(n.f) - int(c.notes[i - 1].f)) * (1 if h == 0 else -1)
-							folds = folds and (move == 1 or n.f == "1" or c.notes[i - 1].f == "1")
+							var move: int = (n.f - c.notes[i - 1].f) * (1 if h == 0 else -1)
+							folds = folds and (move == 1 or n.f == 1 or c.notes[i - 1].f == 1)
 				if count == 7:
 					spelled = spelled and range(8).map(func(i): return c.notes[i].s[0]).reduce(func(a, b): return a + ("" if b in a else b), "").length() == 7
 	check(thumbs, "the thumb never lands on a black key")

@@ -1,7 +1,7 @@
 class_name KeyStrip
 extends Control
 ## The player's keyboard along the bottom of the page: the keys that are down,
-## right or wrong, and the ones to press when help is wanted.
+## right or wrong, and the ones to press when help is wanted, with their fingers.
 
 const WHITE_KEY := Color("dcd8cd")
 const BLACK_KEY := Color("17140f")
@@ -60,3 +60,5 @@ func _draw() -> void:
 			draw_rect(box, tone)
 			if due.has(m) or down.has(m):
 				draw_string(App.body_bold, Vector2(at.x - 6, tall - 7), _names[m % 12], HORIZONTAL_ALIGNMENT_CENTER, at.y + 12, 13, App.INK if due.has(m) and not down.has(m) else Color.WHITE)
+			if due.has(m) and due[m].has("f"):
+				draw_string(App.body_bold, Vector2(at.x - 6, tall - 23), str(due[m].f), HORIZONTAL_ALIGNMENT_CENTER, at.y + 12, 13, App.INK)

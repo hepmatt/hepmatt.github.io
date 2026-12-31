@@ -33,6 +33,8 @@ static func arrange(score: Dictionary, diff: String, hand: int, low := 21, high 
 	var written := []
 	for n in score.notes:
 		written.append({"b": n.b, "d": n.d, "m": int(n.m), "s": n.s, "h": (1 - int(n.h)) if score.get("swap", false) else int(n.h)})
+		if n.has("f") and diff == "Hard" and not arcade:  # the fingers of the sheet are for all of its notes
+			written[-1]["say"] = int(n.f)
 	written.sort_custom(func(a, b): return a.b < b.b or (a.b == b.b and a.m < b.m))
 	var chords := find_chords(score, written, tempo)
 	var play := []
@@ -130,6 +132,8 @@ static func _finish(list: Array, tempo: Array, low: int, high: int) -> Array:
 			seen[key].d = maxf(seen[key].d, d)
 			continue
 		var o := {"t": t, "d": d, "b": n.b, "v": n.d, "m": m, "o": n.get("o", n.m), "s": n.s, "h": n.h, "side": n.get("side", n.h)}
+		if n.has("say"):
+			o["say"] = n.say
 		seen[key] = o
 		out.append(o)
 	out.sort_custom(func(a, b): return a.t < b.t or (a.t == b.t and a.m < b.m))

@@ -147,6 +147,7 @@ class Line:
 					draw_rect(Rect2(_left(i), ROOM, _until(i) - _left(i), size.y - ROOM), Color(App.GOLD, 0.16))
 				elif not r.is_over():
 					_draw_place()
+					_draw_fingers(r)
 		var after := 0.0  # a name leaves room for the one before it and for the bar's number
 		for c in page.chords:
 			if c.t >= now - 0.01 and c.t < _end - 0.01:
@@ -168,6 +169,22 @@ class Line:
 	func _draw_place() -> void:
 		var x := _x(page.now)
 		draw_rect(Rect2(x - _space * 0.6, ROOM, _space * 2.4, size.y - ROOM), Color(App.GOLD, 0.32))
+
+	## Which finger takes each note that comes next, left of the note.
+	func _draw_fingers(r: Reading) -> void:
+		var coming := {}
+		for n in r.due():
+			if n.has("f"):
+				coming[n] = n.f
+		if coming.is_empty():
+			return
+		for c in _music.chords:
+			if absf(c.t - r.judge.next_time()) > Judge.TOGETHER or c.h not in _hands:
+				continue
+			var marks: int = c.heads.filter(func(g): return g.mark != 9).size()
+			for g in c.heads:
+				if coming.has(_notes[g.i]) and not g.has("from"):
+					draw_string(App.body_bold, Vector2(_x(c.t) - _space * (1.5 + 1.1 * mini(marks, 3)), _y(c.h, g.p) + 4), str(_notes[g.i].f), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, App.HAND_COLORS[c.h])
 
 	## An empty bar, to play without seeing it.
 	func _cover(i: int) -> void:

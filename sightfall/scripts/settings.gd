@@ -43,6 +43,7 @@ func _ready() -> void:
 	_switch(switches, "Hide the letters, to test yourself", "hide_letters")
 	_switch(switches, "Show the sheet music on top", "sheet")
 	_switch(switches, "Name the chords", "chords")
+	_switch(switches, "Show fingers on the keys: 1 is the thumb", "fingers")
 	_switch(switches, "Fire follows my playing", "background")
 	_switch(switches, "Show all my keys in Virtuoso", "all_keys")
 	_switch(col, "Play my notes through this computer. Turn off if the piano makes its own sound.", "own_sound")
