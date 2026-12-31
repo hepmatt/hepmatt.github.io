@@ -56,5 +56,5 @@ void fragment() {
 	float spark = glint * g.a * (0.35 + 1.1 * bright) * (0.5 + 0.9 * heat);
 	spark += flash * (0.25 + 3.6 * heat * heat) * (0.35 + bright);
 	spark += stone * pow(abs(cut), mix(14.0, 5.0, heat)) * (0.30 + 2.8 * heat * heat) * (0.30 + bright);
-	ALBEDO = shown((mix(l * c, l * c * 0.30 + mirror, gold) + tint_ * warm * spark) * (FRONT_FACING ? 1.0 : 0.35));
+	ALBEDO = shown((mix(l * c, l * c * 0.30 + mirror, gold) + tint_ * warm * spark) * (FRONT_FACING ? 1.0 : 0.7));
 }

@@ -1388,12 +1388,19 @@ func test_wardrobe() -> void:
 				check(there.call(body) and (not it.has("print") or material.get_shader_parameter("print") is Texture2D) and (not it.has("gems") or material.get_shader_parameter("gems") is Texture2D), "%s, %s is all there" % [who, name_])
 				body.free()
 			look[slot] = usual
-		look.Hat = "Cap"
-		for hair in Wardrobe.HAIR[who]:
-			look.hair[who] = hair
-			var body := Wardrobe.dress(look)
-			check((body.get_node("Hair").material_override.get_shader_parameter("back") != null) == (hair == "Ponytail"), "%s, %s: only a ponytail comes out of a cap" % [who, hair])
-			body.free()
+		for hat in Goods.STOCK.Hat:
+			look.Hat = hat
+			for hair in Wardrobe.HAIR[who]:
+				look.hair[who] = hair
+				var body := Wardrobe.dress(look)
+				var shown_hair: Mesh = body.get_node("Hair").mesh
+				var on_head := body.get_node_or_null("Hat")
+				if on_head and on_head.mesh and on_head.mesh.has_meta("shape"):
+					var out := HatShape.new(on_head.mesh).outside(shown_hair)
+					check(out == 0, "%s, %s: no hair comes through the %s (%d)" % [who, hair, hat, out])
+				var tail: bool = Array(shown_hair.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]).any(func(k): return k.x > 0.5)
+				check(tail == (hair == "Ponytail"), "%s, %s, %s: a tail only with a ponytail" % [who, hair, hat])
+				body.free()
 		look = Wardrobe.tidy({"who": who}, {})
 		var cap: Array = load(Wardrobe.ART + Wardrobe.PEOPLE[who] + "_cap.res").surface_get_arrays(0)
 		var mixed := 0

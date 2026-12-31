@@ -4,26 +4,28 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 // Blender without the color, so that the skin can have any tone here.
 
 #include "baked.gdshaderinc"
+#include "edge_light.gdshaderinc"
 
-uniform sampler2D base : filter_linear_mipmap; // as a square root
+uniform sampler2D base : filter_linear_mipmap_anisotropic; // as a square root
 uniform sampler2D light : filter_linear_mipmap;
 uniform vec3 skin = vec3(1.0);
-uniform vec3 key = vec3(0.38, 0.74, 0.55); // towards the strongest lamp
 
-varying float shine;
+varying vec4 marks; // r is 1 on skin, g is how much it shines, b is a hat's shadow
 
 void vertex() {
-	// COLOR.r is 1 on skin, COLOR.g is how much the surface shines.
-	vec3 n = normalize(MODELVIEW_NORMAL_MATRIX * NORMAL);
-	vec3 eye = normalize(-(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
-	vec3 lamp = normalize((VIEW_MATRIX * vec4(key, 0.0)).xyz);
-	float edge = 1.0 - abs(dot(n, eye));
-	shine = COLOR.g * (0.35 * pow(max(dot(n, normalize(lamp + eye)), 0.0), 4.0 + 28.0 * COLOR.g) + 0.10 * edge * edge * edge);
+	marks = COLOR;
+	FIND_EDGES
 }
 
 void fragment() {
 	vec3 c = texture(base, UV).rgb;
-	c *= c * mix(vec3(1.0), skin, COLOR.r);
-	vec3 l = lit(texture(light, UV));
-	ALBEDO = shown(l * (FRONT_FACING ? c + shine : c * 0.35));
+	c *= c * mix(vec3(1.0), skin, marks.r);
+	vec4 t = texture(light, UV);
+	// Light goes a little way into skin and comes back red: where a shadow
+	// begins there is a warm seam instead of a grey one.
+	vec4 wide = textureLod(light, UV, 4.5);
+	vec3 l = mix(lit(t), max(lit(t), lit(wide) * vec3(1.0, 0.72, 0.60)), vec3(0.42, 0.20, 0.14) * marks.r);
+	l *= 1.0 - 0.62 * marks.b;
+	vec3 edge = edge_light(c, 0.5) * (1.0 - marks.b);
+	ALBEDO = shown(FRONT_FACING ? l * (c + shine(marks.g)) + edge : l * c * 0.35);
 }

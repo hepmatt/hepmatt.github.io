@@ -53,5 +53,5 @@ void fragment() {
 	float edge = smoothstep(0.0, 0.12, UV.x) * smoothstep(1.0, 0.88, UV.x) * smoothstep(0.0, 0.08, UV.y);
 	float live = own.y * (1.0 - 0.75 * cold) * bright;
 	ALBEDO = (fire * live + vec3(0.05, 0.055, 0.065) * smoke) * edge;
-	ALPHA = clamp(max(smoke * 0.6, hot * 0.55 * live), 0.0, 1.0) * edge;
+	ALPHA = clamp(max(smoke * 0.6, hot * 0.82 * live), 0.0, 1.0) * edge;
 }

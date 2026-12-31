@@ -1,35 +1,43 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, shadows_disabled;
+render_mode unshaded, cull_disabled, shadows_disabled, alpha_to_coverage;
 // Hair, brows and lashes. The strands are cut out by the picture's alpha and
 // take their color here. The light is in the corners of the mesh, and in place
-// of a normal every corner knows which way its strands run.
+// of a normal every corner knows which way its strands run. What a hat hides is
+// taken out by Wardrobe.
 
 #include "baked.gdshaderinc"
 
-uniform sampler2D strands : filter_linear_mipmap;
+uniform sampler2D strands : filter_linear_mipmap_anisotropic;
 uniform vec3 color = vec3(0.16, 0.085, 0.045);
-uniform vec3 edge = vec3(0.0, 0.0, 9.0); // the plane of the hat: above it there is no hair to see
-uniform float back = 9.0; // except further back than this along that plane: a ponytail comes out of a cap
 uniform vec3 key = vec3(0.38, 0.74, 0.55);
 
 varying vec3 light;
-varying float shine;
-varying float covered;
+varying vec3 along;
+varying vec3 eye;
+varying flat vec3 lamp;
 
 void vertex() {
 	light = lit(COLOR);
-	covered = min(dot(UV2, edge.xy) - edge.z, back - dot(UV2, vec2(-edge.y, edge.x))); // UV2 is how high up and how far back on the head
-	vec3 along = normalize(MODELVIEW_NORMAL_MATRIX * NORMAL);
-	vec3 eye = normalize(-(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
-	vec3 lamp = normalize((VIEW_MATRIX * vec4(key, 0.0)).xyz);
-	float t = dot(along, normalize(lamp + eye));
-	shine = 0.07 * pow(1.0 - t * t, 24.0);
+	along = MODELVIEW_NORMAL_MATRIX * NORMAL;
+	eye = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	lamp = normalize((VIEW_MATRIX * vec4(key, 0.0)).xyz);
 }
 
 void fragment() {
 	vec4 s = texture(strands, UV);
-	ALPHA = s.a * step(covered, 0.0);
+	ALPHA = s.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.36;
-	float g = s.r * s.r * 1.0;
-	ALBEDO = shown(light * g * (color + shine * (0.3 + color)));
+	ALPHA_ANTIALIASING_EDGE = 0.3;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(strands, 0));
+	// Two bands of shine, as on real hair: a white one on the surface, and a
+	// wider one behind it that has gone through the strand and has its color.
+	// Each strand shifts them a little.
+	float g = s.r * s.r;
+	vec3 a = normalize(along);
+	vec3 half_way = normalize(lamp + normalize(eye));
+	float t = dot(a, half_way) + (s.r - 0.5) * 0.22;
+	float first = pow(max(1.0 - (t - 0.10) * (t - 0.10), 0.0), 90.0);
+	float second = pow(max(1.0 - (t + 0.14) * (t + 0.14), 0.0), 22.0);
+	vec3 shine = vec3(0.055 * first) + 0.65 * color * second;
+	ALBEDO = shown(light * g * (color * 0.92 + shine));
 }

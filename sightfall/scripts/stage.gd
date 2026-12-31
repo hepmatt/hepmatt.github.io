@@ -50,6 +50,8 @@ var back := false  # the camera stands back, to have the whole instrument in sig
 var _back := 0.0
 
 var _camera := Camera3D.new()
+var _lens := CameraAttributesPractical.new()
+var _soft := false  # the far end of the shop's picture is out of focus
 var _world := Environment.new()
 var _beam := SpotLight3D.new()
 var _fill := DirectionalLight3D.new()
@@ -94,6 +96,10 @@ func _ready() -> void:
 	pianist.rotation.y = -1.05
 	pianist.add_child(_glints)
 	add_child(_camera)
+	_lens.dof_blur_amount = 0.0
+	_lens.dof_blur_far_distance = 60.0
+	_lens.dof_blur_far_transition = 14.0
+	_camera.attributes = _lens
 	_camera.far = 1600.0  # the sky of the bowl grows with the lane
 	lane.build(48, 71)
 	set_practice(App.settings.view == "Practice")
@@ -133,6 +139,8 @@ func set_level(name_: String) -> void:
 	_world.fog_density = _look().haze
 	view.scaling_3d_scale = 0.75 if low and not practice else 1.0
 	view.msaa_3d = Viewport.MSAA_4X if high else (Viewport.MSAA_DISABLED if low and not practice else Viewport.MSAA_2X)
+	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if rich and not low else Viewport.SCREEN_SPACE_AA_DISABLED
+	_soft = high and rich and not practice
 	_world.glow_enabled = not low and not practice
 	_world.ssr_enabled = high and rich and not practice
 	_world.ssao_enabled = high and rich and not practice
@@ -455,6 +463,10 @@ func _process(delta: float) -> void:
 	var goal := _wanted()
 	_view = _view.interpolate_with(goal, 1.0 - exp(-delta * 2.6))
 	_camera.transform = _view
+	# In the shop the room behind the performer goes soft, as in a portrait.
+	_lens.dof_blur_far_distance = lerpf(_lens.dof_blur_far_distance, _band.scale.x * 3.6 if _shot == LOOK else 60.0, 1.0 - exp(-delta * 2.6))
+	_lens.dof_blur_far_enabled = _soft and _lens.dof_blur_amount > 0.004
+	_lens.dof_blur_amount = lerpf(_lens.dof_blur_amount, 0.05 if _shot == LOOK else 0.0, 1.0 - exp(-delta * 2.6))
 	_camera.fov = lerpf(_camera.fov, NARROW if practice else 50.0, 1.0 - exp(-delta * 2.6))
 
 
