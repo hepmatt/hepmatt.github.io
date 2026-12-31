@@ -4,6 +4,11 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## 3.15.1 (2026-12-31, commit XXXXXXX)
+- The menu shows your best again for songs that begin later because of their recording. It said "No score yet" there, although the score table had one.
+- A best made on other notes, from before a sheet was read again or a level changed, is shown as "Best with other notes". It is kept when a new run counts as the first one, and playing with and without the recording has a best each.
+- The number of notes in the menu is that of the part that will be played.
+
 ## 3.15 (2026-12-31, commit d873ca9)
 - Arcade has four levels. Easy is as it was. Medium has almost every note of the song, but only one key at a time. Hard adds a second key on the beats. Expert has every note, which is what Hard was.
 - Your best results on Arcade Hard are under Expert now, because the notes are the same. Rank, money and places stay as they are. Medium has other notes than before, so a first run there counts as a new one.

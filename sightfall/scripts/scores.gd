@@ -3,6 +3,10 @@ class_name Scores
 ## that a slowed-down run never stands beside a full-speed one, and a total
 ## that only grows and decides the rank.
 ## data is {"total", "songs": {song: {way: {speed in percent: best}}}}, as stored.
+##
+## The notes of a level can change: a sheet is read again, a recording comes in
+## late, a level gets new rules. Results on other notes don't compare, so a best
+## keeps those from before in "others", and is itself of the notes played last.
 
 const RANKS := ["Beginner", "Student", "Performer", "Soloist", "Maestro"]
 ## The total each step needs: three steps for every rank. An easy song played
@@ -35,10 +39,12 @@ static func way(mode: String, diff: String, hand: int) -> String:
 
 
 ## The best at one speed, or {} without any. notes is how many the song asks
-## for now: a result from before the notes changed does not compare.
+## for now, or 0 for the notes that were played last.
 static func best(data: Dictionary, song: String, how: String, speed: int, notes := 0) -> Dictionary:
-	var b: Dictionary = _speeds(data, song, how).get(str(speed), {})
-	return b if b and (notes == 0 or int(b.notes) == notes) else {}
+	for b in _at(data, song, how, speed):
+		if notes == 0 or int(b.notes) == notes:
+			return b
+	return {}
 
 
 ## The best at the highest speed that has one, with that speed in "speed".
@@ -55,6 +61,12 @@ static func fastest(data: Dictionary, song: String, how: String, notes := 0) -> 
 
 static func _speeds(data: Dictionary, song: String, how: String) -> Dictionary:
 	return data.get("songs", {}).get(song, {}).get(how, {})
+
+
+## Every best at one speed, that of the notes played last first.
+static func _at(data: Dictionary, song: String, how: String, speed: int) -> Array:
+	var b: Dictionary = _speeds(data, song, how).get(str(speed), {})
+	return [b] + b.get("others", []) if b else []
 
 
 ## What a run adds to the total: its points, less at a lower speed and double
@@ -75,12 +87,14 @@ static func _is_replay(data: Dictionary, song: String, how: String, speed: int, 
 	return false
 
 
-## Adds a finished run. Returns {"first", "score", "accuracy", "before", "worth",
-## "full"}: whether it is the first one, which bests it beat, the best from
-## before, what it added to the total and whether that was in full.
+## Adds a finished run. Returns {"first", "changed", "score", "accuracy", "before",
+## "worth", "full"}: whether it is the first one, whether there are results on
+## other notes, which bests it beat, the best from before, what it added to the
+## total and whether that was in full.
 static func add(data: Dictionary, song: String, how: String, speed: int, run: Dictionary) -> Dictionary:
 	var before := best(data, song, how, speed, run.notes)
-	var out := {"first": before.is_empty(), "score": false, "accuracy": false, "before": before, "worth": worth(data, song, how, speed, run), "full": not _is_replay(data, song, how, speed, run)}
+	var others := _at(data, song, how, speed).filter(func(b): return int(b.notes) != int(run.notes))
+	var out := {"first": before.is_empty(), "changed": not others.is_empty(), "score": false, "accuracy": false, "before": before, "worth": worth(data, song, how, speed, run), "full": not _is_replay(data, song, how, speed, run)}
 	var now := {"score": run.score, "accuracy": run.accuracy, "streak": run.streak, "notes": run.notes, "runs": 1}
 	if before:
 		out.score = run.score > int(before.score)
@@ -88,6 +102,11 @@ static func add(data: Dictionary, song: String, how: String, speed: int, run: Di
 		now.runs = int(before.runs) + 1
 		for k in ["score", "accuracy", "streak"]:
 			now[k] = maxf(now[k], before[k]) if k == "accuracy" else maxi(now[k], int(before[k]))
+	if others:
+		now["others"] = others.map(func(b):
+			var alone: Dictionary = b.duplicate()
+			alone.erase("others")
+			return alone)
 	data["total"] = total(data) + out.worth
 	data.get_or_add("songs", {}).get_or_add(song, {}).get_or_add(how, {})[str(speed)] = now
 	return out
@@ -124,4 +143,6 @@ static func runs(data: Dictionary) -> int:
 		for how in song.values():
 			for b in how.values():
 				sum += int(b.runs)
+				for o in b.get("others", []):
+					sum += int(o.runs)
 	return sum

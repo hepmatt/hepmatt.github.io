@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "name_match", "intake", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "name_match", "intake", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "best_in_menu", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher"]
 
 var failed := 0
 var ran := 0
@@ -440,6 +440,9 @@ func test_scores() -> void:
 	b = Scores.add(data, "Ode", easy, 100, run.call(13376, 0.951))
 	check(b.score and not b.accuracy and Scores.runs(data) == 4, "the same after saving, and 95% is not beaten by 95%")
 	check(Scores.best(data, "Ode", easy, 100, 60).is_empty() and Scores.add(data, "Ode", easy, 100, run.call(10, 0.1, 60)).first, "a changed song starts over")
+	check(int(Scores.best(data, "Ode", easy, 100, 57).score) == 13376 and Scores.best(data, "Ode", easy, 100).score == 10 and Scores.runs(data) == 5, "but what was reached on the other notes is kept")
+	data = JSON.parse_string(JSON.stringify(data))
+	check(Scores.worth(data, "Ode", easy, 100, run.call(13000, 0.9)) == 3250, "so going back to them is a replay")
 	# The total: 13375 + a quarter of 12000 + 70% of 18000 + 13376 + 10 for the changed song.
 	check(Scores.total(data) == 13375 + 3000 + 12600 + 13376 + 10, "new bests count in full, replays a quarter: %d" % Scores.total(data))
 	check(Scores.worth(data, "Ode", easy, 60, run.call(18000, 1.0)) == 2700, "going slower to score the same is a replay too")
@@ -447,6 +450,9 @@ func test_scores() -> void:
 	check(Scores.rank(Scores.step(0)) == "Beginner I" and Scores.rank(Scores.step(4999)) == "Beginner I" and Scores.rank(Scores.step(5000)) == "Beginner II", "the first ranks")
 	check(Scores.rank(Scores.step(30000)) == "Student I" and Scores.rank(Scores.step(9e9)) == "Maestro III", "and the others")
 	check(Scores.STEPS.size() == Scores.RANKS.size() * 3, "three steps for every rank")
+	b = Scores.add(data, "Ode", easy, 100, run.call(14000, 0.9))
+	check(b.changed and b.score and int(b.before.score) == 13376 and Scores.best(data, "Ode", easy, 100).score == 14000 and int(Scores.best(data, "Ode", easy, 100, 60).score) == 10 and Scores.runs(data) == 6, "and both go on side by side")
+	check(data.songs.Ode[easy]["100"].others.size() == 1 and not data.songs.Ode[easy]["100"].others[0].has("others"), "each once")
 	# Arcade Hard is Expert since there are four levels.
 	var old := {"total": 500, "songs": {"Ode": {"Arcade Hard": {"100": {"score": 9, "accuracy": 1.0, "streak": 1, "notes": 101, "runs": 2}}, "Arcade Medium": {}, "Virtuoso Hard, both hands": {}}}}
 	check(Scores.open(old) and old.songs.Ode.keys() == ["Arcade Medium", "Virtuoso Hard, both hands", "Arcade Expert"] and Scores.best(old, "Ode", "Arcade Expert", 100, 101).score == 9 and old.total == 500, "results on Hard move to Expert")
@@ -454,6 +460,26 @@ func test_scores() -> void:
 	check(not Scores.open(old) and old.songs.Ode.has("Arcade Hard") and int(old.songs.Ode["Arcade Expert"]["100"].score) == 9, "once")
 	check(not Scores.open({}), "and somebody new has nothing to move")
 	check(Scores.points(13375) == "13,375" and Scores.points(950) == "950" and Scores.points(1234567) == "1,234,567", "points are easy to read")
+
+
+## What the menu says beside the speed.
+func test_best_in_menu() -> void:
+	App.song = song("Ode")
+	App.settings.merge({"mode": "Arcade", "diff": "Medium", "tempo": 1.0, "wait": false, "recording": true}, true)
+	var notes: int = App.arrange(App.song, "Medium", 2, "Arcade").notes.size()
+	var id := Scores.song_key(App.song)
+	var said := []
+	for n in [0, notes + 7, notes]:
+		App.scores = {}
+		if n:
+			Scores.add(App.scores, id, "Arcade Medium", 100, {"score": 4200, "accuracy": 0.71, "streak": 9, "notes": n})
+		var menu: Control = load("res://scenes/menu.tscn").instantiate()
+		add_child(menu)
+		said.append(menu._best.text)
+		menu.queue_free()
+		await get_tree().process_frame
+	App.scores = {}
+	check(said == ["No score yet", "Best with other notes: 4,200 points", "Best: 4,200 points, 71%"], "the menu says what there is: %s" % [said])
 
 
 ## A whole run through the game screen, then a better one.
@@ -695,6 +721,10 @@ func test_matcher() -> void:
 		await get_tree().process_frame
 	s = App.read_json(s.dir.path_join("song.json")).merged({"dir": s.dir})
 	check(s.found and not Recording.is_unheard(s) and Recording.first_bar(s, chart) == 8, "lined up without a word, from bar %d on" % (Recording.first_bar(s, chart) + 1))
+	App.settings.recording = true
+	check(Recording.begins(s, chart, false) == 8 and Recording.begins(s, chart, true) == 0, "a run begins there too, but not when the game waits")
+	App.settings.recording = false
+	check(Recording.begins(s, chart, false) == 0, "or plays without the recording")
 	App.song = s
 	App.demo = false
 	App.settings.merge({"mode": "Virtuoso", "diff": "Hard", "hand": 2, "tempo": 1.0, "wait": false, "recording": true}, true)

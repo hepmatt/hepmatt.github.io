@@ -118,7 +118,7 @@ A missed note sounds soft and slightly out of tune. Several misses in a row get 
 
 ## Best scores and your rank
 
-The game keeps your best points and best accuracy for every song, mode, level and speed, and for each choice of hand in Virtuoso. A slowed-down run never replaces a full-speed best. The song panel shows the best for what you have chosen, the report says when you beat it, and **Scores** lists them all. Choose a cell there to go to that song, set up the same way.
+The game keeps your best points and best accuracy for every song, mode, level and speed, and for each choice of hand in Virtuoso. A slowed-down run never replaces a full-speed best. If the notes of a level change, because a sheet is read again or a recording begins later, the old best stays and is shown as "Best with other notes". The song panel shows the best for what you have chosen, the report says when you beat it, and **Scores** lists them all. Choose a cell there to go to that song, set up the same way.
 
 Every finished song also adds to a total that never goes down, and the total decides your rank: Beginner, Student, Performer, Soloist and Maestro, each in three steps.
 

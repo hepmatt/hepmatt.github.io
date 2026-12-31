@@ -183,6 +183,7 @@ func _build_song() -> Control:
 	var line := HBoxContainer.new()
 	_tempo_name.size_flags_horizontal = SIZE_EXPAND_FILL
 	line.add_child(_tempo_name)
+	_best.mouse_filter = MOUSE_FILTER_STOP  # for its tooltip
 	line.add_child(_best)
 	col.add_child(line)
 	col.add_child(_tempo)
@@ -190,8 +191,7 @@ func _build_song() -> Control:
 	_wait.button_pressed = App.settings.wait
 	_wait.toggled.connect(func(on):
 		App.settings.wait = on
-		_show_recording()
-		_show_best())
+		_show_song.call_deferred())
 	col.add_child(_wait)
 	if _live:
 		_tempo.visible = false
@@ -200,7 +200,7 @@ func _build_song() -> Control:
 	_use_recording.button_pressed = App.settings.recording
 	_use_recording.toggled.connect(func(on):
 		App.settings.recording = on
-		Music.play(App.song))
+		_show_song.call_deferred())
 	_use_recording.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_use_recording)
 	_timing.add_theme_constant_override("separation", 10)
@@ -332,10 +332,10 @@ func _show_song() -> void:
 		App.settings.diff = levels[-1]
 	for d in levels:
 		if arcade:
-			var n: int = App.arrange(s, d, 2, "Arcade").notes.size()
+			var n := _asked(App.arrange(s, d, 2, "Arcade"))
 			_counts[d] = [n, n, n]
 		else:
-			_counts[d] = [0, 1, 2].map(func(h): return App.arrange(s, d, h).notes.size())
+			_counts[d] = [0, 1, 2].map(func(h): return _asked(App.arrange(s, d, h)))
 	var info := []
 	if s.composer:
 		info.append(s.composer)
@@ -368,6 +368,12 @@ func _show_song() -> void:
 	_show_recording()
 
 
+## How many notes a run asks for.
+func _asked(chart: Dictionary) -> int:
+	var bar := Recording.begins(App.song, chart, App.settings.wait and not _live)
+	return Section.begin_at(chart, bar).notes.size() if bar > 0 else chart.notes.size()
+
+
 func _choices(row: HBoxContainer, names: Array, chosen: int, usable: Callable, pick: Callable) -> void:
 	for c in row.get_children():
 		row.remove_child(c)
@@ -388,7 +394,8 @@ func _show_tempo() -> void:
 	_show_best()
 
 
-## The best for exactly what is chosen, or else the one at the highest speed.
+## The best for exactly what is chosen, or else the one at the highest speed, or
+## else one on other notes than the level has now.
 func _show_best() -> void:
 	_best.text = ""
 	if App.song.is_empty() or _counts.is_empty():
@@ -409,6 +416,14 @@ func _show_best() -> void:
 			at = "Best at %d%%" % b.speed
 	_best.text = "%s: %s points, %d%%" % [at, Scores.points(int(b.score)), Scores.percent(b)] if b else "No score yet"
 	_best.add_theme_color_override("font_color", App.GOLD if b else App.DIM)
+	_best.tooltip_text = ""
+	if b.is_empty():
+		b = Scores.best(App.scores, id, how, speed)
+		if b.is_empty():
+			b = Scores.fastest(App.scores, id, how)
+		if b:
+			_best.text = "Best with other notes: %s points" % Scores.points(int(b.score))
+			_best.tooltip_text = "This level had %d notes then, and has %d now. Your next run counts as a new one." % [b.notes, notes]
 
 
 ## A chord sheet has no rhythm of its own, so the player sets it here.

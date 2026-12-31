@@ -641,7 +641,7 @@ func _keep_score(report: Dictionary, head: Control, list: Control) -> String:
 	Purse.pay(App.scores, night.pay)
 	App.save_scores()
 	var old: Dictionary = beat.before
-	var text := "First score saved"
+	var text := "First score with these notes saved" if beat.changed else "First score saved"
 	if beat.score:
 		text = "New best score! Before: %s" % Scores.points(int(old.score))
 	elif beat.accuracy:

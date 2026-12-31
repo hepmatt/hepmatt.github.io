@@ -131,6 +131,11 @@ static func first_bar(song: Dictionary, chart: Dictionary) -> int:
 	return maxi(0, chart.bars.find_custom(func(b): return b.t > from - 0.3))
 
 
+## The bar a run begins with, as an index, by what is chosen in the menu.
+static func begins(song: Dictionary, chart: Dictionary, waits: bool) -> int:
+	return first_bar(song, chart) if App.settings.recording and not waits and path(song) != "" else 0
+
+
 ## All the notes there are to line a recording up with.
 static func chart(song: Dictionary) -> Dictionary:
 	var all := App.arrange(song, "Hard", 2)
