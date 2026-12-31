@@ -110,9 +110,10 @@ func _ready() -> void:
 	_view = _wanted()
 
 
-## The key at a place on the screen, or -1.
-func key_at(on_screen: Vector2) -> int:
-	return lane.key_hit(_camera.project_ray_origin(on_screen), _camera.project_ray_normal(on_screen))
+## The keys at a place on the screen, the one that is meant first. On a phone also
+## those just beside it.
+func keys_at(on_screen: Vector2) -> Array:
+	return lane.keys_hit(_camera.project_ray_origin(on_screen), _camera.project_ray_normal(on_screen), App.on_phone)
 
 
 # --- Quality ----------------------------------------------------------------
@@ -377,6 +378,8 @@ func _perform(notes: Array, listeners: Audience = null) -> void:
 
 func _wanted() -> Transform3D:
 	var k := pow(lane.width / 9.2, 0.72)
+	if App.on_phone and _shot == PLAY:
+		return _wanted_for_fingers()
 	if practice:
 		return _wanted_over_keys()
 	if _shot == LOOK:
@@ -397,6 +400,17 @@ func _wanted_around() -> Transform3D:
 	var away := _band.scale.x * Vector3(0.0, 0.42, 2.25).rotated(Vector3.UP, turn) * (1.0 + 0.35 * _back)
 	var view := Transform3D(Basis(), middle + away).looking_at(middle)
 	return view.translated_local(Vector3(-0.42 * _band.scale.x * (1.0 + 0.35 * _back), 0, 0))
+
+
+## On a phone the keys are for fingers: as wide as the screen, and more than a
+## third of its height.
+func _wanted_for_fingers() -> Transform3D:
+	var screen := get_viewport().get_visible_rect().size
+	var half := deg_to_rad(_camera.fov) / 2
+	var front := lane.key_length() + 0.25
+	var away := (lane.width / 2 + 0.6) / (0.96 * tan(half) * screen.x / screen.y) / cos(half)
+	var steep := 0.436
+	return Transform3D(Basis(Vector3.RIGHT, -steep), Vector3(0, away * sin(steep + half), front + away * cos(steep + half)))
 
 
 ## In practice view the lane fills the free part of the screen, from the sheet
