@@ -51,6 +51,7 @@ var _timing := HBoxContainer.new()
 var _play: Button
 var _watch: Button
 var _bars: Button
+var _read: Button
 var _files := FileDialog.new()
 var _audio := FileDialog.new()
 var _counts := {}
@@ -159,7 +160,7 @@ func _build_song() -> Control:
 	panel.size_flags_vertical = SIZE_SHRINK_CENTER
 	margin.add_child(panel)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 9)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(col)
 	for l in [_title, _info, _mode_what, _what, _note]:
@@ -205,7 +206,7 @@ func _build_song() -> Control:
 	col.add_child(_use_recording)
 	_timing.add_theme_constant_override("separation", 10)
 	col.add_child(_timing)
-	_tools.add_theme_constant_override("h_separation", 8)
+	_tools.add_theme_constant_override("h_separation", 6)
 	_tools.add_theme_constant_override("v_separation", 8)
 	col.add_child(_tools)
 	var go := HBoxContainer.new()
@@ -221,6 +222,11 @@ func _build_song() -> Control:
 		App.open_screen("bars"))
 	go.add_child(_bars)
 	col.add_child(go)
+	_read = App.button("Play from the sheet music", func():
+		App.save_settings()
+		App.open_screen("read"))
+	_read.tooltip_text = "The page fills the screen, and every note tells you at once whether it was right"
+	col.add_child(_read)
 	col.add_child(_note)
 	return margin
 
@@ -229,7 +235,7 @@ func _build_song() -> Control:
 func _build_live() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	var why := App.label("You play live %s, so nobody slows down or waits for you." % Career.venue(App.scores).where, 17, App.DIM)
+	var why := App.label("You play live %s, at full speed and without waiting." % Career.venue(App.scores).where, 17, App.DIM)
 	why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	why.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(why)
@@ -362,10 +368,16 @@ func _show_song() -> void:
 	_play.disabled = n == 0
 	_watch.disabled = n == 0
 	_bars.disabled = n == 0
+	_read.disabled = _virtuoso_is_empty()
 	_show_best()
 	_show_timing()
 	_show_tools()
 	_show_recording()
+
+
+## Whether there is nothing on the page to play from, on any level.
+func _virtuoso_is_empty() -> bool:
+	return App.arrange(App.song, "Easy", 2).notes.is_empty() and App.arrange(App.song, "Hard", 2).notes.is_empty()
 
 
 ## How many notes a run asks for.
@@ -464,7 +476,14 @@ func _show_tools() -> void:
 			App.song["swap"] = not App.song.get("swap", false)
 			App.save_song(App.song)
 			_show_song()))
-	_tools.add_child(App.button("Remove song", _ask_remove))
+	_tools.add_child(App.button("Remove", _ask_remove))
+	for b in _tools.get_children():  # all in one line, the panel is as tall as the window already
+		b.add_theme_font_size_override("font_size", 14)
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			var look: StyleBoxFlat = b.get_theme_stylebox(state).duplicate()
+			look.content_margin_left = 7
+			look.content_margin_right = 7
+			b.add_theme_stylebox_override(state, look)
 
 
 func _show_recording() -> void:
