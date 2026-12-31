@@ -196,27 +196,9 @@ func _take_result(r: Dictionary) -> void:
 	_taps = r.taps
 	_seconds.clear()
 	_set_way(Recording.ways_to_tap(_chart)[-1])
-	var bar := func(t: float): return _chart.bars[_bar_at(t)].n
-	_news = "Found it."
-	if r.key:
-		_news += " The recording is %d half step%s %s than the sheet, so the piano will clash with it." % [absi(r.key), "" if absi(r.key) == 1 else "s", "higher" if r.key > 0 else "lower"]
-	var first := Recording.first_bar({"taps": _taps, "found": true}, _chart)
-	if first > 0:
-		_news += " The recording comes in at bar %s of the sheet, so the song will start there." % _chart.bars[first].n
-	if r.end < _chart.length:
-		_news += " The recording ends at bar %s." % bar.call(r.end)
-	if r.doubt:
-		var list: Array = r.doubt.slice(0, 3).map(func(d): return "%s to %s" % [bar.call(d[0]), bar.call(d[1])])
-		_news += " It is not sure of bars %s, so listen there, and tap along if the piano is off." % " and ".join(list)
+	_news = ("Found it. " + Recording.remarks(_chart, r, "tap along")).strip_edges()
 	_go(CHECK)
 	_focus()
-
-
-func _bar_at(t: float) -> int:
-	var bar := 0
-	while bar + 1 < _chart.bars.size() and _chart.bars[bar + 1].t <= t + 0.01:
-		bar += 1
-	return bar
 
 
 func _begin() -> void:
@@ -477,7 +459,7 @@ func _process(delta: float) -> void:
 		var place: float = _places[_seconds.size()]
 		_count.text = "Bar %d" % _chart.bars[int(place)].n
 	else:
-		_count.text = "Bar %d" % _chart.bars[_bar_at(_now)].n
+		_count.text = "Bar %d" % _chart.bars[Recording.bar_at(_chart, _now)].n
 	if _player.playing:
 		_place.set_value_no_signal(_player.get_playback_position())
 	_clock.text = "%s of %s" % [_minutes(_player.get_playback_position()), _minutes(_place.max_value)]

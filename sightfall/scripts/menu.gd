@@ -1,6 +1,9 @@
 extends Control
 ## The song library, and the choices for how to play the selected song.
 
+const LOOK := 1.5  # seconds between two looks into the songs folder
+const NEWS_TALL := 150.0  # the most room for what became of files
+const HOW := "Drop a sheet and its MP3 on this window, or save them in the Songs folder. The game puts the two together."
 const QUIET := Color(1, 1, 1, 0.06)
 const MODE_WHAT := {
 	"Arcade": "Any song in one octave, a color for every note",
@@ -29,7 +32,8 @@ var _title := App.label("", 38, App.IVORY, App.display)
 var _info := App.label("", 17, App.DIM)
 var _what := App.label("", 17, App.DIM)
 var _note := App.label("", 16, App.WRONG)
-var _added := App.label("", 16, App.IVORY)  # how it goes with the files being added
+var _added := RichTextLabel.new()  # how it goes with the files being added
+var _shown := []
 var _midi := App.label("", 16, App.DIM)
 var _view_what := App.label("", 16, App.DIM)
 var _modes := HBoxContainer.new()
@@ -47,7 +51,7 @@ var _timing := HBoxContainer.new()
 var _play: Button
 var _watch: Button
 var _bars: Button
-var _sheets := FileDialog.new()
+var _files := FileDialog.new()
 var _audio := FileDialog.new()
 var _counts := {}
 
@@ -63,17 +67,28 @@ func _ready() -> void:
 	cols.add_child(_build_library())
 	cols.add_child(_build_song())
 	_add_views()
-	_dialog(_sheets, "Add sheet music", ["*.pdf,*.musicxml,*.mxl,*.xml,*.mid,*.midi,*.txt;Sheet music"], _import)
+	_dialog(_files, "Add songs: sheets, recordings, or both", ["*.pdf,*.musicxml,*.mxl,*.xml,*.mid,*.midi,*.txt,*.mp3,*.ogg,*.wav,*.m4a;Sheets and recordings"], App.intake.add)
 	_dialog(_audio, "Choose your recording", ["*.mp3,*.ogg,*.wav,*.m4a;Audio files"], func(p): _attach(p[0]))
-	_sheets.file_mode = FileDialog.FILE_MODE_OPEN_FILES
-	get_window().files_dropped.connect(_dropped)
+	_files.file_mode = FileDialog.FILE_MODE_OPEN_FILES
+	App.intake.changed.connect(_show_news)
+	App.intake.added.connect(_show_added)
+	App.intake.renewed.connect(_renewed)
+	if App.intake.latest:
+		App.song = App.intake.latest
+	App.intake.latest = {}
 	_refresh()
 	Stage.show_menu()
-	var loose := App.loose_sheets()
-	if loose:
-		_import(loose)
-	elif App.reading or App.read:
-		_show_read()
+	_show_news()
+	var again := Timer.new()
+	again.timeout.connect(App.intake.look)
+	add_child(again)
+	again.start(LOOK)
+	App.intake.look()
+
+
+func _exit_tree() -> void:
+	if not App.intake.is_busy():
+		App.intake.news.clear()
 
 
 ## In the corner over the stage, where the change shows at once.
@@ -98,8 +113,6 @@ func _add_views() -> void:
 	panel.add_child(box)
 	add_child(panel)
 	App.view_changed.connect(_explain_view)
-	App.song_renewed.connect(_renewed)
-	App.sheet_read.connect(_show_read)
 	_explain_view()
 
 
@@ -126,14 +139,14 @@ func _build_library() -> Control:
 	_list.add_theme_constant_override("separation", 6)
 	scroll.add_child(_list)
 	col.add_child(scroll)
-	_added.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_added.visible = false
+	_added.scroll_following = true
+	_added.add_theme_font_size_override("normal_font_size", 16)
 	col.add_child(_added)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)
 	row.add_theme_constant_override("v_separation", 8)
-	row.add_child(App.paint(App.button("Add sheet music", func(): _sheets.popup_centered_ratio(0.7)), App.GOLD, App.INK))
-	for b in [App.button("Train scales", App.open_screen.bind("training")), App.button("Scores", App.open_screen.bind("scores")), App.button("Open folder", func(): OS.shell_open(ProjectSettings.globalize_path(App.songs_dir))), App.button("Settings", App.open_screen.bind("settings"))]:
+	row.add_child(App.paint(App.button("Add songs", _choose.bind(_files)), App.GOLD, App.INK))
+	for b in [App.button("Train scales", App.open_screen.bind("training")), App.button("Scores", App.open_screen.bind("scores")), App.button("Songs folder", func(): OS.shell_open(ProjectSettings.globalize_path(App.songs_dir))), App.button("Settings", App.open_screen.bind("settings"))]:
 		row.add_child(b)
 	col.add_child(row)
 	_midi.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -242,16 +255,29 @@ func _dialog(d: FileDialog, title: String, filters: Array, done: Callable) -> vo
 	d.filters = PackedStringArray(filters)
 	d.files_selected.connect(done)
 	d.file_selected.connect(func(p): done.call(PackedStringArray([p])))
+	for s in [d.files_selected, d.file_selected]:
+		s.connect(func(p): App.settings.add_from = (p if p is String else p[0]).get_base_dir())
 	add_child(d)
+
+
+## Begins where the last file came from, and the first time where downloads go.
+func _choose(d: FileDialog) -> void:
+	var from: String = App.settings.add_from
+	d.current_dir = from if DirAccess.dir_exists_absolute(from) else OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	d.popup_centered_ratio(0.7)
 
 
 func _process(_delta: float) -> void:
 	var found := ", ".join(App.midi_names)
+	if App.intake.is_busy():
+		_show_news()
+	_added.custom_minimum_size.y = minf(_added.get_content_height(), NEWS_TALL)
 	_midi.text = "Piano connected: " + found if found else "No piano found yet. Plug in its USB cable and switch it on. You can also play on the letter keys A to L."
 
 
 func _refresh() -> void:
 	_songs = App.list_songs()
+	_show_news()
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
@@ -272,11 +298,16 @@ func _refresh() -> void:
 			at = i
 	if _songs:
 		_select(at)
-		_buttons[at].grab_focus.call_deferred()
-	App.renew(_songs)
+		_focus.call_deferred(_buttons[at])
+	App.intake.renew(_songs)
 
 
-## A song that an older version had read was read again.
+func _focus(b: Variant) -> void:
+	if is_instance_valid(b) and b.is_inside_tree():
+		b.grab_focus()
+
+
+## A song that an older version had read was read again, or has a recording now.
 func _renewed(s: Dictionary) -> void:
 	for i in _songs.size():
 		if _songs[i].dir == s.dir:
@@ -409,7 +440,7 @@ func _show_tools() -> void:
 		c.queue_free()
 	if App.song.dir == "":
 		return
-	_tools.add_child(App.button("Change recording" if Recording.path(App.song) else "Add a recording", func(): _audio.popup_centered_ratio(0.7)))
+	_tools.add_child(App.button("Change recording" if Recording.path(App.song) else "Add a recording", _choose.bind(_audio)))
 	if Recording.path(App.song):
 		var line_up := App.button("Line up recording", App.open_screen.bind("line_up"))
 		line_up.disabled = App.is_old(App.song)  # its bars may change
@@ -469,62 +500,32 @@ func _start(watch: bool) -> void:
 
 # --- Adding files -----------------------------------------------------------
 
-func _dropped(paths: PackedStringArray) -> void:
-	var sheets := PackedStringArray()
-	for p in paths:
-		if p.get_extension().to_lower() in Recording.EXT + Recording.APPLE:
-			_attach(p)
-		else:
-			sheets.append(p)
-	if sheets:
-		_import(sheets)
-
-
-func _import(paths: PackedStringArray) -> void:
-	App.read_in(paths)
-	_show_read()
-
-
-## What became of the files, once all of them are read.
-func _show_read() -> void:
-	if App.reading:
-		_tell("Reading %s. A long PDF can take a minute." % App.reading[0].get_file(), App.IVORY)
-		return
-	var errors := []
-	var new := []
-	for r in App.read:
-		if r[1] is Dictionary:
-			App.song = r[1]
-			new.append(r[1].title)
-		else:
-			errors.append("%s was not added. %s" % [r[0].get_file(), r[1]])
-	if not errors and not new:
-		return
-	App.read = []
+func _show_added(s: Dictionary) -> void:
+	App.intake.latest = {}
+	App.song = s
 	_refresh()
-	if errors:
-		_tell("\n".join(errors), App.WRONG)
-	else:
-		_tell("Added " + ", ".join(new) + ".", App.GOLD)
 
 
-## Stays until the next file, also when another song is selected.
-func _tell(text: String, color: Color) -> void:
-	_added.text = text
-	_added.add_theme_color_override("font_color", color)
-	_added.visible = true
+## What became of the files, and what the game does with them now.
+func _show_news() -> void:
+	var lines: Array = App.intake.news.values().map(func(n): return [n[0], App.GOLD if n[1] else App.WRONG])
+	var doing: String = App.intake.doing()
+	if doing:
+		lines.append([doing, App.IVORY])
+	if lines.is_empty() and _songs and _songs[0].dir == "":
+		lines.append([HOW, App.DIM])
+	_added.visible = not lines.is_empty()
+	if lines == _shown:
+		return
+	_shown = lines
+	_added.clear()
+	for i in lines.size():
+		_added.push_color(lines[i][1])
+		_added.add_text(("\n" if i else "") + lines[i][0])
+		_added.pop()
 
 
 func _attach(p: String) -> void:
-	if not App.song or App.song.dir == "":
-		_note.text = "Select one of your own songs first, then add its recording."
-		return
-	var problem := Recording.attach(App.song, p)
-	if problem:
-		_note.text = problem
-	elif App.is_old(App.song):
-		_show_song()
-		_tell("The recording is added. Line it up as soon as the sheet is read again.", App.GOLD)
-	else:
-		App.open_screen("line_up")
-
+	if not App.intake.is_busy():
+		App.intake.news.clear()
+	App.intake.give(App.song, p)

@@ -2,7 +2,7 @@ extends Node
 ## Run with: godot --headless --path . res://tests/tests.tscn
 ## or only some of them: godot --headless --path . res://tests/tests.tscn -- judge scores
 
-const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher"]
+const TESTS := ["theory", "key_names", "repeats", "musicxml", "midi", "builtin_songs", "difficulties", "harmony", "arcade", "keyboard_size", "judge", "report", "scores", "chord_sheets", "recording", "mood", "scales", "engraver", "library", "name_match", "intake", "goods", "purse", "career", "wardrobe", "instruments", "midi_input", "arcade_play", "views", "leftovers", "places", "crowd", "verdicts", "reactions", "piano", "performer", "keeping_scores", "live", "dev_mode", "clips", "players", "music", "section", "bars", "line_up", "matcher"]
 
 var failed := 0
 var ran := 0
@@ -45,6 +45,21 @@ func song(title: String) -> Dictionary:
 		if s.title.begins_with(title):
 			return s
 	return {}
+
+
+func _erase(dir: String) -> void:
+	for x in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(x))
+	for x in DirAccess.get_directories_at(dir):
+		_erase(dir.path_join(x))
+	DirAccess.remove_absolute(dir)
+
+
+## Until the game is through with the files it was given.
+func _settle() -> void:
+	while App.intake.is_busy() or App.intake._tending:
+		await get_tree().process_frame
+	await get_tree().process_frame
 
 
 func names(list: Array) -> String:
@@ -643,8 +658,8 @@ func test_matcher() -> void:
 	for p in s.taps:
 		p[1] += sin(p[0])
 	App.save_song(s)
-	App.renew([s])
-	while App._ear:
+	App.intake.renew([s])
+	while App.intake._ear:
 		await get_tree().process_frame
 	s = App.read_json(s.dir.path_join("song.json")).merged({"dir": s.dir})
 	var again := Recording.sync(s, chart)
@@ -653,8 +668,8 @@ func test_matcher() -> void:
 	_play_to_file({"notes": later, "length": chart.length - chart.bars[8].t}, "user://played.wav", 0)
 	Recording.attach(s, "user://played.wav")
 	check(Recording.is_unheard(s), "a new recording has not been listened to")
-	App.renew([s])
-	while App._ear:
+	App.intake.renew([s])
+	while App.intake._ear:
 		await get_tree().process_frame
 	s = App.read_json(s.dir.path_join("song.json")).merged({"dir": s.dir})
 	check(s.found and not Recording.is_unheard(s) and Recording.first_bar(s, chart) == 8, "lined up without a word, from bar %d on" % (Recording.first_bar(s, chart) + 1))
@@ -697,6 +712,114 @@ func test_matcher() -> void:
 	App.song = {}
 
 
+func test_name_match() -> void:
+	for f in [["Some Band - Broken Bells (Official Video) [aB3-x_9Qk]", "Broken Bells", "Some Band"], ["07 broken_bells", "Broken Bells", ""], ["BrokenBells", "Broken bells", ""], ["Fur Elise - Piano", "Für Elise", "Beethoven"],
+			["Someone - Don’t Go (Lyrics)", "Don't Go", ""], ["さくら", "さくら", ""]]:
+		check(NameMatch.fit(f[0], f[1], f[2]) >= NameMatch.SURE, "%s is %s" % [f[0], f[1]])
+	for f in [["Some Band - Another One", "Broken Bells", "Some Band"], ["Bells", "Broken Down Old Bells", ""], ["recording (3)", "Broken Bells", ""], ["Homeward Bound", "Home", ""], ["x", "", ""], ["[k3Jd8]", "Broken Bells", ""]]:
+		check(NameMatch.fit(f[0], f[1], f[2]) == 0.0, "%s is not %s" % [f[0], f[1]])
+	var fit := func(title: String, artist: String): return NameMatch.fit("The Others - Home Sweet Home (Live)", title, artist)
+	check(fit.call("Home Sweet Home", "") > fit.call("Home", "") and fit.call("Home Sweet Home", "The Others") > fit.call("Home Sweet Home", "Some Band"), "the longer title and the right artist win")
+	var less := NameMatch.fit("greensleeves", "Greensleeves easy piano", "")
+	check(less > 0.0 and less < NameMatch.SURE, "a name that says less may be it")
+
+
+## Sheets and recordings that come in together, one after the other, by name and without one.
+func test_intake() -> void:
+	var keep := App.songs_dir
+	var known: Dictionary = App.settings.known
+	App.songs_dir = "user://test_intake"
+	App.settings.known = {}
+	DirAccess.make_dir_recursive_absolute(App.songs_dir)
+	App.song = {}
+	var intake := App.intake
+	var say := func(): return " / ".join(intake.news.values().map(func(n): return n[0]))
+	var mine := func(title: String): return App.own_songs().filter(func(s): return s.title.begins_with(title))[0]
+	var box := "user://test_box"
+	DirAccess.make_dir_recursive_absolute(box)
+	var starters := {}
+	for s in [["Twinkle", "04_twinkle_twinkle"], ["When", "05_when_the_saints"]]:
+		starters[s[0]] = App.arrange(song(s[0]), "Hard", 2)
+		DirAccess.copy_absolute("res://songs/%s.musicxml" % s[1], "user://%s.musicxml" % s[0])
+		_play_to_file(starters[s[0]], "user://%s.wav" % s[0], 0)
+	# A folder with a sheet, its recording and other things in it, dropped on the window.
+	DirAccess.copy_absolute("user://Twinkle.musicxml", box.path_join("sheet.musicxml"))
+	DirAccess.copy_absolute("user://Twinkle.wav", box.path_join("track 1.wav"))
+	FileAccess.open(box.path_join("cover.jpg"), FileAccess.WRITE).store_string("no picture")
+	intake.add([ProjectSettings.globalize_path(box)])
+	check(intake.doing().begins_with("Reading sheet.musicxml"), "says what it reads")
+	await _settle()
+	var s: Dictionary = mine.call("Twinkle")
+	check(s.found and s.taps.size() > 8 and say.call().begins_with(s.title + " is ready, and your recording plays along."), "one sheet and one recording belong together: " + say.call())
+	# A recording whose name says nothing, put into the songs folder. No song fits it, until its sheet comes.
+	App.screen = "menu"
+	DirAccess.copy_absolute("user://When.wav", App.songs_dir.path_join("Unknown 7.wav"))
+	for i in 2:
+		intake.look()
+	await _settle()
+	check(say.call().begins_with("No song fits Unknown 7.wav yet.") and not mine.call("Twinkle").has("none") and App.are_same(Recording.path(mine.call("Twinkle")), "user://Twinkle.wav"), "a song keeps the recording it has: " + say.call())
+	intake.look()
+	check(not intake.is_busy(), "it is listened to once")
+	DirAccess.copy_absolute("user://When.musicxml", App.songs_dir.path_join("When.musicxml"))
+	for i in 2:
+		intake.look()
+	await _settle()
+	s = mine.call("When")
+	check(s.found and App.are_same(Recording.path(s), "user://When.wav") and "is ready" in say.call(), "found by listening when its sheet has come: " + say.call())
+	check(App.settings.known.values() == [true], "and remembered: %s" % [App.settings.known])
+	# The next start of the program looks at none of them again.
+	intake._tried.clear()
+	intake._lonely.clear()
+	for i in 2:
+		intake.look()
+	check(not intake.is_busy(), "nothing to do at the next start")
+	App.settings.known = {}
+	intake._tried.clear()
+	intake.look()
+	check(not intake.is_busy() and App.settings.known.size() == 1, "also for one that was added by hand before")
+	# Another one for a song that has one.
+	DirAccess.copy_absolute("user://Twinkle.wav", "user://%s (Official Video) [a-b].wav" % s.title)
+	intake.add(["user://%s (Official Video) [a-b].wav" % s.title])
+	await _settle()
+	check("has a recording already" in say.call() and App.are_same(Recording.path(mine.call("When")), "user://When.wav"), "never swaps a recording by itself: " + say.call())
+	# The player says so. It is the wrong one, and the right one may take its place then.
+	intake.news.clear()
+	intake.give(s, "user://Twinkle.wav")
+	await _settle()
+	s = mine.call("When")
+	check(not s.found and s.taps.is_empty() and "could not find" in say.call() and not intake.news.values()[0][1], "says when a recording is of another song: " + say.call())
+	DirAccess.rename_absolute("user://When.wav", "user://%s.wav" % s.title)
+	intake.add(["user://%s.wav" % s.title])
+	await _settle()
+	check(mine.call("When").found, "the right one comes after a wrong one: " + say.call())
+	# A folder made by hand in the library, with files of any name.
+	_erase(s.dir)
+	DirAccess.remove_absolute(App.songs_dir.path_join("When.musicxml"))
+	var dir := App.songs_dir.path_join("My folder")
+	DirAccess.make_dir_absolute(dir)
+	DirAccess.copy_absolute("user://When.musicxml", dir.path_join("a.musicxml"))
+	DirAccess.copy_absolute("user://%s.wav" % s.title, dir.path_join("b.wav"))
+	for i in 2:
+		intake.look()
+	await _settle()
+	s = mine.call("When")
+	check(s.dir == dir and s.found and App.own_songs().size() == 2, "a folder becomes a song: " + say.call())
+	# What can't be used is named.
+	FileAccess.open("user://x.m4a", FileAccess.WRITE).store_string("apple")
+	FileAccess.open("user://y.docx", FileAccess.WRITE).store_string("word")
+	intake.add(["user://x.m4a", "user://y.docx"])
+	await _settle()
+	check("x.m4a was not added. Songs from Apple" in say.call() and "y.docx was not added. Use a" in say.call(), say.call())
+	for f in ["x.m4a", "y.docx", "Twinkle.wav", "Twinkle.musicxml", "When.musicxml", s.title + ".wav", s.title + " (Official Video) [a-b].wav"]:
+		DirAccess.remove_absolute("user://" + f)
+	_erase(box)
+	_erase(App.songs_dir)
+	App.songs_dir = keep
+	App.settings.known = known
+	App.song = {}
+	intake.news.clear()
+
+
 func test_library() -> void:
 	var keep := App.songs_dir
 	App.songs_dir = "user://test_songs"
@@ -723,50 +846,52 @@ func test_library() -> void:
 	# A file put straight into the folder is found once, and what went wrong with it stays to be read.
 	for name_ in ["my_tune.txt", "Loose.pdf", "notes.doc"]:
 		f = FileAccess.open(App.songs_dir.path_join(name_), FileAccess.WRITE)
-		f.store_string("%PDF-1.4 nothing")
+		f.store_string("[Verse]\nC G Am F" if name_ == "my_tune.txt" else "%PDF-1.4 nothing")
 		f.close()
-	App._tried.clear()
+	var intake := App.intake
+	intake._tried.clear()
+	intake._sizes.clear()
 	var menu: Control = load("res://scenes/menu.tscn").instantiate()
 	add_child(menu)
-	check(App.reading.size() == 1 and menu._added.text.contains("Loose.pdf") and App._tried == ["Loose.pdf"], "finds a loose file, but not one it has already: %s" % [App._tried])
-	while App.reading:
-		await get_tree().process_frame
-	await get_tree().process_frame
-	await get_tree().process_frame
-	check(menu._added.visible and menu._added.text.begins_with("Loose.pdf was not added. "), "says why a file could not be added: %s" % menu._added.text)
-	check(App.loose_sheets().is_empty(), "and does not try again until the next start")
+	check(intake.reading.is_empty(), "a file is left alone until it is seen twice with the same size")
+	f = FileAccess.open(App.songs_dir.path_join("Loose.pdf"), FileAccess.WRITE)
+	f.store_string("%PDF-1.4 nothing at all")
+	f.close()
+	intake.look()
+	check(intake.reading.is_empty(), "or while it grows")
+	intake.look()
+	check(intake.reading == PackedStringArray([App.songs_dir.path_join("Loose.pdf")]) and menu._added.get_parsed_text().begins_with("Reading Loose.pdf"), "finds a loose file, but not one it has already: %s" % [intake.reading])
+	await _settle()
+	check(menu._added.visible and menu._added.get_parsed_text().begins_with("Loose.pdf was not added. "), "says why a file could not be added: %s" % menu._added.get_parsed_text())
+	intake.look()
+	check(intake.reading.is_empty(), "and does not try again until the next start")
 	# A name too long for a folder, and signs that a folder can't have: known by what is in the file.
 	var long := App.songs_dir.path_join("(1) OFFICIAL SONG CHORDS & TABS by The Band of Somebody @ Some-Site.Com.txt")
 	DirAccess.copy_absolute("user://my_tune.txt", long)
-	App._tried.clear()
-	check(App.loose_sheets() == PackedStringArray([App.songs_dir.path_join("Loose.pdf")]), "a loose file is in the library if a song was made from the very same one: %s" % [App._tried])
+	check(App.song_of(long).dir == s.dir, "a loose file is in the library if a song was made from the very same one")
 	f = FileAccess.open(long, FileAccess.WRITE)
 	f.store_string("[Verse]\nG D Em C")
 	f.close()
-	App._tried.clear()
-	check(long in App.loose_sheets(), "another one is not")
+	check(App.song_of(long) == null, "another one is not")
 	var twin = App.import_sheet(long)
-	App._tried.clear()
-	check(twin is Dictionary and not long in App.loose_sheets() and App.parts_of(twin) == PackedStringArray([twin.dir, long]) and App.parts_of(s).size() == 1, "and it is added once, and goes when its song goes")
+	check(twin is Dictionary and App.song_of(long).dir == twin.dir and App.parts_of(twin) == PackedStringArray([twin.dir, long]) and App.parts_of(s).size() == 2, "and it is added once, and goes when its song goes")
 	var third = App.import_sheet(long)
 	check(third.dir != twin.dir and App.parts_of(twin).size() == 1, "but stays while another song holds it")
 	for t in [twin, third]:
-		for x in DirAccess.get_files_at(t.dir):
-			DirAccess.remove_absolute(t.dir.path_join(x))
-		DirAccess.remove_absolute(t.dir)
-	DirAccess.remove_absolute(long)
-	App._tried = ["Loose.pdf", "my_tune.txt"]
+		_erase(t.dir)
 	# Leaving the menu does not stop the reading, and the next menu says what came of it.
-	menu._import(["user://my_tune.txt"])
+	DirAccess.rename_absolute(long, "user://other tune.txt")
+	intake.add(["user://other tune.txt"])
 	menu.free()
-	while App.reading:
-		await get_tree().process_frame
+	await _settle()
 	menu = load("res://scenes/menu.tscn").instantiate()
 	add_child(menu)
-	check(menu._added.text == "Added my tune." and App.read.is_empty() and App.song.dir != s.dir, "goes on reading when the menu is left: %s" % menu._added.text)
-	for x in DirAccess.get_files_at(App.song.dir):
-		DirAccess.remove_absolute(App.song.dir.path_join(x))
-	DirAccess.remove_absolute(App.song.dir)
+	check(menu._added.get_parsed_text() == "Added other tune." and App.song.title == "other tune", "goes on reading when the menu is left: %s" % menu._added.get_parsed_text())
+	intake.add(["user://other tune.txt"])
+	await _settle()
+	check(menu._added.get_parsed_text() == "other tune is in your songs already." and App.own_songs().size() == 2, "and adds nothing twice")
+	_erase(App.song.dir)
+	DirAccess.remove_absolute("user://other tune.txt")
 	# A song that an older version read, with a bar too few, is read again beside the menu.
 	s["title"] = "My own name"
 	s["format"] = App.FORMAT - 1
@@ -775,7 +900,7 @@ func test_library() -> void:
 	App.song = s
 	menu._refresh()
 	check(App.is_old(App.song) and menu._note.text.contains("once more") and menu._tools.get_children().any(func(b): return b.disabled), "says that it reads an old song again")
-	while App._renewal:
+	while App.intake._renewal:
 		await get_tree().process_frame
 	await get_tree().process_frame
 	check(App.song.bars.size() == 4 and App.song.title == "My own name" and App.song.taps.size() == 2 and not App.is_old(App.song), "read again, with its name and its taps")
@@ -785,8 +910,8 @@ func test_library() -> void:
 	s["found"] = true
 	s["bars"].pop_back()
 	App.save_song(s)
-	App.renew([s])
-	while App._renewal:
+	App.intake.renew([s])
+	while App.intake._renewal:
 		await get_tree().process_frame
 	check(App.read_json(s.dir.path_join("song.json")).taps.is_empty(), "what the game found goes when the bars change")
 	menu.free()

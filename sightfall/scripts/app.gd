@@ -4,8 +4,6 @@ extends Node
 signal key_down(midi: int, velocity: float)
 signal key_up(midi: int)
 signal view_changed
-signal song_renewed(song: Dictionary)
-signal sheet_read
 
 const DIFFS := ["Easy", "Medium", "Hard"]
 const HANDS := ["Right hand", "Left hand", "Both hands"]
@@ -39,7 +37,7 @@ const PC_KEYS := {KEY_A: 0, KEY_W: 1, KEY_S: 2, KEY_E: 3, KEY_D: 4, KEY_F: 5, KE
 	KEY_H: 9, KEY_U: 10, KEY_J: 11, KEY_K: 12, KEY_O: 13, KEY_L: 14, KEY_P: 15, KEY_SEMICOLON: 16}
 
 var settings := {"keyboard": 88, "own_sound": true, "mute": "In Arcade", "all_keys": false, "own_volume": 0.9, "rest_volume": 0.45, "crowd_volume": 0.7, "menu_volume": 0.4, "spacing": 1.0,
-	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "chords": true, "graphics": "", "view": "Concert", "player": "",
+	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "chords": true, "graphics": "", "view": "Concert", "player": "", "known": {}, "add_from": "",
 	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}, "practice": {"speed": 0.7, "wait": false}, "look": Wardrobe.DEFAULT}
 var settings_path := "user://settings.json"
 ## Best results, the rank, money and what it bought, and the places to perform,
@@ -83,12 +81,7 @@ var _pc_down := {}
 var _last_scan := 0.0
 var _midi_open := false
 var screen := "menu"
-var reading := PackedStringArray()  # sheets to be read into the library, the first one right now
-var read := []  # [path, song or error text] of the ones the menu has not shown yet
-var _reader: Thread
-var _renewal: Thread  # reads an old song again
-var _ear: Matcher  # lines one up again
-var _tried: Array = []  # loose files in the songs folder that were read already
+var intake := Intake.new()  # takes in new songs
 
 
 func _ready() -> void:
@@ -103,6 +96,7 @@ func _ready() -> void:
 	_setup_font(display, "res://fonts/Besley.ttf", 800)
 	_read_players()
 	get_tree().root.theme = _make_theme()
+	add_child(intake)
 	if _needs_restart() and "--restarted" not in OS.get_cmdline_user_args():
 		_restart()
 		return
@@ -355,7 +349,6 @@ func release_key(midi: int, pedal := false) -> void:
 ## A song in the library is a folder with the original file and song.json,
 ## which holds the score as it was read.
 func list_songs() -> Array:
-	var songs := []
 	var starter := []
 	var starters := Array(DirAccess.get_files_at("res://songs"))
 	starters.sort()
@@ -365,19 +358,19 @@ func list_songs() -> Array:
 			if s is Dictionary:
 				s["dir"] = ""
 				starter.append(s)
+	return own_songs() + starter
+
+
+## A folder without song.json is not one yet, see Intake.look.
+func own_songs() -> Array:
+	var songs := []
 	for d in DirAccess.get_directories_at(songs_dir):
-		var dir := songs_dir.path_join(d)
-		var s = read_json(dir.path_join("song.json"))
-		if not s is Dictionary:
-			s = _read_original(dir)
-			if not s is Dictionary:
-				continue
-			s["dir"] = dir
-			save_song(s)
-		s["dir"] = dir
-		songs.append(s)
+		var s = read_json(songs_dir.path_join(d).path_join("song.json"))
+		if s is Dictionary:
+			s["dir"] = songs_dir.path_join(d)
+			songs.append(s)
 	songs.sort_custom(func(a, b): return a.title.naturalnocasecmp_to(b.title) < 0)
-	return songs + starter
+	return songs
 
 
 ## Whether the song was read by an older version, which knew less.
@@ -385,119 +378,12 @@ func is_old(s: Dictionary) -> bool:
 	return s.dir != "" and s.get("format", 0) != FORMAT
 
 
-## Reads files into the library, one after the other. It can take a while, so
-## it goes on whatever screen is shown.
-func read_in(paths: PackedStringArray) -> void:
-	reading.append_array(paths)
-	if _reader:
-		return
-	while reading:
-		_reader = Thread.new()
-		_reader.start(import_sheet.bind(reading[0]))
-		await get_tree().process_frame
-		while _reader.is_alive():
-			await get_tree().process_frame
-		read.append([reading[0], _reader.wait_to_finish()])
-		reading.remove_at(0)
-		_reader = null
-		sheet_read.emit()
-
-
-## Reads the old ones among these songs again, one after the other, beside
-## whatever else goes on. The one that is selected goes first and fast.
-func renew(songs: Array) -> void:
-	if _renewal or _ear:
-		return
-	var old := songs.filter(is_old)
-	while old:
-		var at := maxi(0, old.find_custom(func(s): return s.dir == song.get("dir", "")))
-		var dir: String = old.pop_at(at).dir
-		_renewal = Thread.new()
-		_renewal.start(_read_original.bind(dir, song.get("dir", "") == dir))
-		while _renewal.is_alive():
-			await get_tree().process_frame
-		var new = _renewal.wait_to_finish()
-		_renewal = null
-		var had = read_json(dir.path_join("song.json"))
-		if not had is Dictionary:
-			continue  # It was removed meanwhile.
-		if new is Dictionary:
-			for k in ["title", "swap", "beats", "bpm"]:
-				if had.has(k):
-					new[k] = had[k]
-			# What the game found goes by the bars it read, so it has to look
-			# again if there are more or fewer now.
-			var same: bool = had.get("bars", []).size() == new.get("bars", []).size()
-			new["found"] = had.get("found", false) and same
-			new["taps"] = had.get("taps", []) if same or not had.get("found", false) else []
-			for k in ["ear", "tapped"]:
-				if had.has(k) and (same or k != "ear"):
-					new[k] = had[k]
-		else:
-			new = had
-		new["dir"] = dir
-		new["format"] = FORMAT
-		save_song(new)
-		song_renewed.emit(new)
-	_listen_again(songs)
-
-
-## Looks for songs in their recordings beside the menu, also again for those
-## that an older version found, which it did worse. Not while somebody plays:
-## it takes every processor for some seconds.
-func _listen_again(songs: Array) -> void:
-	for old in songs.duplicate():
-		while screen == "game":
-			await get_tree().process_frame
-		var s = read_json(old.dir.path_join("song.json")) if old.dir else null
-		if not s is Dictionary:
-			continue
-		s["dir"] = old.dir
-		if not Recording.is_unheard(s):
-			continue
-		var sound := Recording.stream(s)
-		if sound == null:
-			s["ear"] = Matcher.EAR  # nothing there to hear
-			save_song(s)
-			song_renewed.emit(s)
-			continue
-		var chart := Recording.chart(s)
-		_ear = Matcher.new()
-		var tapped: Array = s.get("tapped", []) if s.get("found", false) else s.get("taps", [])
-		_ear.start(sound, chart, Recording.places(chart, Recording.ways_to_tap(chart)[-1]), tapped)
-		while _ear.result.is_empty():
-			await get_tree().process_frame
-		var r := _ear.result
-		_ear.stop()
-		_ear = null
-		var now = read_json(old.dir.path_join("song.json"))
-		if not now is Dictionary or now.get("taps") != s.get("taps"):
-			continue  # It was removed or lined up meanwhile.
-		if r.get("sure", false) and r.get("taps", []).size() >= 2:
-			s["taps"] = r.taps
-			s["found"] = true
-			if tapped:
-				s["tapped"] = tapped
-		s["ear"] = Matcher.EAR
-		save_song(s)
-		song_renewed.emit(s)
-
-
-func _read_original(dir: String, fast := true) -> Variant:
+func read_original(dir: String, fast := true) -> Variant:
 	var s: Variant
 	for f in DirAccess.get_files_at(dir):
 		if f.get_extension().to_lower() in SHEET_EXT:
 			s = read_sheet(dir.path_join(f), fast)
 	return s
-
-
-func _exit_tree() -> void:
-	for t in [_reader, _renewal]:
-		if t:
-			SheetReader.stop = true
-			t.wait_to_finish()
-	if _ear:
-		_ear.stop()
 
 
 func save_song(s: Dictionary) -> Error:
@@ -554,34 +440,26 @@ func _read_pdf(bytes: PackedByteArray, fast: bool) -> Variant:
 	return chords if chords is Dictionary else score
 
 
-## Sheet music that somebody put straight into the songs folder: every file is
-## tried once each time the game runs, unless it is in the library already.
-func loose_sheets() -> PackedStringArray:
-	var out := PackedStringArray()
-	for f in DirAccess.get_files_at(songs_dir):
-		var kept := songs_dir.path_join(f.get_basename()).path_join("original." + f.get_extension().to_lower())
-		var path := songs_dir.path_join(f)
-		if f.get_extension().to_lower() in SHEET_EXT and not f in _tried and not FileAccess.file_exists(kept) and not _is_added(path):
-			_tried.append(f)
-			out.append(path)
-	return out
-
-
-## Whether a song in the library holds the very same file. The name doesn't
-## tell, because a folder can't have every name that a file has.
-func _is_added(path: String, but := "") -> bool:
+## The song in the library that was made from this very file, or null. The name
+## doesn't tell, because a folder can't have every name that a file has.
+func song_of(path: String, but := "") -> Variant:
+	if DirAccess.dir_exists_absolute(path):
+		return null
 	for d in DirAccess.get_directories_at(songs_dir):
 		var dir := songs_dir.path_join(d)
-		if dir != but and _sheets_in(dir).any(_are_same.bind(path)):
-			return true
-	return false
+		if dir != but and sheets_in(dir).any(are_same.bind(path)):
+			var s = read_json(dir.path_join("song.json"))
+			if s is Dictionary:
+				s["dir"] = dir
+				return s
+	return null
 
 
-func _sheets_in(dir: String) -> Array:
+func sheets_in(dir: String) -> Array:
 	return Array(DirAccess.get_files_at(dir)).filter(func(f): return f.get_extension().to_lower() in SHEET_EXT).map(func(f): return dir.path_join(f))
 
 
-func _are_same(a: String, b: String) -> bool:
+func are_same(a: String, b: String) -> bool:
 	return FileAccess.get_size(a) == FileAccess.get_size(b) and FileAccess.get_md5(a) == FileAccess.get_md5(b)
 
 
@@ -589,9 +467,9 @@ func _are_same(a: String, b: String) -> bool:
 ## still lies straight in the songs folder. It would be added again otherwise.
 func parts_of(s: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray([s.dir])
-	var own := _sheets_in(s.dir)
-	for path in _sheets_in(songs_dir):
-		if own.any(_are_same.bind(path)) and not _is_added(path, s.dir):
+	var own := sheets_in(s.dir)
+	for path in sheets_in(songs_dir):
+		if own.any(are_same.bind(path)) and song_of(path, s.dir) == null:
 			out.append(path)
 	return out
 
@@ -604,6 +482,18 @@ func import_sheet(path: String) -> Variant:
 	var dir := _new_dir(path.get_file().get_basename())
 	if DirAccess.copy_absolute(path, dir.path_join("original." + path.get_extension().to_lower())) != OK:
 		return "The file could not be copied into the song folder."
+	return _store(s, dir)
+
+
+## Makes a song of a folder that somebody put into the library, with a sheet and
+## perhaps a recording under any names. Returns it, or an error text.
+func adopt(dir: String) -> Variant:
+	var s = read_original(dir)
+	if not s is Dictionary:
+		return s if s else "There is no sheet music in it."
+	var sounds := Array(DirAccess.get_files_at(dir)).filter(func(f): return f.get_extension().to_lower() in Recording.EXT)
+	if sounds and not sounds.any(func(f): return f.get_basename() == "recording"):
+		DirAccess.rename_absolute(dir.path_join(sounds[0]), dir.path_join("recording." + sounds[0].get_extension().to_lower()))
 	return _store(s, dir)
 
 

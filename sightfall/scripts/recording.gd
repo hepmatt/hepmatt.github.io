@@ -35,8 +35,8 @@ static func load_file(p: String) -> AudioStream:
 	return s if s and s.get_length() > 0 else null
 
 
-## Copies an audio file next to a song. Returns an error text, or "".
-static func attach(song: Dictionary, from: String) -> String:
+## Why an audio file can't be used, or "".
+static func problem(from: String) -> String:
 	var ext := from.get_extension().to_lower()
 	if ext in APPLE:
 		return "Songs from Apple come as M4A files, which can't be used here. Turn it into an MP3 first, for example in iTunes with File, Convert, Create MP3 Version."
@@ -44,6 +44,15 @@ static func attach(song: Dictionary, from: String) -> String:
 		return "Use an MP3, OGG or WAV file for the recording."
 	if load_file(from) == null:
 		return "That audio file could not be read."
+	return ""
+
+
+## Copies an audio file next to a song. Returns an error text, or "".
+static func attach(song: Dictionary, from: String) -> String:
+	var why := problem(from)
+	if why:
+		return why
+	var ext := from.get_extension().to_lower()
 	for e in EXT:
 		var old: String = song.dir.path_join("recording." + e)
 		if FileAccess.file_exists(old) and old != from:
@@ -56,6 +65,37 @@ static func attach(song: Dictionary, from: String) -> String:
 		song.erase(k)
 	App.save_song(song)
 	return ""
+
+
+## What the player should know of a recording in which the song was found, and
+## what to do if the piano is off.
+static func remarks(chart: Dictionary, r: Dictionary, if_off: String) -> String:
+	var bar := func(t: float): return chart.bars[bar_at(chart, t)].n
+	var out := []
+	if r.key:
+		out.append("The recording is %d half step%s %s than the sheet, so the piano will clash with it." % [absi(r.key), "" if absi(r.key) == 1 else "s", "higher" if r.key > 0 else "lower"])
+	var first := first_bar({"taps": r.taps, "found": true}, chart)
+	if first > 0:
+		out.append("The recording comes in at bar %s of the sheet, so the song will start there." % chart.bars[first].n)
+	if r.end < chart.length:
+		out.append("The recording ends at bar %s." % bar.call(r.end))
+	if r.doubt:
+		var parts := []
+		for d in r.doubt:
+			if parts and d[0] <= parts[-1][1] + 0.01:
+				parts[-1][1] = maxf(parts[-1][1], d[1])
+			else:
+				parts.append([d[0], d[1]])
+		var list := parts.slice(0, 3).map(func(d): return "%s to %s" % [bar.call(d[0]), bar.call(d[1])])
+		out.append("The game is not sure of bars %s, so listen there. If the piano is off, %s." % [" and ".join(list), if_off])
+	return " ".join(out)
+
+
+static func bar_at(chart: Dictionary, t: float) -> int:
+	var bar := 0
+	while bar + 1 < chart.bars.size() and chart.bars[bar + 1].t <= t + 0.01:
+		bar += 1
+	return bar
 
 
 ## Pairs of [score second, audio second], in order.

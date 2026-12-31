@@ -5,7 +5,11 @@ Built with Godot 4.8 (GDScript, no plugins).
 
 ![Canon in D in Arcade, with the lane, the fire, the running score and a player in a Hawaiian shirt at a white baby grand in front of a full hillside](docs/arcade.jpg)
 
+![Canon in D in Arcade, with the lane, the fire, the running score and a player in a Hawaiian shirt at a white baby grand in front of a full hillside](docs/arcade.jpg)
+
 ## Play it on Windows
+
+Download `sightfall-windows.zip` from the [latest release](https://github.com/hepmatt/hepmatt.github.io/releases/latest). This folder holds the source: open it in Godot 4.8 and export with the "Windows" preset to build it yourself.
 
 Download `sightfall-windows.zip` from the [latest release](https://github.com/hepmatt/hepmatt.github.io/releases/latest). This folder holds the source: open it in Godot 4.8 and export with the "Windows" preset to build it yourself.
 
@@ -59,9 +63,9 @@ In Arcade your own keys are muted, so you only hear the song. When you hit a not
 
 ## Add your own song
 
-1. Get the sheet as a file. MusicXML or MIDI is read exactly. A PDF works if it is clean, printed notation.
-2. Choose **Add sheet music** on the first screen and pick the file, or drop the file on the window. A PDF takes a few seconds per page.
-3. The song appears under **My songs**. If a file can't be added, the reason stands above the buttons. If the game names bars whose rhythm may be wrong, compare those with the sheet.
+1. Get the sheet as a file. MusicXML or MIDI is read exactly. A PDF works if it is clean, printed notation. If you have a recording of the song as an MP3, take that along.
+2. Save both into the `Songs` folder (the button **Songs folder** opens it), or choose **Add songs** and pick them, or drop them on the window. The order doesn't matter, and several songs or a whole folder at once are fine. While the first screen is open, the game sees new files within seconds.
+3. The song appears under **My songs**. A PDF takes a few seconds per page. What the game is doing, and why a file can't be used, stands above the buttons. If the game names bars whose rhythm may be wrong, compare those with the sheet.
 4. If the hands are the wrong way round, choose **Swap hands**.
 
 **What a PDF needs.** The PDF reader was made with piano notation printed from Ultimate Guitar. It also reads sheets that are drawn with lines and curves, as most notation programs and websites make them. In our own tests, with 14 songs in two styles of print, it got at least 9 in 10 notes of every song. Other styles may do worse. It can't read photos or scans of paper, pictures taken with a phone, handwriting or guitar tab. It adds up the rhythm of every bar and lists the bars that do not fit, but it can't notice a wrong pitch in a bar that adds up. So if you can get the same song as MusicXML or MIDI, use that.
@@ -73,7 +77,7 @@ In Arcade your own keys are muted, so you only hear the song. When you hit a not
 | PDF with clean, printed piano notation | The notes are read from the page, with the limits above. |
 | Chords over lyrics (.txt, or a PDF with real text) | Chords only, with no written rhythm. |
 
-Files you put into the `Songs` folder yourself are added at the next start.
+Files in the `Songs` folder stay where they are, and the game works with copies. It also takes a folder of your own in there that holds a sheet, and perhaps a recording, under any names.
 
 ## Practice a few bars
 
@@ -137,9 +141,13 @@ Turn on **Hide the letters** in Settings to play without the note names.
 
 ![The Minuet in G in the practice view: only the lane, the notes, the keys and the sheet music](docs/practice.jpg)
 
+![The Minuet in G in the practice view: only the lane, the notes, the keys and the sheet music](docs/practice.jpg)
+
 Press **V** to switch at any time, also in the middle of a song. The same buttons are on the first screen, in Settings and in the pause menu.
 
 ## Where you play
+
+![The Halfmoon Bowl at night: a hillside full of people and small lights, the moon above, and the performer on a stage under glowing arches](docs/places.jpg)
 
 ![The Halfmoon Bowl at night: a hillside full of people and small lights, the moon above, and the performer on a stage under glowing arches](docs/places.jpg)
 
@@ -172,7 +180,11 @@ The viewers of your stream also react while you play: hearts and thumbs up rise 
 
 ![Ode to Joy in the bedroom: hearts and thumbs up rise from the laptop at the side, under a sign that says LIVE, 2,676 watching](docs/stream.jpg)
 
+![Ode to Joy in the bedroom: hearts and thumbs up rise from the laptop at the side, under a sign that says LIVE, 2,676 watching](docs/stream.jpg)
+
 The tickets pay for the fireworks. A great first night in front of 4,000 people gets a few small shells, half a hillside a real show. The big finish takes a sold-out bowl and a performance close to perfect. **Enter** skips them.
+
+![Fireworks over the packed hillside of the Halfmoon Bowl, with the performer in white and gold at the grand piano](docs/fireworks.jpg)
 
 ![Fireworks over the packed hillside of the Halfmoon Bowl, with the performer in white and gold at the grand piano](docs/fireworks.jpg)
 
@@ -189,6 +201,8 @@ For seeing every place and every reaction without earning it first. **Ctrl+Shift
 It works on a copy. Money, scores, rank, fame, clothes and learned scales are as they were when you turn it off, and nothing of what happened is written down.
 
 ## Your performer and the shop
+
+![The shop, with the white and gold Virtuoso outfit tried on at the grand piano with the candelabra](docs/shop.jpg)
 
 ![The shop, with the white and gold Virtuoso outfit tried on at the grand piano with the candelabra](docs/shop.jpg)
 
@@ -222,11 +236,13 @@ The light and shadows in every place were worked out in Blender beforehand and a
 The game can play your own audio file along with the notes. It works for songs you added yourself.
 
 1. Get the song as an MP3, OGG or WAV file that you own. **M4A files, which is what Apple sells, do not work.** Turn one into an MP3 first, for example in iTunes for Windows with File, Convert, Create MP3 Version. Songs from a streaming subscription, such as Apple Music or Spotify, are locked and can't be used.
-2. Select the song under **My songs**, choose **Add a recording** and pick the file.
-3. The screen **Line up the recording** opens, and the game looks for the song in the recording by itself. That takes a few seconds, or up to a minute on a slow computer. If you leave the screen, the game finds the song beside the menu, one song after the other, as it does for every recording that was never lined up. Then the piano and the recording play together, so you can hear whether they agree.
+2. Add it like a sheet, see [Add your own song](#add-your-own-song): together with the sheet, before it or later. The game goes by the name of the file, so `Artist - Title (Official Video).mp3` finds the song called Title. If the name says nothing, it listens which song it is. You can also select a song and choose **Add a recording**.
+3. The game then looks for the bars of the sheet in the recording, beside the menu. That takes a few seconds, or up to a minute on a slow computer, and it says when the song is ready.
+4. To hear how well it fits, choose **Line up recording**. The piano and the recording play together, so you can hear whether they agree.
    If they don't, move the piano by a little or by a beat. If only one part is off, drag the line there and tap Space or any piano key along with the recording: the bars around it move to your taps. The game also tells you when the recording is in another key than the sheet, when it ends early, and where the two may not agree. When the recording leaves out the beginning of the sheet, the song starts at the bar where it comes in, and you can still practice the bars before it.
    When it can't find the song, or if you like it better, choose **Tap along**. After a count of 3 the recording starts, and you tap along with it, once a bar or on every beat. Your first tap is the first note of bar 1, so wait through an intro that the sheet doesn't have. After eight taps or more, choose **Listen how it fits**.
-4. Choose **Save**. Back on the first screen, make sure that **Play my recording along with the notes** is on and that **Wait for me** is off. A recording can't stop and wait, so it stays silent while **Wait for me** is on.
+   Then choose **Save**.
+5. On the first screen, make sure that **Play my recording along with the notes** is on and that **Wait for me** is off. A recording can't stop and wait, so it stays silent while **Wait for me** is on.
 
 The notes then follow the recording, also when it is slowed down. If it feels off, choose **Line up recording** again. It keeps what you have, so you only correct what is wrong.
 
@@ -238,6 +254,7 @@ What changed in which version, and how to go back to one: [CHANGELOG.md](CHANGEL
 | File | Job |
 | --- | --- |
 | `scripts/app.gd` | Settings, MIDI input, song library, theme |
+| `scripts/intake.gd`, `name_match.gd` | New songs: files that come in, reading them, and finding out which recording belongs to which sheet |
 | `scripts/menu.gd`, `settings.gd`, `line_up.gd` | Screens |
 | `scripts/bars.gd`, `sheet_page.gd`, `section.gd`, `turn_list.gd` | Practicing some bars: the screen to choose them, the sheet on it, the bars cut out and repeated, and how every time went |
 | `scripts/start.gd`, `roster.gd`, `players.gd` | Who plays: the first moment, everybody's file, and the screen to choose |
