@@ -106,6 +106,8 @@ static func _inside(dir: String) -> PackedStringArray:
 
 ## Has it look for new files as long as this screen is open.
 func watch(screen: Node) -> void:
+	if App.in_browser:
+		return
 	var again := Timer.new()
 	again.timeout.connect(look)
 	screen.add_child(again)

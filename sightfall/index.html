@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sightfall, a piano game for Windows</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Learn piano pieces on a MIDI keyboard. Sheet music becomes glass notes that slide onto the keys.">
+<meta name="theme-color" content="#060a09">
+<meta property="og:title" content="Sightfall">
+<meta property="og:description" content="Learn piano pieces on a MIDI keyboard.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hepmatt.github.io/sightfall/">
+<meta property="og:image" content="https://hepmatt.github.io/sightfall/docs/arcade.jpg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: Besley; src: url(fonts/Besley.ttf); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Libre Franklin"; src: url(fonts/LibreFranklin.ttf); font-weight: 100 900; font-display: swap; }
+:root { --hall: #060a09; --velvet: #0d2a20; --ivory: #fbfbf8; --quiet: #a9b9af; --flame: #f0b54a; --ink: #1b241f; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--hall); color: var(--ivory); font: 500 1.0625rem/1.6 "Libre Franklin", Arial, sans-serif; }
+a { color: var(--flame); }
+a:focus-visible { outline: 3px solid var(--ivory); outline-offset: 3px; }
+.wide { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header { background: linear-gradient(var(--velvet), var(--hall)); padding: 20px 0 48px; }
+.back { font-size: .95rem; }
+h1, h2 { font-family: Besley, Georgia, serif; font-weight: 800; line-height: 1.1; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.75rem, 9vw, 5rem); margin-top: 36px; }
+h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); }
+.lead { font-size: 1.25rem; max-width: 34em; margin: 16px 0 28px; }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.button { display: inline-block; background: var(--flame); color: var(--ink); font-weight: 750; font-size: 1.15rem; text-decoration: none; padding: 14px 26px; border-radius: 4px; }
+.button:hover { background: #ffc964; }
+.quiet { color: var(--quiet); margin: 0; }
+img, video { display: block; width: 100%; height: auto; border-radius: 6px; }
+video { background: #000; aspect-ratio: 16 / 9; }
+.stage { margin-top: 40px; }
+section { padding: 44px 0; }
+.about { max-width: 40em; margin: 14px 0 0; }
+.levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 40px; margin: 20px 0 0; }
+.levels dt { font-weight: 750; color: var(--flame); font-size: 1.15rem; }
+.levels dd { margin: 4px 0 0; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+.pair p { margin: 14px 0 0; }
+ol { padding-left: 1.3em; margin: 18px 0 0; max-width: 40em; }
+li { margin: 8px 0; padding-left: 6px; }
+footer { border-top: 1px solid #ffffff1f; padding: 28px 0 48px; color: var(--quiet); font-size: .95rem; }
+footer p { margin: 0 0 8px; }
+@media (max-width: 760px) { .pair { grid-template-columns: 1fr; gap: 22px; } .pair img { order: -1; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wide">
+    <a class="back" href="../">Back to the main page</a>
+    <h1>Sightfall</h1>
+    <p class="lead">A piano game for a MIDI keyboard. Your sheet music becomes glass notes that slide down to the keys, each with its letter on it.</p>
+    <div class="get">
+      <a class="button" href="play/">Play the demo</a>
+      <p class="quiet">Runs in your browser, with or without a piano</p>
+    </div>
+    <video class="stage" controls playsinline preload="none" poster="docs/trailer.jpg" width="1280" height="720" aria-label="Trailer, 30 seconds: Canon in D, from the sheet music in a bedroom through the four Arcade levels to a sold-out bowl with fireworks">
+      <source src="docs/trailer.mp4" type="video/mp4">
+      <a href="docs/trailer.mp4">Watch the trailer</a>
+    </video>
+  </div>
+</header>
+<main class="wide">
+  <section>
+    <h2>Arcade: play right away</h2>
+    <p class="about">Any song in one octave. Every letter has its own color, and any C on your piano counts as C, so you can start without knowing where to put your hands.</p>
+    <dl class="levels">
+      <div><dt>Easy</dt><dd>The tune, one note at a time.</dd></div>
+      <div><dt>Medium</dt><dd>Almost every note, still one key at a time.</dd></div>
+      <div><dt>Hard</dt><dd>Almost every note, with a second key on the beats.</dd></div>
+      <div><dt>Expert</dt><dd>Every note of the song.</dd></div>
+    </dl>
+    <img class="stage" src="docs/arcade.jpg" width="1920" height="1080" loading="lazy" alt="Canon in D in Arcade, Expert: notes in seven colors slide between two rows of flames onto one octave of keys, while a pianist in a Hawaiian shirt plays a white grand piano">
+  </section>
+  <section>
+    <h2>Virtuoso: learn the real piece</h2>
+    <p class="about">The notes fall where they are written. The right hand is blue, the left hand is orange, and you can practice each on its own. Numbers on the keys say which finger to use, and the names of the chords come along with the notes.</p>
+    <dl class="levels">
+      <div><dt>Easy</dt><dd>Root notes in the left hand, plain chords in the right.</dd></div>
+      <div><dt>Medium</dt><dd>Root notes with an easy version of the melody.</dd></div>
+      <div><dt>Hard</dt><dd>Everything on the sheet.</dd></div>
+    </dl>
+    <img class="stage" src="docs/virtuoso.jpg" width="1920" height="1080" loading="lazy" alt="Minuet in G in Virtuoso, Hard, in a concert hall: blue and orange notes come down to a wide keyboard with finger numbers on it, under both staves and the names of the chords">
+  </section>
+  <section>
+    <h2>Then play it from the sheet</h2>
+    <p class="about">Falling notes teach you a song, but not to read it. So the page can also fill the screen, with no falling notes at all. Every key you press gets its answer on the page: right notes turn green, and a wrong one is drawn in red where it would stand. It waits for you, or keeps the beat. Bars you already know can be hidden, until you play them by heart.</p>
+    <img class="stage" src="docs/sheet.jpg" width="1920" height="1080" loading="lazy" alt="The Minuet in G as a page of sheet music: played notes are green, a wrong C sharp stands in red beside the right note, and a line below says: You played C sharp. The sheet says C E.">
+  </section>
+  <section class="pair">
+    <div>
+      <h2>A full stage, or just the notes</h2>
+      <p>The full stage has a performer, an instrument and a fire that lights up the room. To focus on learning, press V at any time: the practice view leaves only the lane, the notes, the keys and the sheet music, and asks the least of a small laptop.</p>
+    </div>
+    <img src="docs/practice-small.jpg" width="960" height="540" loading="lazy" alt="The Minuet in the practice view: blue and orange notes on a plain dark lane that fills the screen, under both staves">
+  </section>
+  <section class="pair">
+    <div>
+      <h2>Pick a song and start</h2>
+      <p>There are 14 starter songs, from Hot Cross Buns to Für Elise, and you can <a href="#own-songs">add your own</a>. Play well and the fire climbs. Miss a run of notes and it dies down to smoke.</p>
+    </div>
+    <img src="docs/menu-small.jpg" width="960" height="540" loading="lazy" alt="The menu: starter songs on the left, Arcade or Virtuoso and four levels to choose from, and the performer at a small keyboard in a bedroom">
+  </section>
+  <section>
+    <h2>From your bedroom to the bowl</h2>
+    <p class="about">You start on a webcam with three viewers, and one of them is your mom. Play well and more people tune in, until a bar calls. Then come a basement with two hundred tickets, a concert hall, and a bowl under the stars for 17,500. Every place pays more than the last. Only your bedroom lets you slow a song down or have it wait for you. Everywhere else you play live.</p>
+    <p class="about">The better you play, the quieter it gets. Miss a run of notes and they start to talk. After the last note there is a moment of silence, and then you hear what they think. The bar cheers or boos. The concert hall is too polite to boo, so a poor night there ends with one cough and a squeaking chair.</p>
+    <img class="stage" src="docs/places.jpg" width="1920" height="1080" loading="lazy" alt="The Halfmoon Bowl at night: five places to choose from on the left, a hillside full of people and small lights under the moon, and the performer on a stage under glowing arches">
+  </section>
+  <section class="pair">
+    <div>
+      <h2>Live, with real reactions</h2>
+      <p>While you stream, hearts and thumbs up rise from the laptop, or tears when you miss several notes in a row. Six viewers send one now and then. Thousands never stop, and at the end every viewer has a last word.</p>
+    </div>
+    <img src="docs/stream-small.jpg" width="960" height="540" loading="lazy" alt="Ode to Joy in the bedroom: hearts and thumbs up rise from a laptop at the side, under a red LIVE sign and 1,549 watching">
+  </section>
+  <section>
+    <h2>And then the sky lights up</h2>
+    <p class="about">Play 80% or better at the bowl and the night ends with fireworks. The closer to perfect, the bigger they get.</p>
+    <img class="stage" src="docs/fireworks.jpg" width="1920" height="1080" loading="lazy" alt="Fireworks in gold, violet and blue over the packed hillside of the bowl, with the performer in white and gold at a white grand piano">
+  </section>
+  <section class="pair">
+    <div>
+      <h2>Play for your outfit</h2>
+      <p>Every song you finish earns performance money for the shop. You start in a plain t-shirt at a small plastic keyboard, and a good night on the webcam buys a striped one. From there it's Hawaiian shirts, flip flops, suits and hats, and five better instruments, up to a concert grand with a burning candelabra. At the far end hangs the Virtuoso outfit: white and gold, with tails and a top hat, covered in stones that light up when you play well.</p>
+      <p>You can try on anything before you buy, and none of it costs real money. Everybody who plays on your computer gets a performer, a bank and a career of their own.</p>
+    </div>
+    <img src="docs/shop-small.jpg" width="960" height="540" loading="lazy" alt="The shop: skin and hair to choose on the left, and on the right a performer in a white and gold suit and top hat at a black concert grand with a candelabra">
+  </section>
+  <section class="pair">
+    <div>
+      <h2>Know what to practice next</h2>
+      <p>After each song a report shows which bars went well, whether you play early or late, and which notes you miss most. Your best score is kept for every song, mode and level, and every finished song moves you up the ranks, from Beginner to Maestro. There is also a trainer for scales.</p>
+    </div>
+    <img src="docs/report-small.jpg" width="960" height="540" loading="lazy" alt="The report after Greensleeves: a new rank, 81 percent accuracy, a chart by bar, timing, three notes to work on, and the money earned for the shop">
+  </section>
+  <section id="own-songs">
+    <h2>Add your own songs</h2>
+    <ol>
+      <li>Get the sheet music as a file. MusicXML and MIDI files are read exactly. A PDF works if it is clean, printed piano notation.</li>
+      <li>Save it into the game's <strong>Songs</strong> folder, together with an MP3 of the song if you have one. You can also drop both on the window. The game finds out which belongs to which.</li>
+      <li>Your song appears under <strong>My songs</strong>. The game listens to the recording and lines it up with the notes, so that you play along with the real song. If it lists bars whose rhythm may be wrong, compare those with the sheet.</li>
+    </ol>
+    <p class="about"><strong>What a PDF needs:</strong> the reader was made with piano notation printed from Ultimate Guitar, so expect more mistakes with sheets from other places. It can't read phone photos, scans of paper, handwriting or guitar tab.</p>
+  </section>
+  <section>
+    <h2>The demo and the full game</h2>
+    <p class="about"><a href="play/">The demo</a> is a small version of the game: the bedroom, one performer and all 14 starter songs. You can play it on the letter keys, with a finger, or on a MIDI piano in Chrome, Edge or Firefox.</p>
+    <p class="about">The full game runs on Windows and adds your own songs, the other four places and the shop. It isn't up for download yet. Until then you can <a href="https://github.com/hepmatt/hepmatt.github.io/tree/main/sightfall#play-it-on-windows">build it from the source</a>.</p>
+  </section>
+  <section>
+    <h2>How it was made</h2>
+    <p class="about">Matt Lynn had the idea, decides what the game should do and how it should feel, and tests it on a real piano. Claude, an AI by Anthropic, writes the code and does the 3D work. The game is made with Godot, and the places, people and instruments with Blender.</p>
+    <p class="about"><a href="https://github.com/hepmatt/hepmatt.github.io/tree/main/sightfall">The source code</a>, <a href="https://github.com/hepmatt/hepmatt.github.io/blob/main/sightfall/CHANGELOG.md">what changed in every version</a>, and <a href="https://github.com/hepmatt/hepmatt.github.io/tree/main/sightfall#credits">whose sounds and fonts it uses</a> are on GitHub.</p>
+  </section>
+</main>
+<footer>
+  <div class="wide">
+    <p>Piano sound: Salamander Grand Piano by Alexander Holm, CC BY 3.0. <a href="https://github.com/hepmatt/hepmatt.github.io/tree/main/sightfall#credits">All credits</a></p>
+  </div>
+</footer>
+</body>
+</html>

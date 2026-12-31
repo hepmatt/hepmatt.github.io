@@ -34,7 +34,7 @@ func _ready() -> void:
 	view.size_flags_horizontal = SIZE_EXPAND_FILL
 	picks.add_child(view)
 	picks.add_child(ViewTabs.new())
-	_pick(picks, "Detail of the concert view", App.LEVELS, App.LEVELS.find(App.graphics()), func(i): App.set_graphics(App.LEVELS[i]))
+	_pick(picks, "Detail of the concert view", App.levels(), App.levels().find(App.graphics()), func(i): App.set_graphics(App.levels()[i]))
 	_pick(picks, "Mute my own playing, so only the song is heard", App.MUTES, App.MUTES.find(App.settings.mute), func(i): App.settings.mute = App.MUTES[i])
 	var sizes := App.KEYBOARDS.keys()
 	_pick(picks, "Number of keys on my piano", sizes, sizes.find(App.settings.keyboard), func(i): App.settings.keyboard = sizes[i])
@@ -90,7 +90,7 @@ func _pick(grid: GridContainer, text: String, names: Array, chosen: int, done: C
 
 
 func _process(_delta: float) -> void:
-	_found.text = "Piano connected: " + ", ".join(App.midi_names) if App.midi_names else "No piano found. Close any other music program that may be using it."
+	_found.text = "Piano connected: " + ", ".join(App.midi_names) if App.midi_names else "No piano found. Close any other music program that may be using it." if not App.in_browser else "No piano yet. Your browser asks for permission. Chrome, Edge and Firefox can do this, Safari can't."
 
 
 func _slider(parent: Node, title: String, key: String, lo: float, hi: float, step: float) -> void:

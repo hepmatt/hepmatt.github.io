@@ -76,6 +76,11 @@ var dev: DevMode
 ## The clip of the audience to be shown, see DevMode, or empty for real play.
 var clip := {}
 
+## The demo on the website, see browser/build.sh. It has the bedroom, one
+## performer and the starter songs, and none of what a browser can't do.
+var in_browser := OS.has_feature("web")
+var can_have_piano := true  # Safari does not let a page listen to one
+
 var _usual := settings.duplicate(true)  # how a new player begins
 var _pc_down := {}
 var _last_scan := 0.0
@@ -100,6 +105,12 @@ func _ready() -> void:
 	_read_players()
 	get_tree().root.theme = _make_theme()
 	add_child(intake)
+	if in_browser:
+		can_have_piano = str(JavaScriptBridge.eval("'requestMIDIAccess' in navigator ? 'yes' : 'no'", true)) == "yes"
+		if player.name == "":
+			player.name = "Guest"
+		signed_in = true
+		return  # a browser asks for permission first, so connecting a piano takes a click
 	if _needs_restart() and "--restarted" not in OS.get_cmdline_user_args():
 		_restart()
 		return
@@ -183,7 +194,7 @@ func _can_write(dir: String) -> bool:
 
 ## The picture quality in use: the player's choice, or a guess from the chip.
 func graphics() -> String:
-	if settings.graphics in LEVELS:
+	if settings.graphics in levels():
 		return settings.graphics
 	var chip := RenderingServer.get_video_adapter_name().to_lower()
 	for strong in ["geforce", "rtx", "radeon rx", "arc", "apple"]:
@@ -202,6 +213,11 @@ func set_graphics(level: String) -> void:
 		_restart()
 
 
+## High needs the other renderer, which no browser has.
+func levels() -> Array:
+	return LEVELS.slice(0, 2) if in_browser else LEVELS
+
+
 ## The whole hall, or only what is needed to read and play. Works at any time.
 func set_view(view: String) -> void:
 	settings.view = view
@@ -216,7 +232,7 @@ func other_view() -> String:
 
 func _needs_restart() -> bool:
 	var rich := RenderingServer.get_current_rendering_method() != "gl_compatibility"
-	return OS.has_feature("template") and DisplayServer.get_name() != "headless" and rich != (graphics() == "High")
+	return OS.has_feature("template") and not in_browser and DisplayServer.get_name() != "headless" and rich != (graphics() == "High")
 
 
 func _restart() -> void:
@@ -308,9 +324,12 @@ func _process(delta: float) -> void:
 		_last_look = 0.0
 		if get_window().current_screen != _screen:
 			keep_pace()
-	if midi_names.is_empty() and _last_scan > 3.0:
+	if midi_names.is_empty() and _last_scan > (0.5 if in_browser else 3.0):
 		_last_scan = 0.0
-		scan_midi()
+		if not in_browser:
+			scan_midi()
+		elif _midi_open:  # the answer to the question comes later
+			midi_names = OS.get_connected_midi_inputs()
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -320,7 +339,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode == KEY_D and e.ctrl_pressed and e.shift_pressed and signed_in:
+		if e.keycode == KEY_D and e.ctrl_pressed and e.shift_pressed and signed_in and not in_browser:
 			if dev:
 				dev.turn_off()
 			else:
@@ -361,6 +380,12 @@ func read_pc_key(e: InputEventKey) -> void:
 		elif _pc_down.has(code):
 			release_key(_pc_down[code])
 			_pc_down.erase(code)
+
+
+## For somebody without a piano: which letter of the computer plays a key.
+func pc_key_for(midi: int) -> String:
+	var code = PC_KEYS.find_key(midi - pc_octave)
+	return OS.get_keycode_string(code) if code != null and code != KEY_SEMICOLON else ""
 
 
 func play_key(midi: int, velocity: float) -> void:
