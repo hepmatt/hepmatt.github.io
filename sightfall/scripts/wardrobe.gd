@@ -69,32 +69,35 @@ static func dress(look: Dictionary) -> Skeleton3D:
 		worn[UNDER] = load(ART + who + "_" + under + ".res")
 		_add(skeleton, skin, UNDER, _under(worn[UNDER], [_asks(worn.Top, under)]), _cloth(who + "_" + under, {"cut": under}))
 		skeleton.get_node(UNDER).material_override.set_shader_parameter("cloth", Goods.COLORS.White)
-	var edge := Vector3(0, 0, 9)
 	for slot in worn:
 		if slot == UNDER:
 			continue
 		var piece := Goods.find(look[slot])
 		var over: Array = OVER.get(slot, []).map(func(o): return _asks(worn[o], piece.cut))
 		_add(skeleton, skin, slot, _under(worn[slot], over), _cloth(who + "_" + piece.cut, piece))
-		edge = worn[slot].get_meta("edge", edge)
-	_add(skeleton, skin, "Body", _under(load(ART + who + "_skin.res"), worn.values().map(_asks.bind(""))),
-		_material(preload("res://shaders/person.gdshader"), {"base": who + "_skin_color", "light": who + "_skin_light"}))
+	var hat = HatShape.new(worn.Hat) if worn.has("Hat") else null
 	var hair: String = HAIR[look.who][look.hair[look.who]]
+	var locks: Mesh = load(ART + who + "_hair_" + hair + ".res")
+	var body := _under(_shade(load(ART + who + "_skin.res"), locks), worn.values().map(_asks.bind("")))
+	_add(skeleton, skin, "Body", hat.shade(body) if hat else body,
+		_material(preload("res://shaders/person.gdshader"), {"base": who + "_skin_color", "light": who + "_skin_light"}))
 	var strands := _material(preload("res://shaders/strands.gdshader"), {"strands": "hair_" + hair})
-	strands.set_shader_parameter("edge", edge)
-	if look.Hat and Goods.find(look.Hat).cut == "cap" and hair == "ponytail01":
-		strands.set_shader_parameter("back", _back(worn.Hat, edge))
-	_add(skeleton, skin, "Hair", load(ART + who + "_hair_" + hair + ".res"), strands)
+	_add(skeleton, skin, "Hair", hat.press(locks) if hat else locks, strands)
 	tint(skeleton, look)
 	return skeleton
 
 
-## How far back a hat reaches, along the plane of its edge.
-static func _back(hat: Mesh, edge: Vector3) -> float:
-	var most := -INF
-	for v in hat.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-		most = maxf(most, v.z * edge.x - v.y * edge.y)
-	return most
+## The skin with the shadow that this hair throws on it.
+static func _shade(skin: Mesh, locks: Mesh) -> Mesh:
+	var dark: PackedByteArray = locks.get_meta("shade")
+	var arrays := skin.surface_get_arrays(0)
+	var marks: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in marks.size():
+		marks[i].b = dark[i] / 255.0
+	arrays[Mesh.ARRAY_COLOR] = marks
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 static func _material(shader: Shader, pictures: Dictionary) -> ShaderMaterial:

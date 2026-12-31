@@ -52,7 +52,7 @@ func _measure(s: String) -> Dictionary:
 	var tip := _spot("finger3-3" + s) + (_spot("finger3-3" + s) - _spot("finger3-2" + s)) * 0.9 - wrist
 	return {"s": s, "side": -1.0 if s == "_L" else 1.0, "own": own.inverse(), "reach": tip.dot(front), "drop": -tip.dot(up), "curl": own * Vector3.LEFT,
 		"upper": _spot("lowerarm01" + s) - _spot("upperarm01" + s), "lower": wrist - _spot("lowerarm01" + s),
-		"x": -0.18 if s == "_L" else 0.18, "lift": 0.0, "press": [0.0, 0.0, 0.0, 0.0, 0.0], "until": [-9.0, -9.0, -9.0, -9.0, -9.0]}
+		"x": -0.18 if s == "_L" else 0.18, "x_speed": 0.0, "lift": 0.0, "lift_speed": 0.0, "press": [0.0, 0.0, 0.0, 0.0, 0.0], "until": [-9.0, -9.0, -9.0, -9.0, -9.0]}
 
 
 static func key_x(midi: int) -> float:
@@ -108,7 +108,8 @@ func _strike(n: Dictionary, now: float) -> void:
 	var hand: Dictionary = _hands[n.h]
 	var finger := clampi(roundi((n.x - hand.x) / WHITE * hand.side) + 2, 0, 4)
 	hand.until[finger] = now + clampf(n.d * 0.9, 0.08, 1.2)
-	hand.lift = 0.0
+	hand.lift = minf(hand.lift, 0.004)
+	hand.lift_speed = 0.0
 
 
 ## Moves each hand towards the middle of what it plays next.
@@ -133,9 +134,21 @@ func _aim(now: float, delta: float) -> void:
 		goal = clampf(goal, low, 0.30) if h == 0 else clampf(goal, -0.22, high)
 		if h == 1:
 			goal = maxf(goal, _hands[0].x + 0.13)
-		hand.x = lerpf(hand.x, goal, 1.0 - exp(-delta * 11.0))
+		_glide(hand, "x", goal, 0.085, delta)
 		var up := 0.022 if next[h] < 0.16 and next[h] > 0.03 else 0.006
-		hand.lift = lerpf(hand.lift, up, 1.0 - exp(-delta * 16.0))
+		_glide(hand, "lift", up, 0.045, delta)
+
+## Towards a goal like something with weight: it speeds up and slows down, and
+## never starts or stops at once. takes: about how many seconds.
+func _glide(hand: Dictionary, what: String, goal: float, takes: float, delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var pull := 2.0 / takes
+	var fade := exp(-pull * delta)
+	var away: float = hand[what] - goal
+	var rush: float = (hand[what + "_speed"] + pull * away) * delta
+	hand[what + "_speed"] = (hand[what + "_speed"] - pull * rush) * fade
+	hand[what] = goal + (away + rush) * fade
 
 
 func _turn(bone: String, angles: Vector3) -> void:
@@ -189,3 +202,5 @@ func _place(hand: Dictionary, now: float, delta: float) -> void:
 		hand.press[i] = lerpf(hand.press[i], 1.0 if down else 0.0, 1.0 - exp(-delta * (40.0 if down else 14.0)))
 		var angle: float = (-0.10 if i else -0.03) + hand.press[i] * (0.24 if i else 0.10)
 		body.set_bone_pose_rotation(_bones["finger%d-1%s" % [i + 1, s]], Quaternion(hand.curl, angle))
+		if i:  # the next joint gives in a little, as it does under weight
+			body.set_bone_pose_rotation(_bones["finger%d-2%s" % [i + 1, s]], Quaternion(hand.curl, -0.10 * hand.press[i]))

@@ -4,6 +4,13 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
+## 3.13 (2026-12-31, commit PENDING)
+- The performers look smoother. Skin, hair, clothes and shoes are made of finer shapes, with softer light on them. Seams no longer wobble, and collars and cuffs lie flat.
+- Hats fit. The cap and the beanie are shaped to the head, every hat presses the hair under it flat, no hair comes through, and each throws its own shadow on the face. A ponytail comes out below the rim of any hat.
+- Long hair falls down the back instead of standing off it, and the dark patch on the forehead is gone.
+- The hands glide from key to key, and the fingers give a little when they press.
+- The lamps and the fire draw a thin bright line along the performer. The fire keeps its color where it used to burn out to white. In High, what is far behind the performer in the shop is out of focus.
+
 ## 3.12 (2026-12-30, commit bd0967a)
 - The chords have names now. Under the staff stands every chord from the beat where it begins to where it ends, with its notes, and a small keyboard lights up the keys of the one that is on. The names come down beside the lane as well, so you see each change before it is due. The game finds the chords in the notes of the sheet, in all modes and in bars you practice. Name the chords in Settings turns it off, and with Hide the letters on only the names are left.
 - The number of viewers follows the notes you play and nothing else. It used to run on toward a new number for seconds after the last note, so that it swung up or down while there was nothing to play, most of all in slow songs. One missed note also counts for less.
