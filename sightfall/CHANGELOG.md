@@ -4,7 +4,7 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## 3.14 (2026-12-31, commit XXXXXXX)
+## 3.14 (2026-12-31, commit da9f7c4)
 - Adding a song takes one step. **Add songs** takes sheets and recordings together, and so does dropping files or a folder on the window. The game finds out which recording belongs to which sheet, by the name of the file or, if that says nothing, by listening. Then it lines the two up beside the menu, and says when the song is ready.
 - Sheets and recordings saved into the `Songs` folder are picked up within seconds, also while the game is open, in any order. Until now it took only sheets, and only at the start. A folder of your own in there, with a sheet and a recording under any names, becomes a song too.
 - A recording is never put in place of another one by itself. It used to go to the song that happened to be selected.
