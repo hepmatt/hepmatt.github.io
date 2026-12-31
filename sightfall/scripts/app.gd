@@ -37,7 +37,7 @@ const PC_KEYS := {KEY_A: 0, KEY_W: 1, KEY_S: 2, KEY_E: 3, KEY_D: 4, KEY_F: 5, KE
 	KEY_H: 9, KEY_U: 10, KEY_J: 11, KEY_K: 12, KEY_O: 13, KEY_L: 14, KEY_P: 15, KEY_SEMICOLON: 16}
 
 var settings := {"keyboard": 88, "own_sound": true, "mute": "In Arcade", "all_keys": false, "own_volume": 0.9, "rest_volume": 0.45, "crowd_volume": 0.7, "menu_volume": 0.4, "spacing": 1.0,
-	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "chords": true, "fingers": true, "graphics": "", "view": "Concert", "player": "", "known": {}, "add_from": "",
+	"offset_ms": 0.0, "hand": 2, "mode": "Arcade", "diff": "Easy", "tempo": 1.0, "wait": false, "recording": true, "hide_letters": false, "background": true, "sheet": true, "chords": true, "fingers": true, "graphics": "", "view": "Concert", "player": "", "known": {}, "add_from": "", "small_screen": false,
 	"scale": {"root": 0, "type": "Major", "pattern": 0, "speed": 1.0}, "learned": {}, "practice": {"speed": 0.7, "wait": false}, "read": {"diff": "Hard", "hand": 2, "in_time": false, "speed": 0.7, "hide": false, "keys": false}, "by_heart": {}, "look": Wardrobe.DEFAULT}
 var settings_path := "user://settings.json"
 ## Best results, the rank, money and what it bought, and the places to perform,
@@ -79,6 +79,7 @@ var clip := {}
 ## The demo on the website, see browser/build.sh. It has the bedroom, one
 ## performer and the starter songs, and none of what a browser can't do.
 var in_browser := OS.has_feature("web")
+var on_phone := false  # played with fingers on the glass
 var can_have_piano := true  # Safari does not let a page listen to one
 
 var _usual := settings.duplicate(true)  # how a new player begins
@@ -107,6 +108,9 @@ func _ready() -> void:
 	add_child(intake)
 	if in_browser:
 		can_have_piano = str(JavaScriptBridge.eval("'requestMIDIAccess' in navigator ? 'yes' : 'no'", true)) == "yes"
+		on_phone = str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches ? 'yes' : 'no'", true)) == "yes"
+		if on_phone and not settings.small_screen:  # the keys need the room, and Settings brings both back
+			settings.merge({"small_screen": true, "sheet": false, "chords": false}, true)
 		if player.name == "":
 			player.name = "Guest"
 		signed_in = true

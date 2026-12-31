@@ -460,17 +460,30 @@ func show_caps(caps: Dictionary) -> void:
 		_keys[m].node.add_child(cap)
 
 
-## Which key lies there, from a ray into the scene, or -1. The black ones lie on top.
-func key_hit(from: Vector3, along: Vector3) -> int:
+## Which key lies there, from a ray into the scene. The black ones lie on top.
+## For fingers the lane above a key belongs to it as well, and its neighbors
+## follow, the nearest first.
+func keys_hit(from: Vector3, along: Vector3, fingers := false) -> Array:
+	var found := -1
+	var x := 0.0
 	for dark in [true, false]:
 		var at: Vector3 = from + along * ((0.33 if dark else 0.05) - from.y) / along.y
+		if along.y >= 0.0 or found >= 0:
+			break
 		var z := at.z - 0.22
-		if z < -0.6 or z > _key_length * (0.62 if dark else 1.15):
+		if z < (-9.0 if fingers else -0.6) or z > _key_length * (0.62 if dark else 9.0 if fingers else 1.15):
 			continue
+		x = at.x
 		for m in _keys:
-			if Theory.is_black(m) == dark and absf(at.x - _spots[m].x) < _unit * (0.30 if dark else 0.5):
-				return m
-	return -1
+			if Theory.is_black(m) == dark and absf(x - _spots[m].x) < _unit * (0.30 if dark else 0.5):
+				found = m
+	if found < 0:
+		return []
+	if not fingers:
+		return [found]
+	var near: Array = _keys.keys().filter(func(m): return m != found and absf(x - _spots[m].x) < _unit * 0.85)
+	near.sort_custom(func(a, b): return absf(x - _spots[a].x) < absf(x - _spots[b].x))
+	return [found] + near
 
 
 func _add_tip(m: int) -> Dictionary:

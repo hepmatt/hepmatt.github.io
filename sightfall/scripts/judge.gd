@@ -37,6 +37,18 @@ func _init(chart: Array, rest := [], wait_mode := false, tempo := 1.0) -> void:
 	rate = tempo
 
 
+## Whether a press of this key would hit a note now.
+func is_due(midi: int, t: float) -> bool:
+	var reach: float = WINDOWS[2] * rate
+	var front := next_time()
+	for n in notes.slice(_first):
+		if n.t > t + 0.3 * rate or (wait and n.t > front + TOGETHER):
+			return false
+		if n.state == PENDING and n.m == midi and (wait or absf(n.t - t) <= reach):
+			return true
+	return false
+
+
 func press(midi: int, t: float) -> void:
 	var best := {}
 	var reach: float = WINDOWS[2] * rate

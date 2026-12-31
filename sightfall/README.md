@@ -317,7 +317,7 @@ Open the folder in Godot 4.8 to change the game. Export with the "Windows" prese
 
 `bash browser/build.sh GODOT`
 
-GODOT is the Godot 4.8 program, with its web export templates installed. The script leaves out what the demo doesn't show and makes the pictures smaller. In the scripts, everything that is different there hangs on `App.in_browser`: a piano connects at a click, because browsers ask for permission, the keys on the screen can be touched, and the browser plays the sounds itself, without the echo of the room. Every new build adds about 20 MB to the repository for good, so build it for versions worth showing, not for every change.
+GODOT is the Godot 4.8 program, with its web export templates installed. The script leaves out what the demo doesn't show and makes the pictures smaller. In the scripts, everything that is different there hangs on `App.in_browser`: a piano connects at a click, because browsers ask for permission, the keys on the screen can be touched, and the browser plays the sounds itself, without the echo of the room. On a phone (`App.on_phone`) the keys fill the width of the screen, the sheet and the chord names start hidden, and a tap just beside the note that is due still counts. Every new build adds about 20 MB to the repository for good, so build it for versions worth showing, not for every change.
 
 ## Credits
 

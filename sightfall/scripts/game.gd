@@ -335,7 +335,7 @@ func _guide_stage(delta: float) -> void:
 	Stage.lane.show_keys(_down, due, _glow, delta)
 	var caps := _letter_keys()
 	Stage.lane.show_caps(caps)
-	Stage.lane.show_fingers(Fingering.ahead(judge.notes, _first, now, now + _view, _down) if App.settings.fingers and not over and not caps else {}, delta)
+	Stage.lane.show_fingers(Fingering.ahead(judge.notes, _first, now, now + _view, _down) if App.settings.fingers and not over and not caps and not App.on_phone else {}, delta)
 
 
 ## The timing correction in song time, which runs slower than the clock when
@@ -467,7 +467,7 @@ func _on_key_up(midi: int) -> void:
 ## In the browser most people have no piano, so the keys on the screen say which
 ## letter of the computer plays them, and can be touched or clicked.
 func _letter_keys() -> Dictionary:
-	if not App.in_browser or App.midi_names or App.demo or over or DisplayServer.is_touchscreen_available():
+	if not App.in_browser or App.midi_names or App.demo or over or App.on_phone:
 		return {}
 	var caps := {}
 	for m in range(_low, _high + 1):
@@ -489,8 +489,11 @@ func _touch(e: InputEvent) -> void:
 		App.release_key(_touched[finger])
 		_touched.erase(finger)
 	if e.pressed and not App.demo and not over and not get_tree().paused:
-		var m := Stage.key_at(e.position)
-		if m >= 0:
+		var near := Stage.keys_at(e.position)
+		if near:
+			# A finger covers more than one key, so the one that is due now is meant.
+			var due := near.filter(func(k): return judge.is_due(k, now - _lag()))
+			var m: int = due[0] if due else near[0]
 			_touched[finger] = m
 			App.play_key(m, 0.7)
 
