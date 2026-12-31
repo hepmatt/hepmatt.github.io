@@ -30,12 +30,14 @@ const LIFT := 12.0  # no step costs more than to lift the hand
 const THREE_FOUR := 0.3
 const WEAK := [0.0, 0.0, 0.0, 0.7, 0.7]  # to use a finger at all, for a single note
 const WEAK_IN_CHORD := [0.0, 0.0, 0.0, 8.0, 0.2]
+const WEAK_IN_THIRD := [0.0, 0.0, 0.0, 0.7, 0.2]  # two keys without the thumb
 const THUMB_ON_BLACK := 8.0
 const BESIDE_WHITE := 8.0  # thumb or little finger on black, with a white key next
 const GRIP := 8.0  # stretches inside a chord
 const INTO_CHORD := 7.0  # steps between a chord and a single note
 const CHORDS := 2.2  # and between two chords
 const SWAP := 5.0  # another finger for a key that both have
+const HOP := 6.0  # a finger takes another key, although the keys of one chord lie inside the other
 const FREE := 0.4  # half steps that a hand turns without moving
 const MOVE := 0.75  # for every half step that it moves
 const PRINTED := 60.0  # what it costs to use another finger than the sheet says
@@ -194,9 +196,10 @@ static func _moments(notes: Array, hand: int) -> Array:
 ## What it costs to hold these keys with these fingers.
 static func _grip(m: Dictionary, way: Array) -> float:
 	var cost := 0.0
+	var weak: Array = WEAK if way.size() == 1 else WEAK_IN_THIRD if way.size() == 2 and way[0] > 0 else WEAK_IN_CHORD
 	for k in way.size():
 		var f: int = way[k]
-		cost += (WEAK if way.size() == 1 else WEAK_IN_CHORD)[f]
+		cost += weak[f]
 		if m.black[k] and way.size() == 1:
 			cost += [THUMB_ON_BLACK, 0.0, 0.0, 0.0, 0.3 * THUMB_ON_BLACK][f]
 		if m.new[k] and m.notes[k].has("say") and m.notes[k].say != f + 1:
@@ -225,11 +228,14 @@ static func _step(a: Dictionary, was: Array, place: float, b: Dictionary, way: A
 	else:
 		var sum := 0.0
 		var count := 0
+		var inside: bool = (a.keys[0] < b.keys[0] and b.keys[-1] < a.keys[-1]) or (b.keys[0] < a.keys[0] and a.keys[-1] < b.keys[-1])
 		for k in way.size():
 			if not b.new[k]:
 				continue
 			for i in was.size():
-				sum += minf(_pairs[_at(was[i], way[k], b.keys[k] - a.keys[i], (2 if a.black[i] else 0) + (1 if b.black[k] else 0))], 12.0)
+				if inside and was[i] == way[k] and a.keys[i] != b.keys[k]:
+					cost += HOP
+				sum += minf(_pairs[_at(was[i], way[k], b.keys[k] - a.keys[i], 0)], 12.0)  # a chord brings the hand among the black keys as a whole
 				count += 1
 				if a.keys[i] == b.keys[k] and was[i] != way[k]:
 					cost += SWAP

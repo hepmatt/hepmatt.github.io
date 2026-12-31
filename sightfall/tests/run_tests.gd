@@ -1174,7 +1174,9 @@ func test_fingering() -> void:
 			["C4 E4 G4 C5 E5 G5 C6", "1 2 3 1 2 3 5", 0, "an arpeggio"],
 			["C4+E4+G4 B3+F4+G4 C4+E4+G4 C4+F4+A4", "1+3+5 1+4+5 1+3+5 1+3+5", 0, "C G7 C F, right"],
 			["C3+E3+G3 C3+F3+A3 B2+F3+G3 C3+E3+G3", "5+3+1 5+2+1 5+2+1 5+3+1", 1, "C F G7 C, left"],
-			["C4+C5 D4+D5 E4+E5", "1+5 1+5 1+5", 0, "octaves"]]:
+			["C4+C5 D4+D5 E4+E5", "1+5 1+5 1+5", 0, "octaves"],
+			["G3+G4 C4+E4 G3+G4 C4+E4 G3+G4", "1+5 2+4 1+5 2+4 1+5", 0, "an octave and the third inside it: the hand lies still"],
+			["A3+A4 C4+E4 A3+A4 C4+E4 A3+A4", "1+5 2+4 1+5 2+4 1+5", 0, "the same in A minor"]]:
 		var got := _fingers_for(want[0], want[2], 1.6 if "+" in want[0] else 0.3)
 		check(got == want[1], "%s: %s" % [want[3], got])
 	for s in App.list_songs().filter(func(x): return x.dir == ""):
@@ -2125,6 +2127,7 @@ func test_players() -> void:
 
 ## The highlighted song is heard in the menus, and nowhere else.
 func test_music() -> void:
+	Music.stop()  # an earlier test may have left it in the middle of the same song
 	App.scores = {}
 	Career.open(App.scores)
 	App.settings.merge({"menu_volume": 0.4, "recording": true, "view": "Concert", "mode": "Arcade", "diff": "Easy"}, true)
