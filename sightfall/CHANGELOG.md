@@ -4,7 +4,7 @@ The commit after a version is the one it was built from. `git checkout 9f0318d`
 brings back the source of 3.8, `git checkout main` the newest. The number is
 also in the file details of Sightfall.exe (right click, Properties, Details).
 
-## 3.18 (2026-12-31, commit PENDING)
+## 3.18 (2026-12-31, commit a748082)
 - Next door to the bedroom stands a pale house with one window lit under the gable, below a sky with a little green in it. It shows through the window, also while you play.
 
 ## 3.17.2 (2026-12-31, commit 0dbde2c)
