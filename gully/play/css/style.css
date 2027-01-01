@@ -84,6 +84,7 @@ body{
 .brk-card.win{border-color:#f2c94c;box-shadow:0 0 0 2px rgba(242,201,76,.4),0 0 40px rgba(242,201,76,.25)}
 .brk-card.win h2{color:var(--sun)}
 .bigbuild{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;background:var(--panel-2);border-radius:12px;padding:10px 12px}
+.bpic{display:block;height:auto;max-width:100%;border-radius:10px;background:radial-gradient(ellipse at 50% 55%,rgba(238,241,220,.16),rgba(238,241,220,0) 70%)}
 .bigbuild .brow{font-size:11px;grid-template-columns:96px 1fr 50px}
 .ct{white-space:nowrap;opacity:0;margin-left:6px;color:var(--sun);transition:opacity .15s}
 .ct.on{opacity:1}

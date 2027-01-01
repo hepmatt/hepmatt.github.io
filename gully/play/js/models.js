@@ -161,12 +161,31 @@ function viewGun(o){
   gun.children.slice().forEach(c=>{const n=base(c.name); if(/^(mod_|twin|laser|scope|lucky|ammo_)/.test(n)&&!(o.on&&o.on[n])) gun.remove(c)});
   dress(gun); g.add(gun); const part=n=>gun.children.find(c=>base(c.name)===n)||null;
   const hop=part('ammo_paint'); if(hop&&(o.id==='tibbs'||part('scope'))){hop.rotation.z=0.75;hop.position.set(0.012,0.012,0.0)} // clear of the scope
-  const hR=part('handR'),hL=part('handL'),R=guns.arm_R.clone(),L=guns.arm_L.clone(); dress(R); dress(L);
-  R.position.copy(hR.position); R.quaternion.setFromEuler(new THREE.Euler(0.30,-0.16,0.05)); gun.add(R);
-  const f=V(0.70,0.62,-0.34).normalize(),u=V(0,0.05,-1); u.addScaledVector(f,-u.dot(f)).normalize(); basis(L.quaternion,V().crossVectors(f,u),u,f.clone().negate()); L.position.copy(hL.position).add(V(0,-0.004,0)); gun.add(L);
+  const R=part('fp_R'), L=part('fp_L'); // hands fitted to this blaster by tools/blender/hands.py
   const pump=part('pump');
   g.userData.parts={gun,L,R,pump,own,l0:L.position.clone(),lq:L.quaternion.clone(),p0:pump&&pump.position.clone(),id:o.boom?'boom':o.id};
   return g;
+}
+/* A picture of the blaster as it is built right now, for the HUD, shop and win screen. Same options as viewGun.
+   Parts that can still be bought are drawn as faint outlines where they would bolt on. Returns a data URL. */
+let picRT=null, ghostM=null, ghostL=null; const edgeC=new Map();
+function picture(R,o,w,h){
+  const all={mod_dmg:1,mod_rate:1,mod_mag:1,mod_reload:1,mod_speed:1,twin:1,laser:1,lucky:1,scope:o.id!=='tibbs'}, on=o.on||{}; for(const k in on) if(on[k]) all[k]=1;
+  const g=viewGun(Object.assign({},o,{on:all})), p=g.userData.parts, gun=p.gun, base=n=>n.replace(/_?\d+$/,''), sc=new THREE.Scene(), S=2, W=w*S, H=h*S;
+  if(!ghostM){ ghostM=new THREE.MeshBasicMaterial({color:'#d8e6c4',transparent:true,opacity:.10,depthWrite:false}); ghostL=new THREE.LineBasicMaterial({color:'#dbe8c8',transparent:true,opacity:.42,depthWrite:false}); ghostM.userData.keep=ghostL.userData.keep=true }
+  gun.children.slice().forEach(c=>{ const n=base(c.name); if(/^fp_/.test(n)){gun.remove(c);return} if(!(n in all)||on[n]) return;
+    c.traverse(m=>{ if(!m.isMesh) return; m.material=ghostM; let e=edgeC.get(m.geometry); if(!e){e=new THREE.EdgesGeometry(m.geometry,38);e.userData.keep=true;edgeC.set(m.geometry,e)} const l=new THREE.LineSegments(e,ghostL); l.userData.line=1; (m.userData.addL=m.userData.addL||[]).push(l) }); const ls=[]; c.traverse(m=>{if(m.userData.addL){ls.push([m,m.userData.addL]);delete m.userData.addL}}); ls.forEach(([m,a])=>a.forEach(l=>m.add(l))) });
+  sc.add(g); const key=new THREE.DirectionalLight('#fff4e0',1.15), rim=new THREE.DirectionalLight('#bcd8ff',.55); key.position.set(1.4,2,1.2); rim.position.set(1.0,.4,-2); sc.add(key,rim,new THREE.HemisphereLight('#f2f6ff','#59604a',.75));
+  const cam=new THREE.OrthographicCamera(-1,1,1,-1,.01,10); cam.position.set(2,.42,-.55); cam.lookAt(0,0,0); cam.updateMatrixWorld(); g.updateMatrixWorld(true);
+  const b=new THREE.Box3(), v=V(), inv=cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); // frame what is really there
+  gun.traverse(m=>{ if(!m.isMesh) return; if(!m.geometry.boundingBox) m.geometry.computeBoundingBox(); const q=m.geometry.boundingBox; for(let i=0;i<8;i++) b.expandByPoint(v.set(i&1?q.max.x:q.min.x,i&2?q.max.y:q.min.y,i&4?q.max.z:q.min.z).applyMatrix4(m.matrixWorld).applyMatrix4(inv)) });
+  const cx=(b.min.x+b.max.x)/2, cy=(b.min.y+b.max.y)/2, k=Math.max((b.max.x-b.min.x)/w,(b.max.y-b.min.y)/h)*.52; Object.assign(cam,{left:cx-w*k,right:cx+w*k,top:cy+h*k,bottom:cy-h*k}); cam.updateProjectionMatrix();
+  if(!picRT||picRT.width!==W||picRT.height!==H){ if(picRT)picRT.dispose(); picRT=new THREE.WebGLRenderTarget(W,H) }
+  const oldT=R.getRenderTarget(), oldC=R.getClearColor(new THREE.Color()), oldA=R.getClearAlpha(), oldS=R.shadowMap.enabled, oldAuto=R.autoClear, px=new Uint8Array(W*H*4);
+  R.shadowMap.autoUpdate=false; R.autoClear=true; R.setRenderTarget(picRT); R.setClearColor('#000000',0); R.clear(); R.render(sc,cam); R.readRenderTargetPixels(picRT,0,0,W,H,px); R.setRenderTarget(oldT); R.setClearColor(oldC,oldA); R.autoClear=oldAuto; R.shadowMap.autoUpdate=true; freeView(g);
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const c=cv.getContext('2d'), im=c.createImageData(W,H);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=(y*W+x)*4, j=((H-1-y)*W+x)*4, a=px[i+3], f=a?Math.min(255/a,4):1; im.data[j]=Math.min(255,px[i]*f); im.data[j+1]=Math.min(255,px[i+1]*f); im.data[j+2]=Math.min(255,px[i+2]*f); im.data[j+3]=a }
+  c.putImageData(im,0,0); return cv.toDataURL('image/png');
 }
 const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
 function animView(g,s){ // s:{kick, reload 0..1 or -1, cycle 0..1, sway, dt}
@@ -177,5 +196,5 @@ function animView(g,s){ // s:{kick, reload 0..1 or -1, cycle 0..1, sway, dt}
   if(p.pump){const c=s.cycle>0&&s.cycle<1?Math.sin(Math.PI*ease((s.cycle-0.12)/0.76)):0; p.pump.position.copy(p.p0); p.pump.position.z+=c*0.075; p.L.position.z+=c*0.075}
 }
 function freeView(g){ const p=g.userData.parts; if(p) p.own.forEach(m=>m.dispose()) }
-window.MODELS={eye:null,load,env:()=>env,makeRig,pose,freeRig,viewGun,animView,freeView,ready:()=>state==='ready'&&(!window.GFX||GFX.quality()!=='low'),loaded:()=>state==='ready',state:()=>state,lib};
+window.MODELS={eye:null,load,env:()=>env,makeRig,pose,freeRig,viewGun,picture,animView,freeView,ready:()=>state==='ready'&&(!window.GFX||GFX.quality()!=='low'),loaded:()=>state==='ready',state:()=>state,lib};
 })();

@@ -400,10 +400,14 @@ function syncView(){ // light the blaster with the level's sun, turned into view
 }
 const tmpQ=new THREE.Quaternion(); let viewSwayX=0,viewSwayY=0,viewYaw=0,viewPit=0,viewRun=0;
 function dropViewGun(){ if(!viewGun) return; if(viewGun.parent) viewGun.parent.remove(viewGun); if(viewGun.userData.parts) MODELS.freeView(viewGun); else freeObj(viewGun,true); viewGun=null }
-function buildModelGun(k){
+function gunParts(k){
   const colors={}; ['dmg','rate','mag','reload','speed'].forEach(q=>colors[q]=LV_COL[Math.max(0,tuneLv[q]-1)]);
   const on={mod_dmg:!!mods.dmg,mod_rate:!!mods.rate,mod_mag:!!mods.mag,mod_reload:!!mods.reload,mod_speed:!!mods.speed,twin:twinOn(),laser:rares.has('laser'),scope:hasScope&&k.id!=='tibbs',lucky:owned.has('lucky')};
   if(ammoType==='paint') on.ammo_paint=true; else if(ammoType==='airsoft') on.ammo_airsoft=true;
+  return {colors,on};
+}
+function buildModelGun(k){
+  const {colors,on}=gunParts(k);
   const sm=skinMaterial(); viewGun=MODELS.viewGun({id:k.id,boom:slot===1&&!!special,skinMap:sm.map,gold:golden,colors,on,paint:paintCol(),sleeve:KIDS[kidId].shirt}); sm.dispose();
   viewGun.position.set(0.12,-0.155,-0.30); viewScene.add(viewGun);
 }
@@ -530,7 +534,7 @@ function completeGolden(){
   $('brk').innerHTML=`<div class="brk-card win" role="dialog" aria-label="Ultimate weapon complete">
     <h2>You built the ultimate weapon!</h2>
     <p class="hint">You bought every item in the shop and finished with the Golden skin. The ${weapon.gun} now hits 25% harder, fires 25% faster, shoots straighter and fires gold. That is +5,000 points.</p>
-    <div class="bigbuild">${blasterSVG(200)}<div>${goldMeter()}${buildBars(true)}</div></div>
+    <div class="bigbuild">${blasterPic(215)}<div>${goldMeter()}${buildBars(true)}</div></div>
     <dl class="blist"><dt>Score</dt><dd>${score}</dd><dt>Finished on</dt><dd>Wave ${wave}, ${LEVEL_NAME[curLevel]}</dd><dt>Scouts tagged</dt><dd>${stats.tags}</dd><dt>Ultimate weapons built</dt><dd>${goldBuilt}</dd></dl>
     <div class="row"><button class="btn" id="keepgo" type="button">Keep blasting</button><button class="btn ghost" id="winmenu" type="button">Back to HQ</button><span class="hint">${getPad()?'Cross to keep going':touchDevice?'':'Enter to keep going'}</span></div>
   </div>`;
@@ -541,6 +545,13 @@ function keepPlaying(fromPad){
   if(winFrom==='break'){mode='break';nextWave(fromPad);return}
   $('brk').hidden=true; mode='play';
   if(fromPad===true||inputMode==='pad'&&getPad()){inputMode='pad'} else if(touchDevice){$('touch').hidden=false} else requestLock();
+}
+let picKey='', picURL='';
+function blasterPic(w){ // a render of the real model; the flat drawing below is only for when the models are missing
+  if(!(window.MODELS&&MODELS.loaded&&MODELS.loaded()&&MODELS.picture)||!weapon) return blasterSVG(w);
+  const key=JSON.stringify([kidId,tuneLv,mods,[...owned],look,golden,ammoType,twinAttached,rares.has('laser'),hasScope]);
+  if(key!==picKey){ try{ const sm=skinMaterial(), P=gunParts(weapon); picURL=MODELS.picture(renderer,{id:weapon.id,skinMap:sm.map,gold:golden,colors:P.colors,on:P.on,paint:paintCol(),sleeve:'#000000'},300,132); sm.dispose(); picKey=key }catch(e){ console.warn('blaster picture',e); return blasterSVG(w) } }
+  return `<img class="bpic" src="${picURL}" width="${w}" height="${Math.round(w*.44)}" alt="Your ${weapon.gun}, with the parts you have bought">`;
 }
 function blasterSVG(w){
   const k=weapon||KIDS[kidId], id='sk'+(svgN++), col=key=>LV_COL[Math.max(0,tuneLv[key]-1)], on=key=>tuneLv[key]>0, ghost='fill="none" stroke="rgba(255,255,255,.28)" stroke-dasharray="3 2" stroke-width="1.5"';
@@ -574,7 +585,7 @@ function renderBuild(dt){
   const el=$('build'); if(!el||!weapon) return;
   const sig=JSON.stringify([tuneLv,[...owned],look,kidId,slot,golden,ammoType]);
   if(sig!==buildSig){buildSig=sig; const gear=Object.keys(GEAR).filter(g=>owned.has(g)).map(g=>GEAR[g].n);
-    el.innerHTML=blasterSVG(150)+goldMeter()+`<div class="bars">${buildBars(false)}</div>`+(gear.length?`<div class="rr">${gear.join(' · ')}</div>`:''); el.classList.toggle('golden',golden); el.hidden=slot===1}
+    el.innerHTML=blasterPic(158)+goldMeter()+`<div class="bars">${buildBars(false)}</div>`+(gear.length?`<div class="rr">${gear.join(' · ')}</div>`:''); el.classList.toggle('golden',golden); el.hidden=slot===1}
   if(buildFlash>0){buildFlash=Math.max(0,buildFlash-dt*1.2); el.style.boxShadow=`0 0 0 2px rgba(242,201,76,${buildFlash.toFixed(2)})`; el.style.transform=`scale(${1+buildFlash*0.06})`}
 }
 let comboN=0, comboT=-9, comboTimer=null;
@@ -902,7 +913,7 @@ function endWave(){
       <dt>Cash earned</dt><dd>$${(stats.cash||0)-waveSnap.cash}</dd>
       <dt>Wave bonus</dt><dd>+${bonus}</dd>
     </dl>
-    <div class="bigbuild" id="buildwrap">${blasterSVG(200)}<div>${goldMeter()}${buildBars(true)}</div></div>
+    <div class="bigbuild" id="buildwrap">${blasterPic(215)}<div>${goldMeter()}${buildBars(true)}</div></div>
     <p class="hint">${levelFor(wave+1)!==curLevel?`<b>Next stop: ${LEVEL_NAME[levelFor(wave+1)]}.</b> Your blaster build comes with you. `:''}Your soak meter refills for wave ${wave+1}. Spend your cash in the supply shop. Buy every item to unlock the Golden skin and finish the ultimate weapon.</p>
     </div>
     <div class="shop" id="shopwrap"></div></div>
@@ -1138,7 +1149,7 @@ function renderShop(){
   const focusId=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.buy:null;
   w.innerHTML=shopHTML();
   w.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>buy(b.dataset.buy));
-  const bw=$('buildwrap'); if(bw) bw.innerHTML=`${blasterSVG(200)}<div>${goldMeter()}${buildBars(true)}</div>`;
+  const bw=$('buildwrap'); if(bw) bw.innerHTML=`${blasterPic(215)}<div>${goldMeter()}${buildBars(true)}</div>`;
   if(focusId){const f=w.querySelector(`[data-buy="${CSS.escape(focusId)}"]`); if(f&&!f.disabled) f.focus({preventScroll:true}); else $('nextw').focus({preventScroll:true})}
 }
 function buy(id){

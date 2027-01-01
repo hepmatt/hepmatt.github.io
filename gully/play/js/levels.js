@@ -53,7 +53,7 @@ function bx(m,x0,x1,y0,y1,z0,z1,o){
 }
 /* kit prop. o: {y, s:scale, sy, t:tint, solid(true), rx, rz, soft(true), sink} */
 function put(n,x,z,deg,o){
-  o=o||{}; const K=KIT[n]; if(!K) return; deg=((deg||0)*M%360+360)%360; x*=M; const s=o.s||1, sy=o.sy||s, y=o.y!=null?o.y:W.GH(x,z)-(o.sink||0), a=deg*D2R, ca=Math.cos(a), sa=Math.sin(a);
+  o=o||{}; const K=KIT[n]; if(!K) return; deg=((deg||0)*M%360+360)%360; x*=M; const s=o.s||1, sy=o.sy||s, a=deg*D2R, ca=Math.cos(a), sa=Math.sin(a); let y=o.y; if(y==null){ const g=W.GH(x,z); let lo=g; if(hf&&!K.tree&&K.c.length) for(const c of K.c) if(c[2]<.3) for(const u of [c[0],c[1]]) for(const v of [c[4],c[5]]) lo=Math.min(lo,W.GH(x+(u*ca+v*sa)*s,z+(v*ca-u*sa)*s)); y=Math.max(lo,g-.45)-(o.sink||0) }
   log.push({n,x,y,z,a,s,sy,t:o.t,rx:o.rx||0,rz:(o.rz||0)*M,ns:o.ns});
   if(o.solid!==false) for(const [x0,x1,y0,y1,z0,z1] of K.c){
     const w=(x1-x0)*s, d=(z1-z0)*s, mx=(x0+x1)/2*s, mz=(z0+z1)/2*s, square=deg%90===0, nx=square?1:Math.max(1,Math.ceil(w/.75)), nz=square?1:Math.max(1,Math.ceil(d/.75));
@@ -89,7 +89,7 @@ function flush(){
   return g;
 }
 let stat=null; function finish(){ stat=flush(); wadd(stat) }
-function begin(rng,mirror){ r=rng; M=mirror; acc={}; log=[]; hf=null }
+function begin(rng,mirror){ r=rng; M=mirror; acc={}; log=[]; feet=[]; hf=null }
 // swap plain blocks for the real kit once it has loaded, without touching collision
 function kitLoaded(scene){
   scene.traverse(o=>{ if(!o.isMesh) return; let n=o.name; if(!KIT[n]&&o.parent) n=KIT[o.parent.name]?o.parent.name:n.replace(/_\d+$/,''); const g=o.geometry, a=g.attributes, c=a.color, N=a.position.count, col=new Float32Array(N*3), k=c?(c.normalized||!(c.array instanceof Float32Array)?1/(c.array instanceof Uint16Array?65535:255):1):0;
@@ -108,6 +108,15 @@ function stairs(m,x,z,dir,w,h,o){ // climbs toward dir (0:-z 1:+x 2:+z 3:-x) fro
   o=o||{}; const y0=o.y||0, n=Math.ceil(h/.28), rise=h/n, run=.42;
   for(let i=0;i<n;i++){ const a=i*run,b=(i+1)*run+.02, top=y0+(i+1)*rise, lo=o.open?Math.max(y0,top-.55):y0; const [X0,X1,Z0,Z1]=dir===0?[x-w/2,x+w/2,z-b,z-a]:dir===2?[x-w/2,x+w/2,z+a,z+b]:dir===1?[x+a,x+b,z-w/2,z+w/2]:[x-b,x-a,z-w/2,z+w/2]; bx(m,X0,X1,lo-(i<1?.3:0),top,Z0,Z1,{t:o.t||(i%2?'#ffffff':'#eeeae2')}) }
   return n*run }
+/* stairs that start at the top edge (x,zt) of a deck and go down until they really meet the ground. dir 0 climbs to -z, 2 to +z */
+let feet=[];
+function climb(m,x,zt,dir,w,top,o){
+  o=o||{}; const run=.42, rise=.265, q=dir===2?-1:1, X=x*M, n0=40; let i=0, z=zt;
+  const posts=[];
+  for(;i<n0;i++){ const a=zt+q*i*run, b=a+q*(run+.02), t=top-i*rise, zc=(a+b)/2, g=Math.min(W.GH(X-w/2,zc),W.GH(X+w/2,zc),W.GH(X,zc)); if(t<=g+.06) break; z=b;
+    const low=t-g<.62; bx(m,x-w/2,x+w/2,low?g-.35:t-.3,t,Math.min(a,b),Math.max(a,b),{t:o.t||(i%2?'#ffffff':'#eeeae2')}); if(!low&&i%4===1) posts.push([zc,t-.3,g]) }
+  for(const [pz,t,g] of posts) for(const sx of [-1,1]) bx(m,x+sx*(w/2-.09)-.08,x+sx*(w/2-.09)+.08,g-.35,t,pz-.08,pz+.08,{t:W2,v:1});
+  feet.push([x,z,w,q]); return z }
 /* wall along an axis with openings. ops: [centre, width, y0, y1, fill] fill: 'glass' | 'frame' | undefined */
 function wall(ax,at,a,b,y0,y1,th,m,t,ops,o){
   ops=(ops||[]).slice().sort((p,q)=>p[0]-q[0]); const S=(u0,u1,v0,v1)=>{if(u1-u0<.03||v1-v0<.03)return; ax==='x'?bx(m,u0,u1,v0,v1,at-th/2,at+th/2,Object.assign({t},o)):bx(m,at-th/2,at+th/2,v0,v1,u0,u1,Object.assign({t},o))}; let u=a;
@@ -159,10 +168,11 @@ function creek(TP,creekX){
   const beam=(x0,x1,z0,z1,y)=>bx('planks',x0,x1,y-.26,y-.08,z0,z1,{t:W2,c:false,g:false}), post=(x,z,y)=>bx('planks',x-.13,x+.13,W.GH(x*M,z)-.3,y-.08,z-.13,z+.13,{t:W2,v:1});
   const rail=(x0,x1,z0,z1,y)=>{const X=x1-x0>z1-z0,L=X?x1-x0:z1-z0,n=Math.round(L/.28);addBox(...(M>0?[x0,x1]:[-x1,-x0]),y,y+1.0,z0,z1);for(let i=0;i<n;i++){const a=(X?x0:z0)+i*L/n,b=a+L/n-.02,h=y+.86+r()*.18;X?bx('planks',a,b,y,h,z0,z1,{t:pick([W1,W2,W3]),c:false,g:false,v:1}):bx('planks',x0,x1,y,h,a,b,{t:pick([W1,W2,W3]),c:false,g:false,v:1})}};
   for(const q of [[5.2,8.45,2.6,9.4],[9.55,12.8,2.6,9.4],[8.4,9.6,2.6,5.4],[8.4,9.6,6.6,9.4]]) deck(...q,dy,true); for(const z of [2.8,6,9.2]) beam(5.2,12.8,z-.08,z+.08,dy); for(const x of [5.4,12.6]) for(const z of [2.9,6,9.1]) post(x,z,dy);
-  rail(5.2,12.8,2.55,2.67,dy); rail(12.72,12.84,2.6,9.4,dy); rail(5.2,9.9,9.34,9.46,dy); rail(5.16,5.28,2.6,3.5,dy); rail(5.16,5.28,5.4,9.4,dy); stairs('planks',11.4,13.75+.26,0,1.7,dy-.1,{y:.1,t:W1,open:true}); crate(11.9,3.5,.9,dy); carton(6,8.6,1,dy);
+  rail(5.2,12.8,2.55,2.67,dy); rail(12.72,12.84,2.6,9.4,dy); rail(5.2,9.9,9.34,9.46,dy); rail(5.16,5.28,2.6,3.5,dy); rail(5.16,5.28,5.4,9.4,dy); climb('planks',11.4,9.39,0,1.7,dy,{t:W1}); crate(11.9,3.5,.9,dy); carton(6,8.6,1,dy);
   bx('shingle',5.6,9.2,dy+2.35,dy+2.43,2.7,5.6,{t:'#a07a5a',c:false,rx:-8,g:false}); for(const [x,z] of [[5.8,2.9],[9,2.9],[5.8,5.4],[9,5.4]]) bx('planks',x-.06,x+.06,dy,dy+2.4,z-.06,z+.06,{t:W2,v:1,g:false});
   deck(-8.4,5.2,3.55,5.35,dy,false); for(const z of [3.5,5.4]){ for(let x=-8;x<=5;x+=1.65) bx('bark',x-.05,x+.05,dy,dy+1.02,z-.05,z+.05,{c:false,g:false}); for(const h of [.45,.98]) bx('fabric',-8.4,5.2,dy+h,dy+h+.05,z-.025,z+.025,{t:'#b89a68',c:false,g:false}); addBox(...(M>0?[-8.4,5.2]:[-5.2,8.4]),dy+.9,dy+1.05,z-.05,z+.05) } post(-1.0+5.2,4.45,dy); post(-7.6,4.45,dy);
-  deck(-13,-8.4,1.8,7.2,dy,true); for(const z of [2,4.5,7]) beam(-13,-8.4,z-.08,z+.08,dy); for(const x of [-12.8,-8.6]) for(const z of [2,7]) post(x,z,dy); rail(-13,-8.4,7.1,7.22,dy); rail(-13.06,-12.94,1.8,7.2,dy); rail(-8.46,-8.34,5.45,7.2,dy); rail(-8.46,-8.34,1.8,3.45,dy); rail(-10.6,-8.4,1.74,1.86,dy); {const b=W.GH(-11.8*M,-2.8)-.02,n=Math.ceil((dy-b)/.28);stairs('planks',-11.8,1.84-n*.42,2,1.6,dy-b,{y:b,t:W1,open:true})} put('sandbags_low',-10.6,6.2,0,{y:dy}); crates(-10.6,4); crates(10.6,7.6); barrel(7,4.2);
+  deck(-13,-8.4,1.8,7.2,dy,true); for(const z of [2,4.5,7]) beam(-13,-8.4,z-.08,z+.08,dy); for(const x of [-12.8,-8.6]) for(const z of [2,7]) post(x,z,dy); rail(-13,-8.4,7.1,7.22,dy); rail(-13.06,-12.94,1.8,7.2,dy); rail(-8.46,-8.34,5.45,7.2,dy); rail(-8.46,-8.34,1.8,3.45,dy); rail(-10.6,-8.4,1.74,1.86,dy); climb('planks',-11.8,1.84,2,1.6,dy,{t:W1}); put('sandbags_low',-10.6,6.2,0,{y:dy}); crates(-10.6,4); crates(10.6,7.6); barrel(7,4.2);
+  const legs=(x,z,y)=>{for(const a of [-1.25,1.25])for(const b of [-1.25,1.25]){const g=W.GH((x+a)*M,z+b); if(g<y+.05) bx('planks',x+a-.15,x+a+.15,g-.4,y+.12,z+b-.15,z+b+.15,{t:W2,v:1})}};
   // --- ruined mill, west
   for(const [n,x,z,d] of [['ruin_tall',-26.4,20,0],['ruin_mid',-23.4,20,180],['ruin_low',-18.3,20,0],['ruin_tall',-28,17.4,90],['ruin_mid',-28,11.4,90],['ruin_low',-28,8.6,90],['ruin_mid',-25.8,8,0],['ruin_tall',-20.2,8,180],['ruin_low',-17,9.4,90],['ruin_tall',-16.8,17.6,-90],['ruin_mid',-22.4,14.2,90],['ruin_low',-19.8,13.2,0]]) put(n,x,z,d);
   put('waterwheel',cx(15)-3.6,15,90,{y:-.5}); put('rubble',-25.6,12.6,30); put('ivy',-26.4,20.3,0,{solid:false}); put('ivy',-20.2,8.35,0,{solid:false}); crates(-25.4,17.6); barrel(-18.4,18.4); barrel(-19,9.6); put('dead_tree',-30.6,22,0);
@@ -172,17 +182,17 @@ function creek(TP,creekX){
   put('sawtable',25.4,14.6,90); put('lumber',21,16.6,90); put('lumber',28.6,12.2,0); put('log_stack',34.6,15,90); put('log_stack',21.6,24.2,8); put('lumber',28.4,19,0); crates(19.8,11.6); barrel(29.9,16.4); put('sandbags',15.6,12.2,70);
   // --- crossings and cover along the creek
   const bz=-12, bc=cx(bz), by=.22; deck(bc-5.4,bc+5.4,bz-1.3,bz+1.3,by,false); for(const z of [bz-1.35,bz+1.35]){for(let x=-5.2;x<=5.3;x+=2.6)bx('planks',bc+x-.07,bc+x+.07,-1.9,by+.95,z-.07,z+.07,{t:W2,v:1,c:false});bx('planks',bc-5.4,bc+5.4,by+.82,by+.92,z-.05,z+.05,{t:W1,c:false,g:false});bx('planks',bc-5.4,bc+5.4,by+.4,by+.5,z-.03,z+.03,{t:W1,c:false,g:false})}
-  put('log_fallen',cx(-29),-29,0,{s:1,y:-.35,sy:1}); for(const [d,z,n] of [[-1.2,21,'rock_a'],[1.1,22,'rock_a'],[0,-3.5,'rock_b'],[-1.6,-20,'rock_b'],[1.8,-21.4,'rock_a'],[1.2,11,'rock_a'],[-1.4,31,'rock_b']]) put(n,cx(z)+d,z,d*50,{sink:.2});
+  put('log_fallen',cx(-29)-2.15,-29,0,{y:-.98}); put('log_fallen',cx(-29)+2.15,-28.8,184,{y:-1.0}); for(const [d,z,n] of [[-1.2,21,'rock_a'],[1.1,22,'rock_a'],[0,-3.5,'rock_b'],[-1.6,-20,'rock_b'],[1.8,-21.4,'rock_a'],[1.2,11,'rock_a'],[-1.4,31,'rock_b']]) put(n,cx(z)+d,z,d*50,{sink:.2});
   put('pipe',-15.4,-6.5,90); put('pipe',-15.4,-10.2,78); put('rock_c',-19.5,-6,20); put('pipe',15.6,-4.4,14); put('sandbags',18.6,-3,60); put('rubble',12.8,-7.4,0);
   // --- middle ground
   for(const [n,x,z,d] of [['log_fallen',1.5,20.4,12],['rock_c',9.5,20.6,-20],['ruin_low',-6.6,16,20],['palisade_low',3,13,-10],['palisade_low',17.4,2.6,90],['rock_c',21,3.4,40],['log_fallen',24.6,-1.6,70],['rock_d',31.4,2.6,80],['rock_b',26,5,0],['stump',14.6,0,0],['log_fallen',9.4,-3.4,-20],['rock_c',-19,.6,60],['log_fallen',-23.6,3.4,-30],['rock_b',-28.6,-3,30],['rock_c',-32.4,8,80],['sandbags_low',-6.6,-6.8,-15],['palisade_low',9.2,-15.4,10],['rock_b',14.6,-12,0],['rock_c',-9.6,-17.6,15],['log_fallen',-3.4,-21,40],['stump',-15.2,-21,0],['rock_b',3.2,-25,50]]) put(n,x,z,d);
   // --- camp, north-east
   put('camper',24.4,-9.4,-14); put('tent',17.6,-15.4,30); put('tent',30.6,-15.8,100); put('campfire',24.2,-15.2,0); put('log_fallen',23.6,-18,6,{s:.75}); put('picnic',28.6,-11.4,80); put('canoe',19.4,-19.6,-30); crates(20.4,-12.6); barrel(27.6,-18.6); put('stump',26.6,-14.4,0); put('sandbags',30.8,-6.4,20);
   // --- crag and watchtower, north-west
-  for(const [n,x,z,d] of [['rock_d',-30.4,-22,20],['rock_c',-26.4,-17.6,-10],['rock_d',-19,-24.6,100],['rock_slab',-22.6,-19.6,30],['rock_b',-30,-30.6,0],['rock_c',-33.4,-14,70]]) put(n,x,z,d); const th=W.GH(-25*M,-30); put('watchtower',-25,-30,0,{y:th-.12}); stairs('planks',-25,-35.85-.2,2,1.5,2.86,{y:th-.12,t:W1,open:true}); put('sandbags_low',-25,-29.1,0,{y:th+2.86});
+  for(const [n,x,z,d] of [['rock_d',-30.4,-22,20],['rock_c',-26.4,-17.6,-10],['rock_d',-19,-24.6,100],['rock_slab',-22.6,-19.6,30],['rock_b',-30,-30.6,0],['rock_c',-33.4,-14,70]]) put(n,x,z,d); const th=W.GH(-25*M,-30); put('watchtower',-25,-30,0,{y:th-.12}); climb('planks',-25,-31.43,2,1.5,th+2.76,{t:W1}); legs(-25,-30,th-.12); put('sandbags_low',-25,-29.1,0,{y:th+2.86});
   // --- the scouts' palisade
   for(const [x,z,d] of [[-11.4,-30.6,-14],[-8.4,-31.2,-8],[-2.6,-31.6,0],[.4,-31.6,0],[6.4,-31.4,4],[9.4,-31,8],[15.4,-29.6,16],[18.3,-28.6,22]]) put('palisade',x,z,d); for(const x of [-5.5,3.4]) put('palisade_low',x,-33.8,0); put('palisade_low',12.4,-32.6,10);
-  put('tent',-10,-37.6,0); put('tent',11.6,-38,90); put('campfire',1,-37.6,0); put('log_fallen',1.4,-40.4,0,{s:.8}); put('sandbags',-4.8,-38.4,40); put('sandbags',6.4,-37.4,-40); crates(-7.6,-35.4); crates(8.8,-34.8); crates(-1,-42); put('log_stack',17.4,-35.6,90); put('watchtower',21.6,-36,0); stairs('planks',21.6,-41.85,2,1.5,2.86,{y:W.GH(21.6*M,-41)-.05,t:W1,open:true}); barrel(4.2,-41); put('rubble',-15.6,-35.8,0); put('lumber',28.4,-27.6,60); put('rock_c',26.8,-22.8,10);
+  put('tent',-10,-37.6,0); put('tent',11.6,-38,90); put('campfire',1,-37.6,0); put('log_fallen',1.4,-40.4,0,{s:.8}); put('sandbags',-4.8,-38.4,40); put('sandbags',6.4,-37.4,-40); crates(-7.6,-35.4); crates(8.8,-34.8); crates(-1,-42); put('log_stack',17.4,-35.6,90); put('watchtower',21.6,-36,0); climb('planks',21.6,-37.43,2,1.5,W.GH(21.6*M,-36)+2.84,{t:W1}); legs(21.6,-36,W.GH(21.6*M,-36)); barrel(4.2,-41); put('rubble',-15.6,-35.8,0); put('lumber',28.4,-27.6,60); put('rock_c',26.8,-22.8,10);
   for(let k=0;k<8;k++){const x=rr(-30,30),z=rr(-34,22);if(free(x,z,1.6)&&Math.abs(x-cx(z))>5&&pd(x,z)>1.4)dst('plywood',x,z,2.4,1.25,.12,r()<.5)}
   const nc=(x,z)=>Math.abs(x-cx(z))<4||pd(x,z)<1.3; fillCover([(x,z)=>put('rock_b',x,z,r()*360),(x,z)=>put('log_fallen',x,z,r()*180,{s:.8}),(x,z)=>put('ruin_low',x,z,pick([0,30,90,140])),(x,z)=>put('rock_c',x,z,r()*360),(x,z)=>crates(x,z)],4.6,4.2,nc);
   // --- planting
@@ -194,8 +204,18 @@ function creek(TP,creekX){
   for(let k=0;k<130;k++){const z=rr(-46,44),x=cx(z)+(r()<.5?-1:1)*rr(2.7,4.2);if(free(x,z,.2))put('reeds',x,z,r()*360,{s:rr(.7,1.1),ns:1})}
   for(let k=0;k<110;k++){const x=rr(-36,36),z=rr(-44,40);if(pd(x,z)>1&&Math.abs(x-cx(z))>3.4&&free(x,z,.1))put('fern',x,z,r()*360,{s:rr(.7,1.3),soft:false,ns:1})}
   if(rich()) for(let k=0;k<2600;k++){const x=rr(-38,38),z=rr(-46,46);if(pd(x,z)<1.1||Math.abs(x-cx(z))<3.1||!free(x,z,.05))continue;put(r()<.7?'tuft_a':'tuft_b',x,z,r()*360,{s:rr(.6,1.25),ns:1})}
+  weeds(1,(x,z)=>pd(x,z)<.7||Math.abs(x-cx(z))<2.6);
   for(let k=0;k<70;k++){const z=rr(-46,44),x=cx(z)+rr(-3,3);put('rock_a',x,z,r()*360,{s:rr(.14,.4),solid:false,ns:1})}
   finish();
+}
+/* weeds along everything that meets the ground, and thick ones beside the first step of every stair: they hide the seams */
+function weeds(amount,skip){
+  const taken=new Set(), key=(x,z)=>Math.round(x/.42)+','+Math.round(z/.42), list=W.boxes.slice(); let n=0;
+  const tuft=(x,z,big)=>{ if(Math.abs(x)>38||Math.abs(z)>46||n>1500) return; const k=key(x,z); if(taken.has(k)) return; const g=W.GH(x,z); if(near(x,z).some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1&&b.y0<g+.5&&b.y1>g+.02)) return; taken.add(k); n++;
+    const q=r(); put(big&&q<.45?'fern':q<.72?'tuft_a':'tuft_b',x*M,z,r()*360,{s:big?rr(.8,1.25):rr(.5,1),sink:.03,soft:false,ns:1}) };
+  for(const [x,z,w,q] of feet) for(const e of [-1,1]) for(let i=0;i<7;i++) tuft((x+e*(w/2+rr(.08,.34)))*M,z-q*rr(-.25,1.7),true);
+  for(const b of list){ const cx=(b.x0+b.x1)/2, cz=(b.z0+b.z1)/2, g=W.GH(cx,cz); if(b.y0>g+.25||b.y1<g+.2) continue;
+    for(const [x0,z0,x1,z1,ox,oz] of [[b.x0,b.z0,b.x1,b.z0,0,-1],[b.x0,b.z1,b.x1,b.z1,0,1],[b.x0,b.z0,b.x0,b.z1,-1,0],[b.x1,b.z0,b.x1,b.z1,1,0]]){ const L=Math.hypot(x1-x0,z1-z0), m=Math.max(1,Math.round(L/.5)); for(let i=0;i<m;i++){ if(r()>.62*amount) continue; const t=(i+r())/m, d=rr(.03,.16), x=x0+(x1-x0)*t+ox*d, z=z0+(z1-z0)*t+oz*d; if(skip&&skip(x*M,z)) continue; tuft(x,z) } } }
 }
 function ground(w,d,hAt,paint,m,s){ // one vertex per metre
   const g=new THREE.PlaneGeometry(w,d,w,d); g.rotateX(-Math.PI/2); const p=g.attributes.position, uv=g.attributes.uv, sp=new Float32Array(p.count*3), col=new Float32Array(p.count*3);
@@ -252,6 +272,7 @@ function city(){
   for(const s of [-1,1]) facade(s>0?39:-51,s>0?51:-39,-5.4,7.4,0,2.6,'corrug','#8a9a9a','');
   for(const [x,z] of [[-8,-30],[9,-31.6],[-21,-28],[-12,-43],[14.6,-31],[34.6,-26],[-35.4,-27]]) if(free(x,z,.8)) put(pick(['oak_c','dead_tree','oak_a']),x,z,r()*360,{s:.9});
   fillCover([(x,z)=>crates(x,z),(x,z)=>put('jersey',x,z,pick([0,90,35])),(x,z)=>put('tires',x,z,0),(x,z)=>put('rubble',x,z,r()*180,{s:.8}),(x,z)=>put('pallet',x,z,r()*90)],5,4.4,(x,z)=>x<-9&&x>-27&&(z>12&&z<26||z<-7&&z>-22)||x>9&&x<29&&(z>12&&z<25||z<-7&&z>-22));
+  weeds(.3,(x,z)=>Math.abs(x)<5.6&&z>-25&&z<30||(x<-9.4&&x>-26.6&&(z>12.4&&z<25.6||z<-7.4&&z>-21.6))||(x>9.4&&x<28.6&&(z>12.4&&z<24.6||z<-7.4&&z>-21.6)));
   for(let k=0;k<80;k++){const x=rr(-37,37),z=rr(-44,30);if(free(x,z,.3)&&!(Math.abs(x)<5&&z>24)&&!(Math.abs(x)>8.5&&Math.abs(x)<29.5&&(z>11&&z<27||z<-6&&z>-23)))put(pick(['tuft_a','tuft_b','fern','bush_b']),x,z,r()*360,{s:rr(.5,1),soft:false,ns:1})} for(const [x,z] of [[-7.6,14],[-28.4,16],[30,-24.4],[-35,-31],[12,-24.6],[-24,-25.6]]) if(free(x,z,.4)) put('bush_a',x,z,0,{s:.9});
   finish();
 }
