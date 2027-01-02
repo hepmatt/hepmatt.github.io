@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>How well do you know Matt</title>
-<meta name="claude:search" content="A big-screen family trivia board about Matt, in the style of a TV quiz show. Six categories of five clues, hidden wager tiles, a final question, and team scores. The host opens tiles, reveals answers, awards points, and can edit every clue. Retro teal, cream and coral look, made for a TV.">
+<title>Family trivia night</title>
+<meta name="claude:search" content="A big-screen family trivia board in the style of a TV quiz show. Six categories of five clues: video games, desserts, Mario, pop music, dog breeds and a hodgepodge, with hidden wager tiles, a final question, and team scores. The host opens tiles, reveals answers, awards points, and can edit every clue. Retro teal, cream and coral look, made for a TV.">
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Know Matt?"><meta name="theme-color" content="#0b4f4c">
+<meta name="apple-mobile-web-app-title" content="Trivia"><meta name="theme-color" content="#0b4f4c">
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Outfit:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0b4f4c;--deep:#073836;--cream:#fff1d6;--ink:#0a2f2e;--hot:#ff6b4a}
@@ -33,7 +33,7 @@ h1{margin:0 auto 0 0;font-size:clamp(24px,4.4vmin,50px);line-height:1.05}
 #board button:hover{background:#fff}
 #board button.done{background:var(--deep);color:#4f8683;box-shadow:none;font-size:clamp(15px,2.4vmin,26px)}
 </style>
-<header><h1>How well do you know Matt?</h1>
+<header><h1>Family trivia night</h1>
 <button id="final" class="hot">Final question</button><button id="undo">Undo score</button><button id="edit">Edit clues</button><button id="reset">New game</button><button id="full">Full screen</button></header>
 <div class="wrap"><main id="board"></main></div>
 <style>
@@ -85,52 +85,45 @@ body{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env
 <p>Edits are saved in this browser only.</p><div id="form"></div></div></section>
 <script>
 {
-const C0=[
-["In the air",[
-["Matt serves in the Air National Guard of this state","California"],
-["The MQ-9 aircraft he works on has this grim nickname","Reaper"],
-["He isn't the pilot. He runs the cameras and targeting, and this is his job title","Sensor operator"],
-["He has been on the MQ-9 since this year","2009"],
-["Spell out his rank, also known as E-7","Master Sergeant"]]],
-["Japan trip",[
-["Matt bought two adult tickets to this Tokyo theme park for November 6","Tokyo DisneySea"],
-["His wife loves this dish: a runny omelet cut open over rice","Omurice"],
-["He booked 8:30 PM tickets for the view from this very tall tower","Tokyo Skytree"],
-["This Kyoto tiki bar was on his must-visit list","KRFT"],
-["This strategist is Matt's favorite samurai","Kuroda Kanbei"]]],
-["Behind the bar",[
-["Gin, Campari and sweet vermouth make this classic, and Matt has tried all the variations","Negroni"],
-["A number is in the name of this very banana guilty pleasure","99 Bananas"],
-["French monks make this green liqueur that he loves with gin","Green Chartreuse"],
-["Gin, green Chartreuse, maraschino and lime: it sounds like the end of an argument","The Last Word"],
-["This bitter yellow French bottle gives a White Negroni its bite","Suze"]]],
-["Turn it up",[
-["Matt has casually played this instrument for decades","Guitar"],
-["He is still learning this one, and overthinks the rhythm","Piano"],
-["The band behind \"OK Computer\" is one of his favorites to talk about","Radiohead"],
-["Conor Oberst fronts this band on Matt's listening list","Bright Eyes"],
-["A slow piano piece he practiced is in this waltz-friendly time signature","3/4"]]],
-["Nerd stuff",[
-["Matt is coding a rover simulator set on this planet","Mars"],
-["He earned his 2026 bachelor's degree in this subject","Computer Science"],
-["He is building that rover simulator to learn this snake-named language","Python"],
-["Name the foam blaster video game Matt created","Gully Foam War"],
-["Psychohistory and Multivac came from this sci-fi author he enjoys","Isaac Asimov"]]],
-["House rules",[
-["The dog gets this many meals a day, no matter what the dog tells you","Three"],
-["Name the make and model of Matt's car","Tesla Model 3"],
-["Salmon yes, steak no: this is the word for how he eats","Pescatarian"],
-["The top player on his Mario Party tracker earns this title","Party Animal"],
-["Matt renamed this Mario Party board \"MILK PARTY!!!\"","Western Land"]]]];
-const F0=["In December 2026 Matt built a gadget with lights and a screen, then mounted it on this household item","The dog food bin"];
-const WAG=["2-2","4-3"],$=i=>document.getElementById(i),KEY="matt-board-clues";
+const C0=[["Modern video games", [["Build by day and dodge Creepers by night in this blocky world", "Minecraft"],
+["Crewmates finish tasks while an impostor picks them off", "Among Us"],
+["In this 2020 island game, you owe Tom Nook a lot of Bells", "Animal Crossing: New Horizons"],
+["Link glues contraptions together and explores sky islands in this 2023 Zelda game", "Tears of the Kingdom"],
+["George R. R. Martin helped create the world of this brutally hard 2022 game", "Elden Ring"]]],
+["Desserts", [["Graham crackers, chocolate and a toasted marshmallow", "S'mores"],
+["Coffee-soaked ladyfingers and mascarpone. Its Italian name means \"pick me up\"", "Tiramisu"],
+["You crack the burnt sugar top with a spoon to reach the custard", "Crème brûlée"],
+["Layers of paper-thin phyllo, chopped nuts and syrup or honey", "Baklava"],
+["This meringue topped with fruit is named after a Russian ballerina", "Pavlova"]]],
+["Mario", [["Mario's taller brother, who wears green", "Luigi"],
+["This dinosaur first gave Mario a ride in Super Mario World", "Yoshi"],
+["Mario made his debut dodging barrels in this 1981 arcade game", "Donkey Kong"],
+["Mario's living hat and partner in Super Mario Odyssey", "Cappy"],
+["Before he was named Mario, our hero was known by this name", "Jumpman"]]],
+["Modern pop music", [["Fans traded friendship bracelets at her Eras Tour", "Taylor Swift"],
+["She had a 2024 smash named after a strong coffee", "Sabrina Carpenter"],
+["\"Bad Guy\" helped her sweep the top four Grammys in 2020, at age 18", "Billie Eilish"],
+["Her debut album is about the rise and fall of a Midwest princess", "Chappell Roan"],
+["His \"Blinding Lights\" was the first song to spend a full year in Billboard's top 10", "The Weeknd"]]],
+["Dog breeds", [["This spotted breed is the classic firehouse dog", "Dalmatian"],
+["Queen Elizabeth II was famous for keeping these short-legged herders", "Corgi"],
+["This \"wiener dog\" has a German name that means \"badger dog\"", "Dachshund"],
+["This African breed is known for yodeling instead of barking", "Basenji"],
+["Mexico's ancient hairless breed, with a name that starts with X", "Xoloitzcuintli (Xolo counts)"]]],
+["Hodgepodge", [["An octopus has this many hearts", "Three"],
+["The largest planet in our solar system also has the shortest day", "Jupiter"],
+["The only U.S. state with a one-syllable name", "Maine"],
+["The only letter that isn't in any U.S. state's name", "Q"],
+["This African country has more pyramids than Egypt", "Sudan"]]]];
+const F0=["This year is carved, in Roman numerals, on the Statue of Liberty's tablet", "1776"];
+const WAG=["1-3","5-2"],$=i=>document.getElementById(i),KEY="trivia-night-clues";
 const E=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"),copy=x=>JSON.parse(JSON.stringify(x));
 const fresh=()=>({done:{},teams:[{n:"Team 1",s:0},{n:"Team 2",s:0}],log:[]});
 let C=copy(C0),F=copy(F0),S=fresh(),cur=null,last=null;
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.C&&d.C.length===6){C=d.C;F=d.F}}catch(e){}
 const board=()=>{$("board").innerHTML=C.map(c=>`<h2>${E(c[0])}</h2>`).join("")+[0,1,2,3,4].map(r=>C.map((c,i)=>{const k=i+"-"+r,d=S.done[k];return`<button data-k="${k}" class="${d?"done":""}" aria-label="${E(c[0])} ${(r+1)*100}${d?", played":""}">${d?"Played":(r+1)*100}</button>`}).join("")).join("")};
 const teams=()=>{$("teams").innerHTML=S.teams.map((t,i)=>`<div class="team"><input id="t${i}" data-i="${i}" maxlength="18" aria-label="Team name" value="${E(t.n)}"><span class="v">${t.s}</span>${S.teams.length>1?`<button data-x="${i}" aria-label="Remove ${E(t.n)}">×</button>`:""}</div>`).join("")+(S.teams.length<6?`<button id="add">Add team</button>`:"")};
-const keep=()=>{try{localStorage.setItem("matt-board-game",JSON.stringify(S))}catch(e){}};
+const keep=()=>{try{localStorage.setItem("trivia-night-game",JSON.stringify(S))}catch(e){}};
 const draw=()=>{keep();board();teams();$("undo").disabled=!S.log.length};
 const give=()=>{$("give").innerHTML=S.teams.map((t,i)=>`<div class="pair">${E(t.n)} ${t.s}<button data-g="${i}" data-d="1" aria-label="${E(t.n)} correct">Right</button><button data-g="${i}" data-d="-1" aria-label="${E(t.n)} wrong">Wrong</button></div>`).join("")};
 const open=k=>{last=document.activeElement;const f=k==="final",[c,r]=f?[]:k.split("-").map(Number),w=f||WAG.includes(k);
@@ -160,7 +153,7 @@ $("edit").onclick=()=>{form(C,F);$("ed").hidden=false;$("save").focus()};
 $("cancel").onclick=()=>{$("ed").hidden=true};$("orig").onclick=()=>form(C0,F0);
 $("save").onclick=()=>{C=C.map((x,i)=>[$("c"+i).value,x[1].map((_,r)=>[$(`e${i}-${r}q`).value,$(`e${i}-${r}a`).value])]);F=[$("efq").value,$("efa").value];
 try{localStorage.setItem(KEY,JSON.stringify({C,F}))}catch(e){}$("ed").hidden=true;draw()};
-try{const g=JSON.parse(localStorage.getItem("matt-board-game"));if(g&&g.teams)S=g}catch(e){}
+try{const g=JSON.parse(localStorage.getItem("trivia-night-game"));if(g&&g.teams)S=g}catch(e){}
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 const hot=window.claude?.hot,start=d=>{if(d&&d.teams)S=d;draw()};
 hot?.snapshot?.(()=>S);draw();hot?.ready?hot.ready(start):start(hot?.data);
