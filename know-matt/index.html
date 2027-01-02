@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>How well do you know Matt</title>
+<meta name="claude:search" content="A big-screen family trivia board about Matt, in the style of a TV quiz show. Six categories of five clues, hidden wager tiles, a final question, and team scores. The host opens tiles, reveals answers, awards points, and can edit every clue. Retro teal, cream and coral look, made for a TV.">
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Know Matt?"><meta name="theme-color" content="#0b4f4c">
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Outfit:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b4f4c;--deep:#073836;--cream:#fff1d6;--ink:#0a2f2e;--hot:#ff6b4a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--cream);color-scheme:dark;font:500 17px/1.4 Outfit,system-ui,sans-serif;display:flex;flex-direction:column;padding:clamp(10px,2.2vmin,30px) clamp(16px,2.5vw,48px);gap:clamp(8px,1.5vmin,18px);overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;border-radius:10px;padding:6px 16px;background:var(--deep);color:var(--cream);font-weight:700}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:4px solid #fff;outline-offset:2px}
+button.hot{background:var(--hot);color:#2b0c04}
+h1,h2,.v{font-family:"Alfa Slab One",Rockwell,serif;font-weight:400}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+h1{margin:0 auto 0 0;font-size:clamp(24px,4.4vmin,50px);line-height:1.05}
+.wrap{flex:1 0 auto;display:flex;overflow-x:auto;min-height:340px}
+#board{flex:1;min-width:640px;display:grid;grid-template:minmax(56px,1fr) repeat(5,minmax(48px,1fr))/repeat(6,minmax(0,1fr));gap:clamp(5px,.9vmin,12px)}
+#board h2{margin:0;display:grid;place-items:center;text-align:center;font-size:clamp(15px,2.9vmin,34px);line-height:1.05;background:var(--hot);color:#2b0c04;border-radius:10px;padding:4px}
+#board button{background:var(--cream);color:var(--ink);font:400 clamp(22px,5.6vmin,64px)/1 "Alfa Slab One",Rockwell,serif;padding:0;box-shadow:inset 0 -5px 0 #e3c99a}
+#board button:hover{background:#fff}
+#board button.done{background:var(--deep);color:#4f8683;box-shadow:none;font-size:clamp(15px,2.4vmin,26px)}
+</style>
+<header><h1>How well do you know Matt?</h1>
+<button id="final" class="hot">Final question</button><button id="undo">Undo score</button><button id="edit">Edit clues</button><button id="reset">New game</button><button id="full">Full screen</button></header>
+<div class="wrap"><main id="board"></main></div>
+<style>
+#teams{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.team{flex:1 1 200px;display:flex;align-items:center;gap:8px;background:var(--deep);border-radius:12px;padding:6px 8px 6px 14px}
+.team input{flex:1;width:60px;background:none;border:0;font-size:clamp(17px,2.8vmin,30px);font-weight:700}
+.team .v{font-size:clamp(22px,4.2vmin,46px)}
+.team button{background:none;padding:0 10px}
+</style>
+<footer id="teams"></footer>
+<style>
+.over{position:fixed;inset:0;z-index:5;background:var(--hot);color:#2b0c04;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:3vmin;padding:4vmin 6vw;text-align:center;overflow:auto}
+#top{font-size:clamp(18px,3.4vmin,38px);font-weight:700}
+#clue{margin:0;font:400 clamp(26px,7vmin,84px)/1.15 "Alfa Slab One",Rockwell,serif;max-width:22em;text-wrap:balance;overflow-wrap:anywhere}
+#ans{font:400 clamp(26px,7.5vmin,90px)/1.1 "Alfa Slab One",Rockwell,serif;background:var(--cream);color:var(--ink);padding:.3em .7em;border-radius:16px;overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center}
+.over button{font-size:clamp(17px,2.6vmin,28px)}
+#wager label{display:flex;gap:8px;align-items:center;font-weight:700;font-size:clamp(17px,2.6vmin,28px)}
+#wager input{width:5em;min-height:44px;border-radius:8px;border:0;background:var(--cream);color:var(--ink);padding:4px 10px}
+.pair{display:flex;background:var(--deep);border-radius:10px;align-items:center;color:var(--cream);padding-left:14px;gap:4px;font-weight:700;font-size:clamp(17px,2.6vmin,28px)}
+#ed{background:var(--bg);color:var(--cream);display:block;text-align:left}
+#ed .in{max-width:1000px;margin:auto}
+#ed fieldset{border:0;margin:0 0 28px;padding:0;display:grid;gap:8px}
+#ed .q{display:grid;grid-template-columns:3.2em minmax(0,2fr) minmax(0,1fr);gap:8px;align-items:center}
+#ed input,#ed textarea{width:100%;min-height:44px;border:0;border-radius:8px;background:var(--cream);color:var(--ink);padding:8px 10px;resize:vertical;font-size:16px}
+#ed .bar{position:sticky;top:0;background:var(--bg);padding:8px 0;justify-content:flex-start}
+@media(max-width:600px){#ed .q{grid-template-columns:1fr}}
+</style>
+<style>
+@media(max-height:520px) and (orientation:landscape){
+body{padding:6px 12px;gap:5px}
+h1{font-size:20px}header{flex-wrap:nowrap;gap:6px}header button{font-size:13px;padding:2px 10px;min-height:36px;white-space:nowrap}
+.wrap{min-height:0}#board{grid-template-rows:repeat(6,minmax(0,1fr));gap:4px}#board button{min-height:0;font-size:clamp(20px,6vmin,30px);border-radius:7px}#board h2{border-radius:7px;font-size:15px}
+#teams{flex-wrap:nowrap;gap:6px}.team{padding:0 4px 0 10px;flex-basis:0}.team input{font-size:16px;min-height:36px}.team .v{font-size:20px}#teams button{min-height:36px;font-size:13px;white-space:nowrap}
+}
+</style>
+<style>
+body{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));padding-top:max(8px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.over{padding-left:max(6vw,env(safe-area-inset-left));padding-right:max(6vw,env(safe-area-inset-right));padding-top:max(4vmin,env(safe-area-inset-top))}
+</style>
+<section id="card" class="over" role="dialog" aria-modal="true" hidden>
+<div id="top"></div><p id="clue"></p><div id="ans" hidden></div>
+<div id="wager" class="row"></div>
+<div id="give" class="row"></div>
+<div class="row"><button id="show">Show answer</button><button id="back">Back to board</button></div>
+</section>
+<section id="ed" class="over" role="dialog" aria-modal="true" hidden><div class="in">
+<div class="row bar"><button id="save" class="hot">Save clues</button><button id="cancel">Cancel</button><button id="orig">Restore originals</button></div>
+<p>Edits are saved in this browser only.</p><div id="form"></div></div></section>
+<script>
+{
+const C0=[
+["In the air",[
+["Matt serves in the Air National Guard of this state","California"],
+["The MQ-9 aircraft he works on has this grim nickname","Reaper"],
+["He isn't the pilot. He runs the cameras and targeting, and this is his job title","Sensor operator"],
+["He has been on the MQ-9 since this year","2009"],
+["Spell out his rank, also known as E-7","Master Sergeant"]]],
+["Japan trip",[
+["Matt bought two adult tickets to this Tokyo theme park for November 6","Tokyo DisneySea"],
+["His wife loves this dish: a runny omelet cut open over rice","Omurice"],
+["He booked 8:30 PM tickets for the view from this very tall tower","Tokyo Skytree"],
+["This Kyoto tiki bar was on his must-visit list","KRFT"],
+["This strategist is Matt's favorite samurai","Kuroda Kanbei"]]],
+["Behind the bar",[
+["Gin, Campari and sweet vermouth make this classic, and Matt has tried all the variations","Negroni"],
+["A number is in the name of this very banana guilty pleasure","99 Bananas"],
+["French monks make this green liqueur that he loves with gin","Green Chartreuse"],
+["Gin, green Chartreuse, maraschino and lime: it sounds like the end of an argument","The Last Word"],
+["This bitter yellow French bottle gives a White Negroni its bite","Suze"]]],
+["Turn it up",[
+["Matt has casually played this instrument for decades","Guitar"],
+["He is still learning this one, and overthinks the rhythm","Piano"],
+["The band behind \"OK Computer\" is one of his favorites to talk about","Radiohead"],
+["Conor Oberst fronts this band on Matt's listening list","Bright Eyes"],
+["A slow piano piece he practiced is in this waltz-friendly time signature","3/4"]]],
+["Nerd stuff",[
+["Matt is coding a rover simulator set on this planet","Mars"],
+["He earned his 2026 bachelor's degree in this subject","Computer Science"],
+["He is building that rover simulator to learn this snake-named language","Python"],
+["Name the foam blaster video game Matt created","Gully Foam War"],
+["Psychohistory and Multivac came from this sci-fi author he enjoys","Isaac Asimov"]]],
+["House rules",[
+["The dog gets this many meals a day, no matter what the dog tells you","Three"],
+["Name the make and model of Matt's car","Tesla Model 3"],
+["Salmon yes, steak no: this is the word for how he eats","Pescatarian"],
+["The top player on his Mario Party tracker earns this title","Party Animal"],
+["Matt renamed this Mario Party board \"MILK PARTY!!!\"","Western Land"]]]];
+const F0=["In December 2026 Matt built a gadget with lights and a screen, then mounted it on this household item","The dog food bin"];
+const WAG=["2-2","4-3"],$=i=>document.getElementById(i),KEY="matt-board-clues";
+const E=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"),copy=x=>JSON.parse(JSON.stringify(x));
+const fresh=()=>({done:{},teams:[{n:"Team 1",s:0},{n:"Team 2",s:0}],log:[]});
+let C=copy(C0),F=copy(F0),S=fresh(),cur=null,last=null;
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.C&&d.C.length===6){C=d.C;F=d.F}}catch(e){}
+const board=()=>{$("board").innerHTML=C.map(c=>`<h2>${E(c[0])}</h2>`).join("")+[0,1,2,3,4].map(r=>C.map((c,i)=>{const k=i+"-"+r,d=S.done[k];return`<button data-k="${k}" class="${d?"done":""}" aria-label="${E(c[0])} ${(r+1)*100}${d?", played":""}">${d?"Played":(r+1)*100}</button>`}).join("")).join("")};
+const teams=()=>{$("teams").innerHTML=S.teams.map((t,i)=>`<div class="team"><input id="t${i}" data-i="${i}" maxlength="18" aria-label="Team name" value="${E(t.n)}"><span class="v">${t.s}</span>${S.teams.length>1?`<button data-x="${i}" aria-label="Remove ${E(t.n)}">×</button>`:""}</div>`).join("")+(S.teams.length<6?`<button id="add">Add team</button>`:"")};
+const keep=()=>{try{localStorage.setItem("matt-board-game",JSON.stringify(S))}catch(e){}};
+const draw=()=>{keep();board();teams();$("undo").disabled=!S.log.length};
+const give=()=>{$("give").innerHTML=S.teams.map((t,i)=>`<div class="pair">${E(t.n)} ${t.s}<button data-g="${i}" data-d="1" aria-label="${E(t.n)} correct">Right</button><button data-g="${i}" data-d="-1" aria-label="${E(t.n)} wrong">Wrong</button></div>`).join("")};
+const open=k=>{last=document.activeElement;const f=k==="final",[c,r]=f?[]:k.split("-").map(Number),w=f||WAG.includes(k);
+cur={k,w,pts:f?0:(r+1)*100,used:{}};const q=f?F:C[c][1][r];
+$("top").textContent=f?"Final question: everyone wagers":C[c][0]+(w?": surprise wager!":" for "+cur.pts);
+$("clue").textContent=q[0];$("ans").textContent=q[1];$("ans").hidden=true;$("show").hidden=false;
+$("wager").innerHTML=w?S.teams.map((t,i)=>`<label>${E(t.n)} wager <input id="w${i}" type="number" inputmode="numeric" min="0" step="100" value="${f?Math.max(0,t.s):cur.pts}"></label>`).join(""):"";
+give();$("card").hidden=false;$("show").focus()};
+const close=()=>{if(!cur)return;if(cur.k!=="final")S.done[cur.k]=1;const k=cur.k;cur=null;$("card").hidden=true;draw();(document.querySelector(`[data-k="${k}"]`)||$("final")).focus()};
+const show=()=>{$("ans").hidden=false;$("show").hidden=true;$("back").focus()};
+$("board").onclick=e=>{const b=e.target.closest("button");if(b)open(b.dataset.k)};
+$("give").onclick=e=>{const b=e.target.closest("button");if(!b)return;const i=+b.dataset.g,p=cur.w?Math.max(0,Math.round(+$("w"+i).value)||0):cur.pts,d=p*b.dataset.d;
+if(cur.used[i]!=null){const o=cur.used[i];S.teams[i].s-=o;const n=S.log.map(x=>x.i===i&&x.d===o).lastIndexOf(true);if(n>=0)S.log.splice(n,1)}
+if(cur.used[i]===d)delete cur.used[i];else{cur.used[i]=d;S.teams[i].s+=d;S.log.push({i,d})}keep();give()};
+$("teams").oninput=e=>{S.teams[e.target.dataset.i].n=e.target.value;keep()};
+$("teams").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.id==="add")S.teams.push({n:"Team "+(S.teams.length+1),s:0});else{S.teams.splice(+b.dataset.x,1);S.log=[]}draw()};
+$("show").onclick=show;$("back").onclick=close;$("final").onclick=()=>open("final");
+$("undo").onclick=()=>{const l=S.log.pop();if(l)S.teams[l.i].s-=l.d;draw()};
+let arm=0;$("reset").onclick=()=>{if(!arm){arm=1;$("reset").textContent="Tap again to clear";setTimeout(()=>{arm=0;$("reset").textContent="New game"},3000);return}
+S={...fresh(),teams:S.teams.map(t=>({n:t.n,s:0}))};draw()};
+if(!document.documentElement.requestFullscreen)$("full").hidden=true;
+$("full").onclick=()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{$("full").hidden=true})};
+addEventListener("keydown",e=>{if(e.key==="Escape"){if(cur)close();else $("ed").hidden=true}});
+const form=(c,f)=>{const q=(x,id,l)=>`<div class="q"><b>${l}</b><textarea id="${id}q" rows="2" aria-label="${l} clue">${E(x[0])}</textarea><input id="${id}a" aria-label="${l} answer" value="${E(x[1])}"></div>`;
+$("form").innerHTML=c.map((x,i)=>`<fieldset><input id="c${i}" aria-label="Category name" value="${E(x[0])}">${x[1].map((y,r)=>q(y,`e${i}-${r}`,(r+1)*100)).join("")}</fieldset>`).join("")+`<fieldset>${q(f,"ef","Final")}</fieldset>`};
+$("edit").onclick=()=>{form(C,F);$("ed").hidden=false;$("save").focus()};
+$("cancel").onclick=()=>{$("ed").hidden=true};$("orig").onclick=()=>form(C0,F0);
+$("save").onclick=()=>{C=C.map((x,i)=>[$("c"+i).value,x[1].map((_,r)=>[$(`e${i}-${r}q`).value,$(`e${i}-${r}a`).value])]);F=[$("efq").value,$("efa").value];
+try{localStorage.setItem(KEY,JSON.stringify({C,F}))}catch(e){}$("ed").hidden=true;draw()};
+try{const g=JSON.parse(localStorage.getItem("matt-board-game"));if(g&&g.teams)S=g}catch(e){}
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+const hot=window.claude?.hot,start=d=>{if(d&&d.teams)S=d;draw()};
+hot?.snapshot?.(()=>S);draw();hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
